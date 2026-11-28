@@ -172,5 +172,15 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Wallet: coins earned and spent today and all time, by category (jobs, selling, daily tasks, bank interest, finds and rewards, shopping and fees, dream purchases).
 - 4 new badges. Save format v17.
 
-## Possible next prompt (Slice 18, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 18: Lake and mountain adventures**. 1) Motorboat races around buoys on the lake and snowmobile time trials on the mountain, with leaderboards. 2) A sunken shipwreck dive site reachable only by motorboat with treasure to find. 3) An ice cave on the mountain with a sliding-ice puzzle. 4) Cabin rooms you can name and decorate with new wallpapers. 5) A camper family who visits every weekend with new requests. Keep everything working, save format v18 with migration, and test in a headless browser.
+## Done — Slice 18: Lake and mountain adventures + messy eating + shop interiors
+- Messy eating: in the snack screen, Moss's furry arm reaches out and carries each food to his mouth. Every bite splatters coloured goo (matching the food) on his face, which drips and stays. In the world, Moss lifts food to his mouth with his arm, and the goo shows on his face until it wears off after a few in-game hours or he swims in the lake. The snack-screen face is now a sasquatch face to match his new look.
+- Shop interiors: the diner, store, post office, clinic, police station, arcade, golf pro shop, ski lodge and Bait & Tackle each have a walk-in room with its own decor and the shopkeeper behind the counter. Each room is its own screen: walk to the counter to shop or take a shift, and to the EXIT mat to leave. Opening hours and the disguise rule apply at the door. (The rooms live in the closed-off north strip, each walled in.)
+- Motorboat race: 2 laps of 8 buoys around the lake, starting at the green buoy. Snowmobile time trial through 7 flags down the ski hill. Leaderboards against townsfolk times, 60 coins for a daily win, and a "Race records" page.
+- Shipwreck dive: motorboat only, needs scuba gear. An underwater swim mini-game with an air meter; four treasures (a 150-coin strongbox among them) plus loose coins, once a day.
+- Ice cave on the mountain: three sliding-ice puzzles (solver-checked: 4, 3 and 5 moves). Solving all three gives the great ice crystal and 100 coins.
+- Room names and floors: name the den and the back room (the den name shows in the area banner, the back room name on entry), and pick a back-room floor from 6 (2 need the cabin).
+- Weekend camper family: the Fernsbys camp in the campground every weekend (days 6 and 7 of each week) with one request a week from 6 kinds (60 coins each, plus Ollie's drawing for the den the first time).
+- 5 new badges. Save format v18.
+
+## Possible next prompt (Slice 19, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 19: Inside stories**. 1) More interiors: the ranger station, town hall, Snack Shack kitchen and Juno's cottage, each with something to do inside. 2) Shopkeepers walk around their shops and react if Moss knocks things off shelves. 3) Sneak into the diner kitchen after hours for leftovers (guarded by a night cleaner). 4) A photo booth in the arcade that adds framed pictures to the photo book. 5) Seasonal shop decorations inside (pumpkins, festive lights, spring flowers). Keep everything working, save format v19 with migration, and test in a headless browser.
