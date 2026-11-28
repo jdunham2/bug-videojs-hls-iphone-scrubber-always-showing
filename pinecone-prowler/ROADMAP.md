@@ -152,5 +152,17 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Valley album: an auto-advancing slideshow of the ending, journal highlights, photos (with their styles), friends and stats.
 - 5 new badges. Save format v15.
 
-## Possible next prompt (Slice 16, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 16: Hide and seek**. 1) More hiding spots: hollow logs, tall grass and dumpsters that Moss can climb into. 2) Guards use flashlights at night and follow footprints in snow and mud. 3) A "sneak" walk (hold a key) that is slower but silent and harder to notice. 4) Each area gets a small map card showing exits to the neighbouring areas. 5) A daily "most wanted" poster in Pinewick that grows the more Moss is spotted, raising or lowering how hard the ranger looks. Keep everything working, save format v16 with migration, and test in a headless browser.
+## Done — Slice 16: Hide and seek + tall trees + pricier upgrades
+- Much taller trees: pines about 2.15× taller (round trees about 1.55×), towering over Moss. Trees fade when Moss walks behind them.
+- Pricier upgrades: everything you keep costs 10× more (for example binoculars 100, fishing rod 120, bike 150, sweater 120, vest 200, scuba 200, camera 80, backpack row 300, back room 400, wagon and catalogue furniture 100–250). Food, rentals, bus fares and tokens are unchanged; job pay is unchanged, so upgrades take real saving.
+- Hiding spots: 7 hollow logs and 3 dumpsters to climb into (E or move to climb out; a ranger who saw you get in will pull you out), plus 8 tall-grass patches that hide Moss when he stands still or sneaks.
+- Sneak: hold X (remappable) or tap the Sneak touch button. Half speed, half as noticeable, crouched pose.
+- Footprints in snow (winter) and mud (rain): guards who spot fresh prints follow them. Roads, paths and town streets don't leave prints, and sneaking leaves faint ones guards ignore.
+- Flashlights: at night, guards carry flashlights with a narrower, longer beam.
+- Area exits: labelled markers at every crossing between areas, plus an exit card under the area name on arrival.
+- Most wanted: each ranger call adds a star (up to 5); a day without being spotted removes one. More stars means a faster ranger who arrives sooner and tracks Moss by radio for longer. The poster is at the Pinewick notice board; stars show next to the eye meter and in the newspaper.
+- Chases now end after 7 seconds without seeing Moss.
+- 3 new badges. Save format v16.
+
+## Possible next prompt (Slice 17, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 17: Bigger jobs, bigger rewards**. 1) Job ranks: each job (diner, clinic, police, caddy, ranger) has 5 ranks that raise pay as you work more shifts. 2) A coin bank in Pinewick that pays daily interest on savings. 3) Expensive dream purchases: a cabin upgrade for the den (1000 coins), a motorboat for the lake (800), a snowmobile for the mountain (900). 4) A daily task board with 3 small requests for bonus coins. 5) A wallet screen showing coins earned and spent by category. Keep everything working, save format v17 with migration, and test in a headless browser.
