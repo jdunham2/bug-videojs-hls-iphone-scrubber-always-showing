@@ -1096,6 +1096,8 @@ moon_charm:{name:'Moon Charm',base:1200,col:'#e8e0ff',kind:'trinket',desc:'+10% 
   ford_loaf:{name:'Harvest Loaf',base:28,col:'#d8a050',kind:'food',heal:12},
   bog_brew:{name:'Bog Brew',base:22,col:'#5a7a4a',kind:'food',heal:10},
   amber_drops:{name:'Amber Drops',base:18,col:'#f0a630',kind:'food',heal:7},
+  sun_hat:{name:'Straw Sun Hat',base:40,col:'#e8c870',kind:'trinket',desc:'Keeps your pace up in a summer heatwave'},
+  fur_coat:{name:'Fur Coat',base:90,col:'#8a5a3a',kind:'trinket',desc:'Keeps your pace up in a winter blizzard'},
 };
 const GK = Object.keys(GOODS);
 const FISTS = {name:'Fists',dmg:1,cd:.4,reach:1.1};
@@ -1104,6 +1106,8 @@ const RECIPES = [
   {id:'stone_axe',  need:{sticks:2,stone:2}, at:'hand', known:true},
   {id:'stone_pick', need:{sticks:2,stone:3}, at:'hand', known:true},
   {id:'rod',        need:{sticks:3,herbs:2}, at:'hand', known:true},
+  {id:'sun_hat',    need:{flax:4,herbs:1}, at:'hand', known:true},
+  {id:'fur_coat',   need:{furs:3,wool:2,hide:1}, at:'bench', known:true},
   {id:'club',       need:{wood:3}, at:'hand', known:true},
   {id:'spear',      need:{wood:2,stone:1}, at:'hand', known:true},
   {id:'bone_club',  need:{bone:3,wood:1}, at:'hand', known:true},
@@ -8807,7 +8811,7 @@ const wildLabel = w => w.kind === 'hamlet' ? `the hamlet of ${w.name}` : w.kind 
 function ruinGuards(w) { return enemies.filter(e => e.wildRuin === w.id && !e.dead); }
 function wildCheck(dt) {
   wildT -= dt; if (wildT > 0) return; wildT = .3; if (inDungeon() || balloonF || S.y >= WORLD_H) return;
-  S.wild = S.wild || {}; storyCheck(); hamletGrowApply(); ledgerNote();
+  S.wild = S.wild || {}; storyCheck(); hamletGrowApply(); ledgerNote(); festTick(.3);
   for (const w of WILD) {
     const d = Math.hypot(w.x + .5 - S.x, w.y + .5 - S.y); if (d > 9) continue;
     if (!S.wild[w.id] && d < 6) {
@@ -9545,11 +9549,13 @@ const TIER_PERK = ['Folk are polite, but no more.', 'Friendly greetings. Teacher
 function repBoard() {
   const ks = Object.keys(TOWNS).filter(k => S.towns[k] && k !== 'isle').sort((a, b) => repOf(b) - repOf(a) || TOWNS[a].name.localeCompare(TOWNS[b].name));
   const kin = ks.filter(k => tierOf(repOf(k)) >= 3).length;
-  openPanel('Town standing', `<p style="color:var(--muted);margin:0 0 8px">How well each town you’ve visited likes you. Do their jobs, finish their quests and catch their thieves to climb. ${kin ? `<b>Kin</b> in ${kin} town${kin > 1 ? 's' : ''}.` : ''}</p>
+  const favs = (S.favours || []).filter(f => f.until >= S.day);
+  openPanel('Town standing', `<p style="color:var(--muted);margin:0 0 8px">How well each town you’ve visited likes you. Do their jobs, finish their quests and favours, and catch their thieves to climb. Towns where you’re Trusted send letters asking for favours. ${kin ? `<b>Kin</b> in ${kin} town${kin > 1 ? 's' : ''}.` : ''}</p>
+    ${favs.length ? `<div class="jcard" style="margin-bottom:6px"><div class="t">Favours asked of you</div><div class="s">${favs.map(f => `${TOWNS[f.town].name}: bring ${f.n} ${GOODS[f.g].name} (you have ${have(f.g)}) · ${f.reward}◆ · ${f.until - S.day}d left`).join('<br>')}</div></div>` : ''}
     <div style="display:grid;gap:6px">${ks.map(k => { const r = repOf(k), t = tierOf(r), nx = TIERS[t + 1];
       return `<div class="jcard"><div class="t">${TOWNS[k].name} <span style="color:var(--brass)">· ${TIERS[t][1]}</span>${TQ[k] ? (tqDone(k) ? ' <span style="color:var(--good)">· quest done</span>' : ' <span style="color:var(--muted)">· has a quest</span>') : ''}</div>
       <div style="height:6px;background:rgba(255,255,255,.08);border-radius:3px;margin:4px 0"><div style="height:100%;width:${Math.round(r/5*100)}%;background:var(--brass);border-radius:3px"></div></div>
-      <div class="s">${TIER_PERK[t]}${nx ? ` <span style="color:var(--muted)">${(nx[0] - r).toFixed(1)} more to ${nx[1]}.</span>` : ''}</div></div>`; }).join('') || '<div class="s">Visit a town first.</div>'}</div>`, [{label: 'Close', fn: closeTalk}]);
+      <div class="s">${TIER_PERK[t]} <span style="color:var(--muted)">Festival: ${festIn(k) ? `in ${festIn(k)}d` : '<b style="color:var(--good)">today!</b>'}.</span>${nx ? ` <span style="color:var(--muted)">${(nx[0] - r).toFixed(1)} more to ${nx[1]}.</span>` : ''}</div></div>`; }).join('') || '<div class="s">Visit a town first.</div>'}</div>`, [{label: 'Close', fn: closeTalk}]);
 }
 
 // ===== map search =====
@@ -9561,13 +9567,14 @@ function mapPlaces() {
   for (const L of LANDMARKS) if (S.found[L.id]) out.push({name: L.name, kind: 'landmark', x: L.x, y: L.y});
   for (const w of WILD) if (S.wild && S.wild[w.id]) out.push({name: w.kind === 'hamlet' ? w.name : w.kind === 'camp' ? 'Hunters’ camp' : 'Old ruins', kind: w.kind, x: w.x, y: w.y});
   for (const I of ISLANDS) if ((S.isles || {})[I.i]) out.push({name: I.name, kind: 'island', x: I.x, y: I.y});
+  (S.pins || []).forEach((p, i) => out.push({name: p.name, kind: 'pin', x: p.x, y: p.y, pi: i}));
   return out;
 }
 function mapSearch(q) {
   const res = document.getElementById('mapRes'); if (!res) return; q = q.trim().toLowerCase();
   if (!q) { res.innerHTML = ''; return; }
   const hits = mapPlaces().filter(p => p.name.toLowerCase().includes(q)).sort((a, b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q) || a.name.length - b.name.length).slice(0, 8);
-  res.innerHTML = hits.length ? hits.map((p, i) => `<button class="btn sm" data-mapgo="${p.x},${p.y}">${esc(p.name)} <span style="color:var(--muted)">${p.kind}</span></button>`).join('') : '<span style="color:var(--muted);font-size:12px">Nothing you’ve found matches. Only places you’ve been show up.</span>';
+  res.innerHTML = hits.length ? hits.map((p, i) => `<button class="btn sm" data-mapgo="${p.x},${p.y}">${esc(p.name)} <span style="color:var(--muted)">${p.kind}</span></button>${p.kind === 'pin' ? `<button class="btn sm" data-unpin="${p.pi}" title="Remove pin">✕</button>` : ''}`).join('') : '<span style="color:var(--muted);font-size:12px">Nothing you’ve found matches. Only places you’ve been show up.</span>';
 }
 function mapGo(x, y) {
   MAPV.cx = x + .5; MAPV.cy = y + .5; MAPV.z = Math.max(MAPV.z, 6); drawBigMap();
@@ -9577,7 +9584,7 @@ function mapGo(x, y) {
 function mapSearchSetup(bar) {
   const box = document.createElement('div'); box.style.cssText = 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;width:100%;margin-top:4px';
   box.innerHTML = '<input id="mapQ" type="search" placeholder="Search a town, landmark or hamlet…" autocomplete="off" style="flex:1;min-width:180px;max-width:340px;padding:6px 8px;background:rgba(0,0,0,.35);color:#ebe4d3;border:1px solid rgba(255,255,255,.2);border-radius:6px;font:inherit"><div id="mapRes" style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;width:100%"></div>';
-  bar.appendChild(box);
+  bar.appendChild(box); pinSetup(bar, box);
   const inp = box.querySelector('#mapQ');
   inp.addEventListener('input', () => mapSearch(inp.value));
   inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') inp.blur(); if (e.key === 'Enter') { const b = box.querySelector('[data-mapgo]'); if (b) b.click(); } });
@@ -9589,8 +9596,8 @@ const heatNow = () => !!(S && S.y < WORLD_H && seasonIdx() === 1 && forecast(S.d
 const HEAT_GOODS = ['melon', 'orange_juice', 'melon_sorbet', 'frost_essence', 'tea'];
 function fcLand(f, day) {
   const si = Math.floor((day - 1)/7) % 4;
-  if (f.heat) return 'a heatwave (cold drinks sell for more)';
-  if (si === 3) return f.land === 'rain' ? 'snow' : f.land === 'storm' ? 'a blizzard' : FC_WORD[f.land];
+  if (f.heat) return 'a heatwave (cold drinks sell for more; wear a sun hat)';
+  if (si === 3) return f.land === 'rain' ? 'snow' : f.land === 'storm' ? 'a blizzard (wrap up in a fur coat)' : FC_WORD[f.land];
   if (si === 2 && f.land === 'storm') return 'autumn gales';
   return FC_WORD[f.land];
 }
@@ -9609,8 +9616,9 @@ function ledgerNote() {
 function ledgerHTML() {
   const L = S.ledger || {}, q = ledgerQ.trim().toLowerCase();
   const gs = Object.keys(L).filter(g => GOODS[g] && Object.keys(L[g]).length && (!q || GOODS[g].name.toLowerCase().includes(q))).sort((a, b) => GOODS[a].name.localeCompare(GOODS[b].name));
-  if (!gs.length) return `<div class="s" style="color:var(--muted)">${q ? 'No goods match.' : 'Visit towns and prices you see get written down here.'}</div>`;
-  return gs.slice(0, 60).map(g => { const e = Object.entries(L[g]).sort((a, b) => a[1][0] - b[1][0]), lo = e[0], hi = e[e.length - 1], ago = d => S.day - d ? `${S.day - d}d ago` : 'today';
+  const top = q ? '' : routesHTML();
+  if (!gs.length) return top + `<div class="s" style="color:var(--muted)">${q ? 'No goods match.' : 'Visit towns and prices you see get written down here.'}</div>`;
+  return top + gs.slice(0, 60).map(g => { const e = Object.entries(L[g]).sort((a, b) => a[1][0] - b[1][0]), lo = e[0], hi = e[e.length - 1], ago = d => S.day - d ? `${S.day - d}d ago` : 'today';
     return `<div class="jcard"><div class="t" style="color:${GOODS[g].col}">${GOODS[g].name} <span style="color:var(--muted);font-size:12px">· seen in ${e.length} town${e.length > 1 ? 's' : ''}</span></div>
       <div class="s">Cheapest: <b>${TOWNS[lo[0]].name}</b> ${lo[1][0]}◆ <span style="color:var(--muted)">(${ago(lo[1][1])})</span>${e.length > 1 ? `<br>Dearest: <b>${TOWNS[hi[0]].name}</b> ${hi[1][0]}◆ <span style="color:var(--muted)">(${ago(hi[1][1])})</span> · <span style="color:var(--good)">+${Math.round((hi[1][0] - lo[1][0])*10)/10}◆ a unit</span>` : ''}</div></div>`; }).join('') + (gs.length > 60 ? `<div class="s" style="color:var(--muted)">…and ${gs.length - 60} more. Search to narrow it down.</div>` : '');
 }
@@ -9644,12 +9652,15 @@ function dockTarget() {
 }
 function dockTalk() {
   const done = S.dockDay === S.day;
-  openPanel('Your dock', `<p>A little jetty below the homestead, with crab pots tied off the end.${S.flags.boat ? ' Your boat bobs at its mooring here.' : ''}</p><p style="color:var(--muted)">${done ? 'You’ve already emptied the pots today. Come back tomorrow.' : 'The pots have been soaking since yesterday.'}<br>Fast travel here for free from the map.</p>`, [
+  openPanel('Your dock', `<p>A little jetty below the homestead, with ${dockLv() >= 1 ? 'a long row of' : ''} crab pots tied off the end.${dockLv() >= 2 ? ' A snug boathouse stands at the shore' + (dockLv() >= 3 ? ', and smoke curls from the fishing hut.' : '.') : ''}${S.flags.boat ? ' Your boat bobs at its mooring here.' : ''}</p><p style="color:var(--muted)">${done ? 'You’ve already emptied the pots today. Come back tomorrow.' : 'The pots have been soaking since yesterday.'}<br>Fast travel here for free from the map.</p>`, [
     {label: done ? 'Pots are empty' : 'Pull up the crab pots', primary: !done, disabled: done, fn: () => {
-      S.dockDay = S.day; S.dockPots = (S.dockPots || 0) + 1; const f = rint(2, 4), sh = rint(1, 3), got = [`${f} Fish`, `${sh} Shells`]; addItem('fish', f); addItem('shells', sh);
+      S.dockDay = S.day; S.dockPots = (S.dockPots || 0) + 1; const m = dockLv() >= 1 ? 2 : 1, f = rint(2, 4)*m, sh = rint(1, 3)*m, got = [`${f} Fish`, `${sh} Shells`];
+      if (dockLv() >= 2 && Math.random() < .25) { const c = rint(60, 200); S.coins += c; got.push(`a sunken purse with ${c} coin!`); } addItem('fish', f); addItem('shells', sh);
       if (Math.random() < .2 && GOODS.pearl) { addItem('pearl', 1); got.push('a Pearl!'); }
       if (Math.random() < .25 && GOODS.silverfin) { addItem('silverfin', 1); got.push('a Silverfin'); }
       SFX.chime(); gainXP(15); renderHUD(); save(); toast(`<b>Crab pots</b><br>${got.join(', ')}`, 4000); dockTalk(); }},
+    ...(dockLv() >= 3 ? [{label: 'Smoke 4 Fish into 2 Smoked Fish', disabled: have('fish') < 4, fn: dockSmoke}, {label: 'Rest by the fire', disabled: S.hp >= maxHP(), fn: dockRest}] : []),
+    ...(DOCK_UPG[dockLv()] ? [{label: `Build: ${DOCK_UPG[dockLv()].name}`, fn: dockUpgrade}] : []),
     {label: 'Close', fn: closeTalk}]);
 }
 function drawDock() {
@@ -9657,6 +9668,130 @@ function drawDock() {
   ctx.fillStyle = '#5a3d22'; ctx.fillRect(px + 1, py + 2, 2, 10); ctx.fillRect(px + 13, py + 2, 2, 10);
   const bob = Math.sin(frameT*2)*1.2; ctx.fillStyle = '#e04a3a'; ctx.beginPath(); ctx.arc(px + 8 + DOCK.dx*14, py + 9 + DOCK.dy*14 + bob, 2.5, 0, 7); ctx.fill();
   ctx.fillStyle = '#f0e6d0'; ctx.fillRect(px + 7 + DOCK.dx*14, py + 6 + DOCK.dy*14 + bob, 2, 2);
+}
+// ===== dock upgrades =====
+const DOCK_UPG = [
+  {name: 'More crab pots', cost: 300, need: {planks: 10, rope: 4}, desc: 'Twice the catch every day.'},
+  {name: 'A boathouse', cost: 900, need: {planks: 20, iron: 6}, desc: 'Shelters your boat. The pots sometimes snag sunken treasure.'},
+  {name: 'A fishing hut', cost: 1500, need: {planks: 25, glass: 4, rope: 6}, desc: 'Smoke your catch and rest by the fire.'},
+];
+const dockLv = () => S.dockLv || 0;
+function dockUpgrade() {
+  const U = DOCK_UPG[dockLv()]; if (!U) return;
+  const can = S.coins >= U.cost && Object.entries(U.need).every(([g, n]) => have(g) >= n);
+  say(`<b>${U.name}</b><br>${U.desc}<br><span style="color:var(--muted)">Costs ${U.cost}◆ and ${Object.entries(U.need).map(([g, n]) => `<span style="color:${have(g) >= n ? 'var(--good)' : 'var(--bad, #e5484d)'}">${n} ${GOODS[g].name}</span>`).join(', ')}.</span>`, [
+    {label: 'Build it', primary: can, disabled: !can, fn: () => { S.coins -= U.cost; for (const [g, n] of Object.entries(U.need)) addItem(g, -n); S.dockLv = dockLv() + 1; SFX.victory(); gainXP(80); burst(DOCK.x + .5, DOCK.y + .5, '#c49a63', 18, 4); toast(`<b>Your dock: ${U.name.replace(/^An? /, '')} built!</b>`, 4000); renderHUD(); save(); dockTalk(); }},
+    {label: 'Back', fn: dockTalk}]);
+}
+function dockSmoke() { addItem('fish', -4); addItem('smoked', 2); SFX.chime(); toast('You smoke 4 Fish into 2 Smoked Fish.', 2500); renderHUD(); save(); dockTalk(); }
+function dockRest() { S.hp = maxHP(); SFX.chime(); toast('You rest by the hut fire. Fully healed.', 2500); renderHUD(); save(); dockTalk(); }
+function drawDockBuildings() {
+  const lv = dockLv(); if (lv < 2) return;
+  const bx = (DOCK.x - DOCK.dx*4 + (DOCK.dy ? 1 : 0))*TS, by = (DOCK.y - DOCK.dy*4 + (DOCK.dx ? -1 : 0))*TS - 8;
+  ctx.fillStyle = '#6a4a2a'; ctx.fillRect(bx, by + 6, 18, 12); ctx.fillStyle = '#3a5a7a'; ctx.beginPath(); ctx.moveTo(bx - 2, by + 7); ctx.lineTo(bx + 9, by - 1); ctx.lineTo(bx + 20, by + 7); ctx.fill();
+  ctx.fillStyle = '#2a1a0a'; ctx.fillRect(bx + 5, by + 10, 8, 8);
+  if (lv >= 3) { const hx = bx - 18, hy = by + 2; ctx.fillStyle = '#8a6a4a'; ctx.fillRect(hx, hy + 6, 14, 10); ctx.fillStyle = '#7a3a22'; ctx.beginPath(); ctx.moveTo(hx - 2, hy + 7); ctx.lineTo(hx + 7, hy); ctx.lineTo(hx + 16, hy + 7); ctx.fill();
+    ctx.fillStyle = '#f3d27a'; ctx.fillRect(hx + 3, hy + 9, 3, 3); ctx.fillStyle = 'rgba(220,220,220,.5)'; for (let k = 0; k < 3; k++) { const t = (frameT*.5 + k/3) % 1; ctx.beginPath(); ctx.arc(hx + 11 + Math.sin(t*6)*2, hy - t*14, 1.5 + t*2, 0, 7); ctx.fill(); } }
+}
+
+// ===== trade routes from the ledger =====
+function tradeRoutes() {
+  const L = S.ledger || {}, out = [];
+  for (const g in L) { if (!GOODS[g]) continue; const e = Object.entries(L[g]).filter(([, v]) => S.day - v[1] <= 14); if (e.length < 2) continue;
+    e.sort((a, b) => a[1][0] - b[1][0]); const lo = e[0], hi = e[e.length - 1], d = hi[1][0] - lo[1][0]; if (d > .5) out.push({g, from: lo[0], to: hi[0], buy: lo[1][0], sell: hi[1][0], d}); }
+  return out.sort((a, b) => b.d - a.d).slice(0, 5);
+}
+function routesHTML() {
+  const r = tradeRoutes(); if (!r.length) return '<div class="jcard"><div class="t">Best trade runs</div><div class="s" style="color:var(--muted)">Note prices in at least two towns (seen in the last two weeks) and the best runs show up here.</div></div>';
+  return `<div class="jcard"><div class="t">Best trade runs <span style="color:var(--muted);font-size:12px">from prices seen in the last two weeks</span></div><div class="s">${r.map((x, i) => `${i + 1}. Buy <b style="color:${GOODS[x.g].col}">${GOODS[x.g].name}</b> in ${TOWNS[x.from].name} (${x.buy}◆), sell in ${TOWNS[x.to].name} (${x.sell}◆) · <span style="color:var(--good)">+${Math.round(x.d*10)/10}◆ each</span>`).join('<br>')}</div></div>`;
+}
+
+// ===== town festivals =====
+const FEST_KIND = ['Blossom Fair', 'Midsummer Revel', 'Harvest Feast', 'Lantern Night'];
+const festDay = k => 1 + Math.floor(hash2(k.length*13 + k.charCodeAt(0), k.charCodeAt(1) + k.charCodeAt(k.length - 1), 551)*28) % 28;
+const yearDay = () => ((S.day - 1) % 28) + 1;
+const festToday = k => !!TOWNS[k] && k !== 'isle' && yearDay() === festDay(k);
+const festName = k => `the ${TOWNS[k].name} ${FEST_KIND[Math.floor((festDay(k) - 1)/7)]}`;
+const festIn = k => (festDay(k) - yearDay() + 28) % 28;
+function festTalk(n) {
+  const k = n.town, key = k + ':' + S.day, F = S.fest && S.fest.key === key ? S.fest : (S.fest = {key, did: {}}), food = TQ[k] ? TQ[k].shop[0][0] : 'bread';
+  const first = !Object.keys(F.did).length;
+  say(`<b>🎉 ${festName(k)[0].toUpperCase() + festName(k).slice(1)}!</b><br>Bunting, music and the smell of roasting chestnuts. Everyone in ${TOWNS[k].name} is out in the square.`, [
+    {label: F.did.dance ? 'Danced ✔' : 'Join the dance', disabled: !!F.did.dance, primary: !F.did.dance, fn: () => { F.did.dance = 1; festJoin(first); addRep(k, .4); gainXP(40); SFX.chime(); toast(`You dance until your feet ache. ${TOWNS[k].name} likes you more.`, 3500); save(); festTalk(n); }},
+    {label: F.did.feast ? 'Feasted ✔' : 'Share the feast', disabled: !!F.did.feast, fn: () => { F.did.feast = 1; festJoin(first); S.hp = maxHP(); addItem(food, 2); SFX.chime(); toast(`A fine feast! Fully healed, and you take home 2 ${GOODS[food].name}.`, 3500); renderHUD(); save(); festTalk(n); }},
+    {label: F.did.raffle ? 'Raffle ticket used ✔' : 'Buy a raffle ticket · 25◆', disabled: !!F.did.raffle || S.coins < 25, fn: () => { F.did.raffle = 1; festJoin(first); S.coins -= 25; const r = Math.random();
+      const prize = r < .4 ? (S.coins += 60, '60 coin') : r < .7 ? (addItem(food, 3), `3 ${GOODS[food].name}`) : r < .9 ? (S.coins += 200, '200 coin!') : (addItem('gem', 1), 'a Cut Gem!'); SFX.coin(); toast(`<b>Raffle!</b> You win ${prize}`, 3500); renderHUD(); save(); festTalk(n); }},
+    back(n)]);
+}
+function festJoin(first) { if (first) S.festsJoined = (S.festsJoined || 0) + 1; }
+let festT = 0;
+function festTick(dt) {
+  festT -= dt; if (festT > 0 || !S || inDungeon()) return; festT = 1.2;
+  const k = townAt(S.x, S.y, 10);
+  if (k && festToday(k)) { const tw = TOWNS[k]; for (let i = 0; i < 2; i++) burst(tw.x + .5 + (Math.random() - .5)*10, tw.y - 2 + Math.random()*6, pick(['#e5484d', '#f0c040', '#5ac8fa', '#7ad07a', '#d070e0']), 6, 3);
+    if (S.festSeen !== k + S.day) { S.festSeen = k + S.day; toast(`<b>🎉 It’s ${festName(k)}!</b><br>Talk to anyone in town to join in.`, 5000); } }
+  if (!S.flags.weatherGearTip && !townAt(S.x, S.y, 8) && ((heatNow() && !have('sun_hat')) || (blizzardNow() && !have('fur_coat')))) { S.flags.weatherGearTip = 1; toast(`<b>${heatNow() ? 'Phew, it’s hot!' : 'Brr, a blizzard!'}</b><br>You walk slower out here. A ${heatNow() ? 'Straw Sun Hat' : 'Fur Coat'} would help (see the crafting screen).`, 6000); }
+}
+function festHTML(k) {
+  const d = festIn(k);
+  return `<div class="jcard" style="margin-top:10px"><div class="t">🎉 ${festName(k)[0].toUpperCase() + festName(k).slice(1)}</div><div class="s">${d === 0 ? '<b style="color:var(--good)">Today!</b> Talk to anyone in town to join the dance, the feast and the raffle.' : `In ${d} day${d > 1 ? 's' : ''}. Held once a year (every 28 days).`}</div></div>`;
+}
+
+// ===== weather gear =====
+const blizzardNow = () => !!(S && S.y < WORLD_H && weatherNow() === 'snow' && WX.type === 'storm');
+
+// ===== favours by letter =====
+function favourFor(k) { return (S.favours || []).find(f => f.town === k && f.until >= S.day); }
+function townDay() {
+  S.favours = (S.favours || []).filter(f => f.until >= S.day); S.mail = S.mail || [];
+  if (S.day % 3 === 0 && S.favours.length < 3) {
+    const ks = Object.keys(TOWNS).filter(k => S.towns[k] && k !== 'isle' && tierOf(repOf(k)) >= 2 && !favourFor(k) && TOWNS[k].demand.some(g => GOODS[g]));
+    if (ks.length) { const k = pick(ks), g = pick(TOWNS[k].demand.filter(x => GOODS[x])), n = rint(4, 8), reward = Math.round(n*GOODS[g].base*2.2) + 50;
+      S.favours.push({town: k, g, n, until: S.day + 6, reward});
+      const tr = NPCS.find(m => m.town === k && m.trader), from = tr ? tr.name : `The folk of ${TOWNS[k].name}`;
+      S.mail.push({id: S.day + ':fav:' + k, from, text: `Dear friend, we’re short of ${GOODS[g].name.toLowerCase()} in ${TOWNS[k].name}. Could you bring us ${n} within six days? Find me at my stall and we’ll pay you ${reward} coin for your trouble.`, coins: 0, items: {}, claimed: false, day: S.day}); }
+  }
+  const fests = Object.keys(TOWNS).filter(k => S.towns[k] && festToday(k));
+  return fests.length ? ` 🎉 Festival today: ${fests.map(k => TOWNS[k].name).join(', ')}.` : '';
+}
+function favourTalk(n) {
+  const f = favourFor(n.town); if (!f) return; const ok = have(f.g) >= f.n;
+  say(`“You got my letter! We need ${f.n} ${GOODS[f.g].name}.”<br><span style="color:var(--muted)">You have ${have(f.g)}. ${f.until - S.day} day${f.until - S.day === 1 ? '' : 's'} left.</span>`, [
+    {label: `Hand over ${f.n} ${GOODS[f.g].name} · ${f.reward}◆`, primary: ok, disabled: !ok, fn: () => { addItem(f.g, -f.n); S.coins += f.reward; addRep(n.town, .4); gainXP(50); S.favoursDone = (S.favoursDone || 0) + 1; S.favours = S.favours.filter(x => x !== f); SFX.victory();
+      toast(`<b>Favour done!</b><br><span style="color:var(--good)">+${f.reward} coin</span> · ${TOWNS[n.town].name} likes you more.`, 4000); renderHUD(); save(); say(hello(n), mainOptions(n)); }},
+    back(n)]);
+}
+
+// ===== map pins =====
+let pinMode = false, pinAt = null;
+function drawPins(g, s) {
+  g.save(); g.font = `${Math.round(10*dpr)}px "Pixelify Sans", monospace`; g.textAlign = 'center';
+  for (const p of (S.pins || [])) { const x = (p.x + .5)*s, y = (p.y + .5)*s;
+    g.fillStyle = '#e5484d'; g.beginPath(); g.arc(x, y - 8*dpr, 4*dpr, 0, 7); g.fill(); g.strokeStyle = '#e5484d'; g.lineWidth = 2*dpr; g.beginPath(); g.moveTo(x, y - 6*dpr); g.lineTo(x, y); g.stroke();
+    g.fillStyle = '#0d131b'; g.fillText(p.name, x + 1, y - 14*dpr + 1); g.fillStyle = '#ffd0d0'; g.fillText(p.name, x, y - 14*dpr); }
+  g.restore();
+}
+function pinSave(name) {
+  if (!pinAt) return; S.pins = S.pins || []; S.pins.push({x: pinAt.x, y: pinAt.y, name: (name || '').trim().slice(0, 24) || `Pin ${S.pins.length + 1}`}); pinAt = null; pinMode = false;
+  const row = document.getElementById('pinRow'); if (row) row.style.display = 'none'; const pb = document.querySelector('[data-pin]'); if (pb) pb.classList.remove('primary');
+  $('bigmap').style.cursor = 'grab'; SFX.chime(); save(); drawBigMap();
+}
+function pinSetup(bar, box) {
+  const btn = document.createElement('button'); btn.className = 'btn'; btn.dataset.pin = '1'; btn.textContent = '📍 Drop a pin'; bar.insertBefore(btn, bar.querySelector('span'));
+  const row = document.createElement('div'); row.id = 'pinRow'; row.style.cssText = 'display:none;gap:6px;justify-content:center;width:100%';
+  row.innerHTML = '<input id="pinName" placeholder="Name this pin…" maxlength="24" autocomplete="off" style="min-width:180px;padding:6px 8px;background:rgba(0,0,0,.35);color:#ebe4d3;border:1px solid rgba(255,255,255,.2);border-radius:6px;font:inherit"><button class="btn" data-pinsave="1">Save pin</button>';
+  box.appendChild(row);
+  btn.addEventListener('click', () => { pinMode = !pinMode; btn.classList.toggle('primary', pinMode); $('bigmap').style.cursor = pinMode ? 'crosshair' : 'grab'; if (pinMode) toast('Click the map where you want the pin.', 2500); });
+  const inp = row.querySelector('#pinName');
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') pinSave(inp.value); if (e.key === 'Escape') inp.blur(); });
+  row.querySelector('[data-pinsave]').addEventListener('click', () => pinSave(inp.value));
+  const c = $('bigmap'); let down = null;
+  c.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  c.addEventListener('click', e => { if (!pinMode || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    const r = c.getBoundingClientRect(), px = (e.clientX - r.left)*MAPV.vw/r.width, py = (e.clientY - r.top)*MAPV.vh/r.height;
+    const x = Math.floor(MAPV.cx + (px - MAPV.vw/2)/MAPV.z), y = Math.floor(MAPV.cy + (py - MAPV.vh/2)/MAPV.z); if (!inB(x, y) || y >= WORLD_H) return;
+    pinAt = {x, y}; row.style.display = 'flex'; inp.value = ''; inp.focus(); });
+  box.addEventListener('click', e => { const b = e.target.closest('[data-unpin]'); if (!b) return; e.stopPropagation(); S.pins.splice(+b.dataset.unpin, 1); save(); drawBigMap(); mapSearch(document.getElementById('mapQ').value); });
 }
 // ===== pony jumping show (Hettie Hurdle, Hollowpine) =====
 let jump = null;
@@ -13271,6 +13406,12 @@ const GUIDE = [
   ['Weather forecast', 'Every notice board posts today’s and tomorrow’s forecast for land and sea. The weather usually follows it, so you can plan your voyages (and your Kraken hunts).'],
   ['Bestiary search', 'Search the bestiary in your journal to see where a creature lives, how tough it is and what it drops.'],
   ['Favourite recipes', 'Tap ☆ on any recipe in the crafting screen to pin it to the top and to the ★ Favourites tab.'],
+  ['Dock upgrades', 'At your dock you can build more crab pots (double catch), a boathouse (sunken treasure) and a fishing hut (smoke fish and rest).'],
+  ['Trade runs', 'The Price ledger lists the five best buy-here, sell-there runs from prices you’ve seen in the last two weeks.'],
+  ['Town festivals', 'Every town holds a festival once a year (every 28 days). Join the dance, share the feast and buy a raffle ticket. Notice boards say when it’s on.'],
+  ['Weather gear', 'Heatwaves and blizzards slow you down outside towns. Craft a Straw Sun Hat (flax and herbs) or a Fur Coat (furs, wool and hide) to keep your pace.'],
+  ['Favours', 'Towns where you’re Trusted or Kin send letters asking for goods. Bring them to the town’s trader within six days for a good reward.'],
+  ['Map pins', 'Press 📍 Drop a pin on the map screen, click a spot and name it. Pins show up in map search; ✕ removes them.'],
   ['Town quests', 'Each of the five new towns has someone with a three-step quest. Finish it to open their shop of local specialities.'],
   ['Town standing', 'Open Town standing in your journal to see how much each town likes you. Trusted towns are cheaper to fast travel to; towns where you are Kin are free.'],
   ['Map search', 'Type in the search box on the map screen to jump to any town, landmark, hamlet or island you’ve found.'],
@@ -14653,7 +14794,7 @@ function render() {
   for (const k in MON_SPOTS) if (inView(MON_SPOTS[k].x, MON_SPOTS[k].y)) sprites.push({y: MON_SPOTS[k].y, f: () => drawMonument(k, MON_SPOTS[k])});
   for (const w of WELLS) if (inView(w.x, w.y)) sprites.push({y: w.y, f: () => drawWell(w)});
   for (const q of SIGNPOSTS) if (inView(q.x, q.y)) sprites.push({y: q.y + .9, f: () => drawSignpost(q)});
-  if (DOCK && inView(DOCK.x, DOCK.y)) sprites.push({y: DOCK.y + .9, f: drawDock});
+  if (DOCK && inView(DOCK.x, DOCK.y)) { sprites.push({y: DOCK.y + .9, f: drawDock}); sprites.push({y: DOCK.y - DOCK.dy*4 + 1, f: drawDockBuildings}); }
   for (const w of WILD) if (inView(w.x, w.y)) sprites.push({y: w.y + .8, f: () => drawWild(w)});
   for (const w of WILD) if (w.kind === 'hamlet' && inView(w.x, w.y) && hamStage(w) >= 3) sprites.push({y: w.y + 1.3, f: () => drawHamVillagers(w)});
   { const I = ISLANDS.find(q => inView(q.x, q.y)); if (I) sprites.push({y: I.y + .6, f: drawIslands}); }
@@ -15293,7 +15434,7 @@ function newDay() {
   const rent = Math.round(PK.filter(k => S.props && S.props[k]).reduce((n, k) => n + rentOf(k), 0) * (monDone('wren') ? 1.1 : 1));
   if (rent) S.coins += rent;
   let made = 0; for (const q of (S.placed || [])) { const P = PLACE[q.t]; if (!P || P.use !== 'produce') continue; const n = rint(P.n[0], P.n[1]); const before = q.stock || 0; q.stock = Math.min(P.cap, before + n); made += q.stock - before; if (P.bonus && Math.random() < (P.bonus === 'truffle' ? .15 : .35)) q.bonus = (q.bonus || 0) + 1; }
-  const carMsg = caravanDay() + investDay() + mailDay() + (made ? ` Your hives, pots and logs produced <b>${made}</b> goods.` : '');
+  const carMsg = caravanDay() + investDay() + townDay() + mailDay() + (made ? ` Your hives, pots and logs produced <b>${made}</b> goods.` : '');
   if (S.companion && COMPANIONS[S.companion]) { const C = COMPANIONS[S.companion]; if (S.coins >= C.wage) S.coins -= C.wage; else { S.companion = null; compE = null; setTimeout(() => toast(`<b>${C.name} has left</b><br>You couldn't pay their wage.`, 6000), 2000); } }
   if (!bloodMoonDay() && Math.random() < .2) S.starfall = S.day;
   { const F = festivalToday(); if (F) setTimeout(() => { toast(`<b>Today is the ${F.name}!</b><br>${TOWNS[F.town].name} celebrates with ${F.desc}. Visit the festival merchant for seasonal treats.`, 8000); SFX.chime(); }, 2600); }
@@ -15560,6 +15701,8 @@ function mainOptions(n) {
   if (n.stable) o.push({label: S.foal ? `Visit ${S.foal.name} the foal` : S.mounts.includes('homebred') ? 'Talk about horses' : 'Raise a foal', fn: () => foalTalk(n)});
   if (n.stable) o.push({label: 'Saddles and horseshoes', fn: () => tackTalk(n)});
   if (n.league) o.push({label: 'Race in the league', primary: true, fn: () => leagueTalk(n)});
+  if (TOWNS[n.town] && festToday(n.town) && !n.wander) o.push({label: '🎉 Join the festival', primary: true, fn: () => festTalk(n)});
+  if (n.trader && favourFor(n.town)) o.push({label: `Your favour: ${favourFor(n.town).n} ${GOODS[favourFor(n.town).g].name}`, primary: have(favourFor(n.town).g) >= favourFor(n.town).n, fn: () => favourTalk(n)});
   if (n.tq) o.push({label: tqDone(n.town) ? 'Browse the shop' : `${TQ[n.town].title}${tqProgress(n.town)[0] >= tqProgress(n.town)[1] ? ' ✔' : ''}`, primary: true, fn: () => tqTalk(n)});
   if (n.roadbuild) o.push({label: 'Build a road', primary: true, fn: () => foremanTalk(n)});
   if (n.ferry) o.push({label: 'Take the ferry', primary: true, fn: () => ferryTalk(n)});
@@ -16411,7 +16554,7 @@ function renderBoard() {
   const k = boardTown, b = boardFor(k);
   $('boardSheet').innerHTML = `
     <div class="sheet-head"><h2>${TOWNS[k].name} Notice Board</h2><button class="btn" data-x="1">Close<kbd>Esc</kbd></button></div>
-    <div class="vals" style="margin-top:6px">New notices go up every morning. Accepted jobs stay pinned until you finish them. Completed jobs raise your standing in ${TOWNS[k].name}.</div>${forecastHTML()}
+    <div class="vals" style="margin-top:6px">New notices go up every morning. Accepted jobs stay pinned until you finish them. Completed jobs raise your standing in ${TOWNS[k].name}.</div>${forecastHTML()}${festHTML(k)}
     <div class="jgrid" style="margin-top:14px">${b.reqs.map(r => {
       const prog = r.status === 'active' ? reqProgress(r) : 0;
       const goal = r.type === 'hunt' ? `Defeat ${r.n} ${plural(r.enemy, r.n)}` : `${swatch(r.good)} ${r.n} ${GOODS[r.good].name}`;
@@ -17851,6 +17994,7 @@ function drawBigMap() {
   const dkm = inDungeon(), pm = dkm ? {x: DUNGEONS[dkm].entrance.x + .5, y: DUNGEONS[dkm].entrance.y + .5} : S;
   g.fillStyle = '#ffffff'; g.beginPath(); g.arc(pm.x*s, pm.y*s, 4*dpr, 0, 7); g.fill();
   g.strokeStyle = '#0d131b'; g.lineWidth = 2*dpr; g.stroke();
+  drawPins(g, s);
   g.restore();
   renderTravel();
   $('mapLegend').textContent = `${exploredPct()}% of the land explored · ${Object.keys(S.towns).length} of ${Object.keys(TOWNS).length} settlements · ${LANDMARKS.filter(L => S.found[L.id]).length} of ${LANDMARKS.length} places · red X marks a beast's lair`;
@@ -18460,7 +18604,7 @@ function weatherNow() {
   if (t === T.SNOW || S.y < 30*WS || seasonIdx() === 3) return 'snow';
   return g;
 }
-const weatherSlow = () => (S && weatherNow() === 'sandstorm' && !townAt(S.x, S.y, 8) && !have('pale_cloak')) ? .85 : 1;
+const weatherSlow = () => { if (!S || townAt(S.x, S.y, 8)) return 1; if (weatherNow() === 'sandstorm') return have('pale_cloak') ? 1 : .85; if (heatNow() && !have('sun_hat')) return .9; if (blizzardNow() && !have('fur_coat')) return .85; return 1; };
 function startRainbow() {
   WX.rainbow = 50;
   for (let k = 0; k < 20; k++) {
@@ -18720,6 +18864,11 @@ const ACH = [
   ['kin3','One of the Family','Become Kin in three towns', () => Object.keys(S.rep || {}).filter(k => tierOf(repOf(k)) >= 3).length >= 3],
   ['ledger25','Penny Wise','Write down prices for 25 different goods in your ledger', () => Object.keys(S.ledger || {}).length >= 25],
   ['dock_pots','Pot Luck','Pull up the crab pots at your dock on 7 different days', () => (S.dockPots || 0) >= 7],
+  ['dock_hut','Harbour Master of Home','Build every upgrade for your dock', () => (S.dockLv || 0) >= 3],
+  ['fest3','Festival Goer','Join three town festivals', () => (S.festsJoined || 0) >= 3],
+  ['favour5','Good Turn','Do five favours that towns asked for by letter', () => (S.favoursDone || 0) >= 5],
+  ['pins5','Pin Collector','Drop five pins on your map', () => (S.pins || []).length >= 5],
+  ['gear_both','Dressed for It','Own both a Straw Sun Hat and a Fur Coat', () => have('sun_hat') > 0 && have('fur_coat') > 0],
   ['maz_first','Amazing','Find the fountain in Lady Rosalind’s hedge maze', () => (S.mazWins || 0) >= 1],
   ['maz_great','Heart of the Labyrinth','Solve the great labyrinth', () => (S.mazBeat || 0) >= 3],
   ['maz_roses','Golden Bouquet','Find all three golden roses in one maze', () => (S.mazRoses || 0) >= 3],
@@ -19438,8 +19587,14 @@ function renderPause() {
   $('sCb').addEventListener('change', e => { SETTINGS.cb = e.target.checked; saveSettings(); applyLook(); });
 }
 $('pauseSheet').addEventListener('click', e => { if (e.target.closest('[data-x]')) closeModal('pause'); if (e.target.closest('[data-whatsnew]')) { closeModal('pause'); whatsNew(); } if (e.target.closest('[data-quests]')) { closeModal('pause'); questLog(); } if (e.target.closest('[data-stats]')) { closeModal('pause'); statsPage(); } if (e.target.closest('[data-photo]')) { closeModal('pause'); startPhoto(); } if (e.target.closest('[data-backup]')) { closeModal('pause'); backupPanel(); } if (e.target.closest('[data-emote]')) { closeModal('pause'); emotePanel(); } if (e.target.closest('[data-records]')) { closeModal('pause'); recordsPage(); } if (e.target.closest('[data-almanac]')) { closeModal('pause'); almanacPage(); } if (e.target.closest('[data-ngplus]')) { closeModal('pause'); ngPlusPanel(); } if (e.target.closest('[data-album]')) { closeModal('pause'); albumPage(); } });
-const WN_VER = 59;
+const WN_VER = 60;
 const WHATS_NEW = [
+  ['Dock upgrades', 'More crab pots, a boathouse and a fishing hut for your dock.'],
+  ['Trade runs', 'Your Price ledger now suggests the best trade runs.'],
+  ['Town festivals', 'Every town throws a yearly festival with dancing, a feast and a raffle.'],
+  ['Weather gear', 'Craft a sun hat for heatwaves and a fur coat for blizzards.'],
+  ['Favours', 'Towns that trust you write asking for help.'],
+  ['Map pins', 'Drop your own named pins on the map.'],
   ['Town quests and shops', 'Help Briarwatch, Dunehollow, Kestrel Ford, Fenmoor and Larchmere to open shops full of local treats.'],
   ['Town standing', 'See how every town feels about you in your journal. Well-liked towns are cheaper to fast travel to.'],
   ['Map search', 'Search the map for any place you’ve found.'],
@@ -19829,7 +19984,7 @@ if (hotData && hotData.save) { try { begin(deserialize(hotData.save)); } catch (
 renderHUD();
 window.__gs = () => ghostSpot(); window.__wl = () => warlord(); window.__sled = () => sled; window.__houses = () => houses; window.__glades = () => secretGlades(); window.__golf = () => golf; window.__GH = GOLF_HOLES; window.__star = () => starG; window.__oca = () => oca; window.__darts = () => darts; window.__c4 = () => c4; window.__rp = () => ({rpPrincess, mm}); window.__tt = () => ({tortoise, airship, skyCrates}); window.__ttgo = () => { tortoiseT = 0; airshipT = 0; }; window.__pz = () => ({slide, mem}); window.__fc = () => fcon; window.__tag = () => ({tag, myTag, sid: NET_SID}); window.__tagEnd = t => { if (tag) tag.end = t; if (myTag) myTag.end = t; }; window.__raid = () => { raidT = 0; }; window.__HOME = HOME; window.__kit = () => kitchen; window.__det = () => det; window.__twin = () => twinSites();
 window.__b2 = {get moles(){return moles;}, get logr(){return logr;}, get tornado(){return tornado;}, set tornadoT(v){tornadoT=v;}, get essences(){return essences;}, get cart(){return cart;}, get snow(){return snow;}, get paper(){return paper;}, newDay: () => newDay(), get POT(){return POT;}, bossHp: v => { const e = enemies.find(e => e.boss && !e.net); if (e) e.hp = v; return e && [e.boss, e.hp]; }, bossInfo: () => enemies.filter(e => e.boss).map(e => [e.boss, !!e.net, Math.round(e.hp), +e.x.toFixed(1), +e.y.toFixed(1)]), get wrestle(){return wrestle;}, get castle(){return castle;}, get lock(){return lock;}, get prace(){return prace;}, get rink(){return rink;}, get cut(){return cut;}, cutPress: () => cutPress(), get spar(){return spar;}, get birds(){return birds;}, set birdT(v){birdT=v;}, BIRDS};
-window.__vg = {TQ, tqTalk: n => tqTalk(n), tqOf: k => tqOf(k), get DOCK(){return DOCK;}, dockTalk: () => dockTalk(), ledgerNote: () => ledgerNote(), ledgerPanel: () => ledgerPanel(), repBoard: () => repBoard(), mapSearch: q => mapSearch(q), mapPlaces: () => mapPlaces(), heatNow: () => heatNow(), fcLand: (f, d) => fcLand(f, d), travelCost: k => travelCost(k), forecast: d => forecast(d), updateWeather: dt => updateWeather(dt), get MAPV(){return MAPV;}, beastHomes: () => beastHomes(), get arrows(){return arrows;}, set tridentChance(v){TRIDENT_CHANCE = v;}, get DIVE_SPOTS(){return DIVE_SPOTS;}, diveOpen: q => diveOpen(q), get dv(){return dv;}, mapPoster: () => mapPoster(), leagueFinish: (r, t) => leagueFinish(r, t), crewXP: n => crewXP(n), krakNow: () => { krakForce = true; krakT = 0; }, get krakHead(){return krakHead;}, get ISLANDS(){return ISLANDS;}, capLog: () => capLog(), hamletGrowApply: () => hamletGrowApply(), crewN: () => crewN(), get seaWx(){return seaWx;}, setSea: t => { seaWx = {type: t, t: 999}; }, get whirls(){return whirls;}, set whirlT(v){whirlT = v;}, get HIDEOUT(){return HIDEOUT;}, storyTalk: w => storyTalk(w), carveRoad: (a, b) => carveRoad(a, b), roadsCatchUp: () => roadsCatchUp(), get SIGNPOSTS(){return SIGNPOSTS;}, get WILD(){return WILD;}, signTalk: q => signTalk(q), ferrySail: (a, b) => ferrySail(a, b), ferryRoute: (a, b) => ferryRoute(a, b), get balloonF(){return balloonF;}, peddlerSpot: i => peddlerSpot(i), ruinGuards: w => ruinGuards(w), hinStairs: () => hinStairs(), get roomFloor(){return roomFloor;}, rentalReturn: () => rentalReturn(), get flt(){return flt;}, get wgs(){return wgs;}, fltFire: c => fltFire(c), wgsGuess: l => wgsGuess(l), get hin(){return hin;}, homeXY: () => ({x: HOME.x, y: HOME.y}), get gmode(){return mode;}, hinOpen: b => hinOpen(b), hinAct: () => hinAct(), hinTap: (x, y) => hinTap(x, y), revealAt: (x, y, r) => reveal(x, y, r), get ahk(){return ahk;}, get bub(){return bub;}, bubFire: () => bubFire(), get stk(){return stk;}, get jig(){return jig;}, stkDrop: () => stkDrop(), jigGrab: (x, y) => jigGrab(x, y), jigRelease: () => jigRelease(), get wrd(){return wrd;}, get hen(){return hen;}, wrdType: c => wrdType(c), wrdSubmit: () => wrdSubmit(), get dck(){return dck;}, get bns(){return bns;}, dckHop: (x, y) => dckHop(x, y), get snk(){return snk;}, get mtc(){return mtc;}, snkTurn: d => snkTurn(d), mtcTry: (a, b) => mtcTry(a, b), mtcMatches: g => mtcMatches(g), get bdm(){return bdm;}, get brk(){return brk;}, bdmSwing: () => bdmSwing(), bdmPredict: s => bdmPredict(s), brkLaunch: () => brkLaunch(), get chs(){return chs;}, get cup(){return cup;}, chsPick: (st, l) => chsPick(st, l), chsLegal: st => chsLegal(st), chsClick: q => chsClick(q), cupPick: i => cupPick(i), get chp(){return chp;}, get dye(){return dye;}, chpChop: s => chpChop(s), dyeMix: d => dyeMix(d), dyeAdd: i => dyeAdd(i), get twd(){return twd;}, get mrs(){return mrs;}, twdAct: () => twdAct(), twdSend: () => twdSend(), MRS, mrsDown: () => mrsDown(), mrsUp: () => mrsUp(), get sgc(){return sgc;}, get dmn(){return dmn;}, sgcPress: () => sgcPress(), dmnTry: (i, s) => dmnTry(i, s), dmnPlayable: h => dmnPlayable(h), dmnDrawTile: () => dmnDrawTile(), get maz(){return maz;}, get rft(){return rft;}, mazStep: (x, y) => mazStep(x, y), get jug(){return jug;}, get sdk(){return sdk;}, jugPress: h => jugPress(h), sdkPut: d => sdkPut(d), get kln(){return kln;}, get cdv(){return cdv;}, klnMove: (a, b) => klnMove(a, b), klnAct: h => klnAct(h), get crl(){return crl;}, get gls(){return gls;}, crlSim: (st, sh) => crlSim(st, sh), crlLaunch: (a, p, s) => crlLaunch(a, p, s), crlScore: st => crlScore(st), glsQuality: () => glsQuality(), get cbk(){return cbk;}, get drg(){return drg;}, cbkScore: (a, b) => cbkScore(a, b), drgPick: (b, p, l) => drgPick(b, p, l), drgMoves: (b, p) => drgMoves(b, p), get nono(){return nono;}, get rev(){return rev;}, revPick: (b, p, l) => revPick(b, p, l), revMoves: (b, p) => revMoves(b, p), get spook(){return spook;}, spookStart: () => spookStart(), get skip(){return skip;}, skipThrow: (a, p) => skipThrow(a, p), skipPlan: (a, p) => skipPlan(a, p), get pipe(){return pipe;}, pipeStart: (n, i) => pipeStart(n, i), pipeSolved: () => pipeSolved(), pipeGen: n => pipeGen(n), pipeRot: (m, k) => pipeRot(m, k), get lamp(){return lamp;}, lampSolve: (b, n) => lampSolve(b, n), bagStep: (B, dt) => bagStep(B, dt), BG: {BG_LANE, BGH, BG_SLOTV, BG_PEGS, BG_CUPS, BG_ARC}, get sweep(){return sweep;}, sweepStart: (n, i) => sweepStart(n, i), sweepAct: f => sweepAct(f), sweepCount: (x, y) => sweepCount(sweep, x, y), get bag(){return bag;}, bagShoot: pw => bagShoot(pw), bagNudge: d => bagNudge(d), get crate(){return crate;}, crateStart: (n, i) => crateStart(n, i), crateMove: (x, y) => crateMove(x, y), CRATE_LV, get tiles(){return tiles;}, tileClick: i => tileClick(i), tileMoves: () => tileMoves(), tileShuffle: () => tileShuffle(), tileFreeIn: (a, i) => tileFreeIn(new Set(a), i), TILE_POS, get ice(){return ice;}, iceStart: (n, i) => iceStart(n, i), ICE_PUZ, get axe(){return axe;}, axeAim: A => axeAim(A), get isl(){return isl;}, islTick: () => islTick(0), get islSpots(){return islSpots;}, openHome: () => openHome(), get deco(){return deco;}, decoOpen: () => decoOpen(), roomComfort: () => roomComfort(), get gzg(){return gzg;}, gzLogic: {gzNew, gzGooseMoves, gzFoxMoves, gzApplyGoose, gzApplyFox, gzFoxEval}, gzFoxTurn: () => gzFoxTurn(), gzDraw: () => gzDraw(), get easel(){return easel;}, paintMix: d => paintMix(d), paintScore: (a, b) => paintScore(a, b), get lhw(){return lhw;}, lhStart: () => lhStart(), get pie(){return pie;}, startFG: c => { fishing = {i: -1, deep: true, t: 0}; startFishGame(); FG.c = c; FG.diff = CATCH[c].diff; }, get FG(){return FG;}, legendFor: b => legendFor(new Set(b)), get sdive(){return sdive;}, enterArena: g => enterArena(g), get wheel(){return wheel;}, get duel(){return duel;}, cardStats: () => cardStats(), kill: e => killEnemy(e), get enemies(){return enemies;}, rmTalk: () => rmTalk(NPCS.find(n => n.id === 'amani')), get eclWisps(){return eclWisps;}, get jump(){return jump;}, get stones(){return stones;}, champHp: v => { const e = enemies.find(e => e.champion); if (e) e.hp = v; return !!e; }, goWild: () => { for (let r = 16; r < 60; r++) for (let a = 0; a < 24; a++) { const x = S.x + Math.cos(a/24*6.283)*r, y = S.y + Math.sin(a/24*6.283)*r; if (inB(Math.floor(x), Math.floor(y)) && passable(x, y) && enemyWalk(x, y) && !townAt(x, y, 15)) { S.x = x; S.y = y; return [x, y]; } } }, use: g => useItem(g), get rockets(){return rockets.length;}, get picnics(){return picnics.length;}, get regen(){return BUFFS.regen;}, get hs(){return hideSeek;}, get busk(){return busk;}, get skit(){return skit;}, hit: l => buskHit(l), press: () => skitPress(), npc: id => { const n = NPC_BY[id]; return [n.x, n.y]; }, talk: id => openTalk(NPC_BY[id])};
+window.__vg = {festDay: k => festDay(k), festTalk: n => festTalk(n), townDay: () => townDay(), favourTalk: n => favourTalk(n), tradeRoutes: () => tradeRoutes(), dockUpgrade: () => dockUpgrade(), weatherSlow: () => weatherSlow(), blizzardNow: () => blizzardNow(), pinSave: n => pinSave(n), setPinAt: (x, y) => { pinAt = {x, y}; }, TQ, tqTalk: n => tqTalk(n), tqOf: k => tqOf(k), get DOCK(){return DOCK;}, dockTalk: () => dockTalk(), ledgerNote: () => ledgerNote(), ledgerPanel: () => ledgerPanel(), repBoard: () => repBoard(), mapSearch: q => mapSearch(q), mapPlaces: () => mapPlaces(), heatNow: () => heatNow(), fcLand: (f, d) => fcLand(f, d), travelCost: k => travelCost(k), forecast: d => forecast(d), updateWeather: dt => updateWeather(dt), get MAPV(){return MAPV;}, beastHomes: () => beastHomes(), get arrows(){return arrows;}, set tridentChance(v){TRIDENT_CHANCE = v;}, get DIVE_SPOTS(){return DIVE_SPOTS;}, diveOpen: q => diveOpen(q), get dv(){return dv;}, mapPoster: () => mapPoster(), leagueFinish: (r, t) => leagueFinish(r, t), crewXP: n => crewXP(n), krakNow: () => { krakForce = true; krakT = 0; }, get krakHead(){return krakHead;}, get ISLANDS(){return ISLANDS;}, capLog: () => capLog(), hamletGrowApply: () => hamletGrowApply(), crewN: () => crewN(), get seaWx(){return seaWx;}, setSea: t => { seaWx = {type: t, t: 999}; }, get whirls(){return whirls;}, set whirlT(v){whirlT = v;}, get HIDEOUT(){return HIDEOUT;}, storyTalk: w => storyTalk(w), carveRoad: (a, b) => carveRoad(a, b), roadsCatchUp: () => roadsCatchUp(), get SIGNPOSTS(){return SIGNPOSTS;}, get WILD(){return WILD;}, signTalk: q => signTalk(q), ferrySail: (a, b) => ferrySail(a, b), ferryRoute: (a, b) => ferryRoute(a, b), get balloonF(){return balloonF;}, peddlerSpot: i => peddlerSpot(i), ruinGuards: w => ruinGuards(w), hinStairs: () => hinStairs(), get roomFloor(){return roomFloor;}, rentalReturn: () => rentalReturn(), get flt(){return flt;}, get wgs(){return wgs;}, fltFire: c => fltFire(c), wgsGuess: l => wgsGuess(l), get hin(){return hin;}, homeXY: () => ({x: HOME.x, y: HOME.y}), get gmode(){return mode;}, hinOpen: b => hinOpen(b), hinAct: () => hinAct(), hinTap: (x, y) => hinTap(x, y), revealAt: (x, y, r) => reveal(x, y, r), get ahk(){return ahk;}, get bub(){return bub;}, bubFire: () => bubFire(), get stk(){return stk;}, get jig(){return jig;}, stkDrop: () => stkDrop(), jigGrab: (x, y) => jigGrab(x, y), jigRelease: () => jigRelease(), get wrd(){return wrd;}, get hen(){return hen;}, wrdType: c => wrdType(c), wrdSubmit: () => wrdSubmit(), get dck(){return dck;}, get bns(){return bns;}, dckHop: (x, y) => dckHop(x, y), get snk(){return snk;}, get mtc(){return mtc;}, snkTurn: d => snkTurn(d), mtcTry: (a, b) => mtcTry(a, b), mtcMatches: g => mtcMatches(g), get bdm(){return bdm;}, get brk(){return brk;}, bdmSwing: () => bdmSwing(), bdmPredict: s => bdmPredict(s), brkLaunch: () => brkLaunch(), get chs(){return chs;}, get cup(){return cup;}, chsPick: (st, l) => chsPick(st, l), chsLegal: st => chsLegal(st), chsClick: q => chsClick(q), cupPick: i => cupPick(i), get chp(){return chp;}, get dye(){return dye;}, chpChop: s => chpChop(s), dyeMix: d => dyeMix(d), dyeAdd: i => dyeAdd(i), get twd(){return twd;}, get mrs(){return mrs;}, twdAct: () => twdAct(), twdSend: () => twdSend(), MRS, mrsDown: () => mrsDown(), mrsUp: () => mrsUp(), get sgc(){return sgc;}, get dmn(){return dmn;}, sgcPress: () => sgcPress(), dmnTry: (i, s) => dmnTry(i, s), dmnPlayable: h => dmnPlayable(h), dmnDrawTile: () => dmnDrawTile(), get maz(){return maz;}, get rft(){return rft;}, mazStep: (x, y) => mazStep(x, y), get jug(){return jug;}, get sdk(){return sdk;}, jugPress: h => jugPress(h), sdkPut: d => sdkPut(d), get kln(){return kln;}, get cdv(){return cdv;}, klnMove: (a, b) => klnMove(a, b), klnAct: h => klnAct(h), get crl(){return crl;}, get gls(){return gls;}, crlSim: (st, sh) => crlSim(st, sh), crlLaunch: (a, p, s) => crlLaunch(a, p, s), crlScore: st => crlScore(st), glsQuality: () => glsQuality(), get cbk(){return cbk;}, get drg(){return drg;}, cbkScore: (a, b) => cbkScore(a, b), drgPick: (b, p, l) => drgPick(b, p, l), drgMoves: (b, p) => drgMoves(b, p), get nono(){return nono;}, get rev(){return rev;}, revPick: (b, p, l) => revPick(b, p, l), revMoves: (b, p) => revMoves(b, p), get spook(){return spook;}, spookStart: () => spookStart(), get skip(){return skip;}, skipThrow: (a, p) => skipThrow(a, p), skipPlan: (a, p) => skipPlan(a, p), get pipe(){return pipe;}, pipeStart: (n, i) => pipeStart(n, i), pipeSolved: () => pipeSolved(), pipeGen: n => pipeGen(n), pipeRot: (m, k) => pipeRot(m, k), get lamp(){return lamp;}, lampSolve: (b, n) => lampSolve(b, n), bagStep: (B, dt) => bagStep(B, dt), BG: {BG_LANE, BGH, BG_SLOTV, BG_PEGS, BG_CUPS, BG_ARC}, get sweep(){return sweep;}, sweepStart: (n, i) => sweepStart(n, i), sweepAct: f => sweepAct(f), sweepCount: (x, y) => sweepCount(sweep, x, y), get bag(){return bag;}, bagShoot: pw => bagShoot(pw), bagNudge: d => bagNudge(d), get crate(){return crate;}, crateStart: (n, i) => crateStart(n, i), crateMove: (x, y) => crateMove(x, y), CRATE_LV, get tiles(){return tiles;}, tileClick: i => tileClick(i), tileMoves: () => tileMoves(), tileShuffle: () => tileShuffle(), tileFreeIn: (a, i) => tileFreeIn(new Set(a), i), TILE_POS, get ice(){return ice;}, iceStart: (n, i) => iceStart(n, i), ICE_PUZ, get axe(){return axe;}, axeAim: A => axeAim(A), get isl(){return isl;}, islTick: () => islTick(0), get islSpots(){return islSpots;}, openHome: () => openHome(), get deco(){return deco;}, decoOpen: () => decoOpen(), roomComfort: () => roomComfort(), get gzg(){return gzg;}, gzLogic: {gzNew, gzGooseMoves, gzFoxMoves, gzApplyGoose, gzApplyFox, gzFoxEval}, gzFoxTurn: () => gzFoxTurn(), gzDraw: () => gzDraw(), get easel(){return easel;}, paintMix: d => paintMix(d), paintScore: (a, b) => paintScore(a, b), get lhw(){return lhw;}, lhStart: () => lhStart(), get pie(){return pie;}, startFG: c => { fishing = {i: -1, deep: true, t: 0}; startFishGame(); FG.c = c; FG.diff = CATCH[c].diff; }, get FG(){return FG;}, legendFor: b => legendFor(new Set(b)), get sdive(){return sdive;}, enterArena: g => enterArena(g), get wheel(){return wheel;}, get duel(){return duel;}, cardStats: () => cardStats(), kill: e => killEnemy(e), get enemies(){return enemies;}, rmTalk: () => rmTalk(NPCS.find(n => n.id === 'amani')), get eclWisps(){return eclWisps;}, get jump(){return jump;}, get stones(){return stones;}, champHp: v => { const e = enemies.find(e => e.champion); if (e) e.hp = v; return !!e; }, goWild: () => { for (let r = 16; r < 60; r++) for (let a = 0; a < 24; a++) { const x = S.x + Math.cos(a/24*6.283)*r, y = S.y + Math.sin(a/24*6.283)*r; if (inB(Math.floor(x), Math.floor(y)) && passable(x, y) && enemyWalk(x, y) && !townAt(x, y, 15)) { S.x = x; S.y = y; return [x, y]; } } }, use: g => useItem(g), get rockets(){return rockets.length;}, get picnics(){return picnics.length;}, get regen(){return BUFFS.regen;}, get hs(){return hideSeek;}, get busk(){return busk;}, get skit(){return skit;}, hit: l => buskHit(l), press: () => skitPress(), npc: id => { const n = NPC_BY[id]; return [n.x, n.y]; }, talk: id => openTalk(NPC_BY[id])};
 window.__px = {remote: () => remote, pings: () => pings, die: () => die(), downed: () => downed && Math.ceil(downed.t), get photo(){return photo;}};
 window.__net = {get on(){return netOn;}, list: () => enemies.map(e => [e.type, e.nid || 0, e.net || 0, Math.round(e.hp*10)/10, +e.x.toFixed(1), +e.y.toFixed(1)]), spawn: (t, x, y) => { const e = makeEnemy(t, x, y, {alert: true}); enemies.push(e); return e.hp; }, get pad(){return {active: PAD.active, focus: PAD.focus && PAD.focus.textContent, vx: PAD.vx, mode, root: (padRoot() || {}).id};}};
 window.__coop = full => full ? chatLog.map(c => c.name + ": " + c.m) : Object.values(remote).map(r => r.name + "@" + r.x.toFixed(0) + "," + r.y.toFixed(0));
