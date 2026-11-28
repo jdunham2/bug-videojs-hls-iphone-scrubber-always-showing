@@ -14,6 +14,8 @@ A hand-drawn, local co-op stick-figure brawler. One player uses the **keyboard**
 - **Garage:** 7 rides that make you zoom around town (skateboard, scooter, bike, pony, go-kart, hoverboard and a jetpack for super high jumps). Press **R** to hop on or off.
 - **Snack Shack:** snacks that power you up at the start of your next fight (full ink, super speed, a shield, fire fists, +40 health, giant size, or double coins). The Super Sundae does almost everything at once!
 - **Fireworks Stand:** buy rockets and rainbow rockets, then press **F** in town to launch them, or buy a Mega Show for a big fireworks display.
+- **Going inside:** walk up to any store's door and press **E** to go inside. Each store has a shopkeeper behind a counter (walk up to the counter and press E to shop) and things on display. Walk up to the front door of any home you own and press E to go inside it too. Press E on the exit mat (or just walk out the door) to go back outside.
+- **Furniture Store:** 20 pieces of furniture for inside your homes (rug, house plant, lamp, chair, painting, table, bookshelf, sofa, fridge, bed, big TV, giant teddy, bathtub, fish tank, trophy case, bunk bed, fireplace, a spinning disco ball, piano and an arcade machine). Inside your home, press **B** to place furniture, **X** to pick it up, **P** to change the wall color and **O** to change the floor color. Every home has its own room.
 - **Townsfolk:** 16 people walk around town (some with their pets). They wave when you walk by, and you can press **E** next to them to chat.
 - **Battle Gate:** walk through it to go fight.
 

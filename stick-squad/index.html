@@ -9656,7 +9656,18 @@ const TOWN_SHOPS = [
   { k: 'hats', n: 'HAT SHOP', x: -20, z: 32, r: Math.PI, w: 10, d: 8, h: 6, col: '#c04ad0', roof: '#6a1a7a' },
   { k: 'snacks', n: 'SNACK SHACK', x: 20, z: 32, r: Math.PI, w: 10, d: 8, h: 5.5, col: '#ffd23a', roof: '#e2342c' },
   { k: 'fireworks', n: 'FIREWORKS', x: 36, z: -29, r: 0, w: 9, d: 6, h: 5, col: '#e2342c', roof: '#1a3a8a' },
+  { k: 'furniture', n: 'FURNITURE STORE', x: -32, z: 22, r: Math.PI / 2, w: 11, d: 8, h: 6, col: '#c08a4a', roof: '#6a3a1a' },
 ];
+const TOWN_FURN = [
+  { k: 'rug', n: 'RUG', p: 20 }, { k: 'plant', n: 'HOUSE PLANT', p: 25 }, { k: 'flamp', n: 'FLOOR LAMP', p: 30 }, { k: 'chair', n: 'CHAIR', p: 30 },
+  { k: 'painting', n: 'PAINTING', p: 40 }, { k: 'table', n: 'TABLE', p: 45 }, { k: 'bookshelf', n: 'BOOKSHELF', p: 60 }, { k: 'sofa', n: 'SOFA', p: 80 },
+  { k: 'fridge', n: 'FRIDGE', p: 90 }, { k: 'bed', n: 'BED', p: 100 }, { k: 'tv', n: 'BIG TV', p: 120 }, { k: 'teddy', n: 'GIANT TEDDY', p: 120 },
+  { k: 'bathtub', n: 'BATHTUB', p: 140 }, { k: 'fishtank', n: 'FISH TANK', p: 150 }, { k: 'trophy', n: 'TROPHY CASE', p: 160 }, { k: 'bunkbed', n: 'BUNK BED', p: 180 },
+  { k: 'fireplace', n: 'FIREPLACE', p: 200 }, { k: 'disco', n: 'DISCO BALL', p: 220, d: 'It spins and sparkles!' }, { k: 'piano', n: 'PIANO', p: 250 }, { k: 'arcade', n: 'ARCADE MACHINE', p: 300 },
+];
+const ROOM_WALLS = ['#f2e8d0', '#ffd0e0', '#c8e8ff', '#d8f0c8', '#fff0a0', '#e0d0ff', '#ffd8b0', '#8a6a4a', '#3a3a4a', '#ffffff'];
+const ROOM_FLOORS = ['#c8a070', '#8a5a2a', '#e8e8e8', '#d8b890', '#6a6a7a', '#3a8a5a', '#c04a4a', '#2a4a8a'];
+const RX = 0, RZ = -2000, RW = 18, RD = 14;
 const TOWN_HATS = [
   { k: 'party', n: 'PARTY HAT', p: 30 }, { k: 'cap', n: 'BASEBALL CAP', p: 40 }, { k: 'beanie', n: 'BEANIE', p: 40 }, { k: 'flower', n: 'FLOWER CROWN', p: 60 },
   { k: 'cowboy', n: 'COWBOY HAT', p: 80 }, { k: 'chef', n: 'CHEF HAT', p: 80 }, { k: 'bunny', n: 'BUNNY EARS', p: 100 }, { k: 'cat', n: 'CAT EARS', p: 100 },
@@ -9684,7 +9695,7 @@ const TOWN = { built: false, ui: null, sel: 0, scroll: 0, tab: 'homes', msg: '',
 let TS = { homes: [null, null, null, null, null, null, null, null], decor: [], pack: {}, pets: [], pet: null, hats: [], hat: null, rides: [], ride: null, boost: [], fw: { rocket: 0, rainbow: 0 } };
 try { const t = JSON.parse(localStorage.getItem('stickSquadTown') || 'null'); if (t) TS = Object.assign(TS, t); } catch (e) { }
 while (TS.homes.length < TOWN_LOTS.length) TS.homes.push(null);
-for (const [k, v] of [['hats', []], ['rides', []], ['boost', []], ['fw', { rocket: 0, rainbow: 0 }]]) if (!TS[k]) TS[k] = v;
+for (const [k, v] of [['hats', []], ['rides', []], ['boost', []], ['fw', { rocket: 0, rainbow: 0 }], ['fpack', {}], ['rooms', {}]]) if (!TS[k]) TS[k] = v;
 function townSave() { try { localStorage.setItem('stickSquadTown', JSON.stringify(TS)); } catch (e) { } }
 function townMsg(m, t) { TOWN.msg = m; TOWN.msgT = t || 120; }
 
@@ -9692,7 +9703,7 @@ function enterTown() {
   if (NET.role) { V3.msg = 'LEAVE ONLINE PLAY TO VISIT TOWN'; V3.msgT = 150; return; }
   if (!init3D()) { V3.msg = 'THE TOWN NEEDS AN INTERNET CONNECTION'; V3.msgT = 150; return; }
   try { if (!TOWN.built) buildTown(); } catch (e) { console.warn('town failed', e); V3.msg = 'THE TOWN COULD NOT LOAD'; V3.msgT = 150; return; }
-  G.state = 'town'; TOWN.ui = null; TOWN.px = 0; TOWN.pz = 10; TOWN.py = 0; TOWN.vy = 0; TOWN.face = Math.PI;
+  G.state = 'town'; TOWN.ui = null; TOWN.inside = null; if (TG && TG.room) TG.room.visible = false; TOWN.camInit = false; TOWN.px = 0; TOWN.pz = 10; TOWN.py = 0; TOWN.vy = 0; TOWN.face = Math.PI;
   keys.clear(); refreshAvatar(); townMsg('WELCOME TO STICK TOWN!', 150); try { SFX.banner(); } catch (e) { }
 }
 function leaveTown(fight) {
@@ -9874,12 +9885,12 @@ function buildTown() {
 }
 function rebuildHomes() {
   const H2 = TG.homes; while (H2.children.length) H2.remove(H2.children[0]);
-  TG.homeSolid = [];
+  TG.homeSolid = []; TG.homeDoors = [];
   TOWN_LOTS.forEach(([x, z, r], i) => {
     const lot = new THREE.Group(); lot.position.set(x, 0, z); lot.rotation.y = r;
     const k = TS.homes[i];
     tPart(lot, 'box', k ? '#8ad06a' : '#b89a6a', 0, 0.02, -1, 13, 0.04, 13).castShadow = false;
-    if (k) { const h = buildHome(k); h.position.z = -1.5; lot.add(h); TG.homeSolid.push({ x, z: z + (r ? 1.5 : -1.5), hw: BIG_HOMES.includes(k) ? 6 : 4.4, hd: BIG_HOMES.includes(k) ? 4.6 : 3.8 }); tSign(lot, TOWN_HOMES.find(h2 => h2.k === k).n, '#ffffff', '#3a7a2a', 4.8, 1.6, 5.2, 2.6); }
+    if (k) { const h = buildHome(k); h.position.z = -1.5; lot.add(h); TG.homeSolid.push({ x, z: z + (r ? 1.5 : -1.5), hw: BIG_HOMES.includes(k) ? 6 : 4.4, hd: BIG_HOMES.includes(k) ? 4.6 : 3.8 }); tSign(lot, TOWN_HOMES.find(h2 => h2.k === k).n, '#ffffff', '#3a7a2a', 4.8, 1.6, 5.2, 2.6); const dd = -1.5 + (BIG_HOMES.includes(k) ? 4.6 : 3.8) + 1.4; TG.homeDoors.push({ lot: i, k, x, z: z + Math.cos(r) * dd, ox: x, oz: z + Math.cos(r) * (dd + 1.6) }); }
     else { tPart(lot, 'cyl', '#6a4018', 0, 1.1, 3, 0.1, 2.2, 0.1); tSign(lot, 'FOR SALE', '#ffffff', '#e2342c', 0, 2.2, 3.06, 2.6); }
     H2.add(lot);
   });
@@ -9914,6 +9925,13 @@ function townBlocked(x, z, pad) {
 }
 function townPush() {
   const pr = 0.45;
+  if (TOWN.inside) {
+    const lx = TOWN.px - RX, lz = TOWN.pz - RZ;
+    if (lz > RD / 2 - 0.8 && Math.abs(lx) < 1.4) { exitRoom(); return; }
+    TOWN.px = RX + clamp(lx, -RW / 2 + 0.6, RW / 2 - 0.6); TOWN.pz = RZ + clamp(lz, -RD / 2 + 0.6, RD / 2 - 0.6);
+    if (TOWN.inside.kind === 'shop') { const cz = RZ - 3.6; if (Math.abs(TOWN.px - RX) < 4.6 && TOWN.pz < cz + 0.9 && TOWN.pz > cz - 2.5) TOWN.pz = cz + 0.9; }
+    return;
+  }
   for (const b of TG.solid.concat(TG.homeSolid || [])) {
     if (b.r) { const dx = TOWN.px - b.x, dz = TOWN.pz - b.z, d = Math.hypot(dx, dz); if (d < b.r + pr && d > 0.001) { TOWN.px = b.x + dx / d * (b.r + pr); TOWN.pz = b.z + dz / d * (b.r + pr); } continue; }
     const ox = b.hw + pr - Math.abs(TOWN.px - b.x), oz = b.hd + pr - Math.abs(TOWN.pz - b.z);
@@ -9951,8 +9969,10 @@ function townKey(code) {
   }
   if (['KeyE', 'Enter', 'KeyJ'].includes(code)) townInteract();
   else if (code === 'Space' || code === 'KeyL') townJump();
-  else if (code === 'KeyB') { TOWN.ui = 'pack'; TOWN.sel = 0; }
-  else if (code === 'KeyX') townPickUp();
+  else if (code === 'KeyB') townBackpack();
+  else if (code === 'KeyP' && TOWN.inside && TOWN.inside.kind === 'home') roomPaint('w');
+  else if (code === 'KeyO' && TOWN.inside && TOWN.inside.kind === 'home') roomPaint('f');
+  else if (code === 'KeyX') { if (TOWN.inside) roomPickUp(); else townPickUp(); }
   else if (code === 'KeyR') townToggleRide();
   else if (code === 'KeyF') launchFirework();
   else if (code === 'Escape') leaveTown(false);
@@ -10022,6 +10042,7 @@ function applySnacks() {
 }
 const FW_COLS = ['#ff4a6a', '#ffd23a', '#4ad07a', '#4a8aff', '#c04aff', '#ff8a2a', '#ffffff'];
 function launchFirework(free, x0, z0) {
+  if (TOWN.inside && !free) { townMsg('GO OUTSIDE TO LAUNCH FIREWORKS!', 90); return; }
   if (!free) {
     if (TS.fw.rainbow > 0) { TS.fw.rainbow--; free = 'rainbow'; } else if (TS.fw.rocket > 0) { TS.fw.rocket--; free = 'rocket'; }
     else { townMsg('NO FIREWORKS! BUY SOME AT THE FIREWORKS STAND', 110); return; }
@@ -10049,6 +10070,121 @@ function burstFirework(f) {
     TOWN.fx.push({ m, vx: Math.cos(a) * r * sp, vy: u * sp, vz: Math.sin(a) * r * sp, life: 60 + Math.random() * 20, max: 80 });
   }
   noise(0.4, 0.3, 800, 'lowpass', 300);
+}
+
+// ---------- going inside homes and stores
+function townNearHomeDoor() { for (const d of TG.homeDoors || []) if (Math.hypot(TOWN.px - d.x, TOWN.pz - d.z) < 2.6) return d; return null; }
+function roomData(lot) { const k = String(lot); if (!TS.rooms[k]) TS.rooms[k] = { w: 0, f: 0, items: [] }; return TS.rooms[k]; }
+function townBackpack() {
+  if (TOWN.inside) { if (TOWN.inside.kind === 'home') { TOWN.ui = 'fpack'; TOWN.sel = 0; } else townMsg('YOU CAN ONLY DECORATE OUTSIDE OR IN YOUR HOMES', 90); return; }
+  TOWN.ui = 'pack'; TOWN.sel = 0;
+}
+function enterRoom(info) {
+  TOWN.inside = info; buildRoomNow();
+  TOWN.px = RX; TOWN.pz = RZ + RD / 2 - 2.4; TOWN.py = 0; TOWN.vy = 0; TOWN.face = Math.PI; TOWN.camInit = false;
+  TOWN.petX = TOWN.px + 1.5; TOWN.petZ = TOWN.pz + 0.5;
+  try { SFX.menu(); } catch (e) { }
+  if (info.kind === 'home') { const n = TOWN_HOMES.find(h => h.k === info.k).n; townMsg('WELCOME HOME! (' + n + ')', 120); }
+  else townMsg('WELCOME TO THE ' + info.sh.n + '!', 100);
+}
+function exitRoom() {
+  const info = TOWN.inside; TOWN.inside = null; if (TG.room) TG.room.visible = false;
+  TOWN.px = info.ox; TOWN.pz = info.oz; TOWN.face = Math.atan2(info.ox - (info.sh ? info.sh.x : info.ox), info.oz - (info.sh ? info.sh.z : TOWN_LOTS[info.lot][1]));
+  TOWN.camInit = false; TOWN.petX = TOWN.px + 1.5; TOWN.petZ = TOWN.pz + 1;
+  try { SFX.menu(); } catch (e) { }
+}
+function roomInteract() {
+  const lx = TOWN.px - RX, lz = TOWN.pz - RZ, info = TOWN.inside;
+  if (lz > RD / 2 - 1.7 && Math.abs(lx) < 2.4) { exitRoom(); return; }
+  if (info.kind === 'shop' && Math.abs(lx) < 4.6 && lz < -1.6) {
+    try { SFX.menu(); } catch (e) { }
+    if (info.k === 'workshop') { TOWN.ui = 'creator'; TOWN.field = 0; TOWN.slot = Math.max(0, G.players[0].ci - CUSTOM0); if (TOWN.slot >= CUSTOM_N) TOWN.slot = 0; }
+    else { TOWN.ui = info.k; TOWN.sel = 0; TOWN.scroll = 0; }
+  }
+}
+function roomPrompt() {
+  const lx = TOWN.px - RX, lz = TOWN.pz - RZ, info = TOWN.inside;
+  if (lz > RD / 2 - 1.7 && Math.abs(lx) < 2.4) return 'PRESS E (OR WALK OUT) TO GO OUTSIDE';
+  if (info.kind === 'shop' && Math.abs(lx) < 4.6 && lz < -1.6) return info.k === 'workshop' ? 'PRESS E TO DESIGN A FIGHTER' : 'PRESS E TO SHOP';
+  if (info.kind === 'home') { if (roomNearItem() !== null) return 'PRESS X TO PICK UP'; return 'B: PLACE FURNITURE · P: WALL COLOR · O: FLOOR COLOR'; }
+  return null;
+}
+function roomNearItem() {
+  const room = roomData(TOWN.inside.lot); let best = null, bd = 2.2;
+  room.items.forEach((d, i) => { const dd = Math.hypot(RX + d.x - TOWN.px, RZ + d.z - TOWN.pz); if (dd < bd) { bd = dd; best = i; } });
+  return best;
+}
+function roomPickUp() {
+  if (!TOWN.inside || TOWN.inside.kind !== 'home') return;
+  const i = roomNearItem(); if (i === null) { townMsg('NOTHING TO PICK UP HERE', 60); return; }
+  const room = roomData(TOWN.inside.lot), d = room.items.splice(i, 1)[0]; TS.fpack[d.k] = (TS.fpack[d.k] || 0) + 1; townSave(); buildRoomNow();
+  townMsg('PICKED UP ' + TOWN_FURN.find(x => x.k === d.k).n, 80);
+}
+function roomPaint(which) {
+  const room = roomData(TOWN.inside.lot);
+  if (which === 'w') room.w = (room.w + 1) % ROOM_WALLS.length; else room.f = (room.f + 1) % ROOM_FLOORS.length;
+  townSave(); buildRoomNow(); try { SFX.menu(); } catch (e) { }
+}
+function buildFurn(k) {
+  const g = new THREE.Group(), P = (geo, col, x, y, z, sx, sy, sz, ry, rx, rz) => tPart(g, geo, col, x, y, z, sx, sy, sz, ry, rx, rz), glow = (m, c) => { m.material = tGlow(c); return m; };
+  if (k === 'rug') { P('cyl', '#c0392b', 0, 0.03, 0, 1.8, 0.04, 1.2).castShadow = false; P('cyl', '#ffd23a', 0, 0.05, 0, 1.3, 0.04, 0.8).castShadow = false; }
+  else if (k === 'plant') { P('cyl', '#c0603a', 0, 0.35, 0, 0.35, 0.7, 0.35); for (let i = 0; i < 5; i++) P('sph', '#3a9a3a', Math.cos(i) * 0.25, 1 + (i % 2) * 0.3, Math.sin(i) * 0.25, 0.3, 0.45, 0.3); }
+  else if (k === 'flamp') { P('cyl', '#333', 0, 0.05, 0, 0.3, 0.1, 0.3); P('cyl', '#555', 0, 1.1, 0, 0.04, 2.1, 0.04); glow(P('cone', '#fff', 0, 2.2, 0, 0.4, 0.5, 0.4), '#ffe8a0'); }
+  else if (k === 'chair') { P('box', '#8a5a2a', 0, 0.55, 0, 0.7, 0.1, 0.7); P('box', '#8a5a2a', 0, 1, -0.32, 0.7, 0.9, 0.08); for (const [x, z] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) P('box', '#6a4018', x, 0.27, z, 0.08, 0.55, 0.08); }
+  else if (k === 'painting') { P('box', '#d4af37', 0, 2.2, 0, 1.8, 1.3, 0.08); P('box', '#5ac8ff', 0, 2.25, 0.05, 1.5, 1, 0.02); P('box', '#3aa04a', 0, 1.9, 0.06, 1.5, 0.4, 0.02); P('sph', '#ffd23a', 0.4, 2.5, 0.07, 0.15, 0.15, 0.02); }
+  else if (k === 'table') { P('box', '#a0703a', 0, 0.9, 0, 2, 0.12, 1.2); for (const [x, z] of [[-0.85, -0.5], [0.85, -0.5], [-0.85, 0.5], [0.85, 0.5]]) P('box', '#6a4018', x, 0.45, z, 0.1, 0.9, 0.1); P('cyl', '#ffffff', 0.3, 0.98, 0, 0.2, 0.04, 0.2); P('cyl', '#e2342c', -0.3, 1.05, 0.1, 0.1, 0.2, 0.1); }
+  else if (k === 'bookshelf') { P('box', '#6a4018', 0, 1.3, 0, 1.6, 2.6, 0.5); for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) P('box', ['#e2342c', '#2a7ae6', '#3aa04a', '#ffd23a', '#c04aff', '#ff8a2a'][(i + r) % 6], -0.6 + i * 0.24, 0.55 + r * 0.8, 0.1, 0.18, 0.55, 0.35); }
+  else if (k === 'sofa') { P('box', '#2a7ae6', 0, 0.45, 0, 2.6, 0.5, 1); P('box', '#2a7ae6', 0, 0.95, -0.4, 2.6, 0.9, 0.25); for (const x of [-1.25, 1.25]) P('box', '#1a5ab0', x, 0.7, 0, 0.25, 0.7, 1); for (const x of [-0.6, 0.6]) P('box', '#4a9aff', x, 0.75, 0.05, 1.1, 0.15, 0.8); }
+  else if (k === 'fridge') { P('box', '#e8eef4', 0, 1.2, 0, 1.1, 2.4, 0.9); P('box', '#c0c8d0', 0, 1.6, 0.46, 1.08, 0.04, 0.02); P('box', '#888', 0.4, 2, 0.47, 0.05, 0.4, 0.04); P('box', '#888', 0.4, 0.9, 0.47, 0.05, 0.4, 0.04); }
+  else if (k === 'bed') { P('box', '#8a5a2a', 0, 0.3, 0, 1.6, 0.5, 2.4); P('box', '#ffffff', 0, 0.62, 0, 1.5, 0.2, 2.3); P('box', '#ff6aa0', 0, 0.75, 0.3, 1.55, 0.1, 1.6); P('box', '#ffffff', 0, 0.8, -0.85, 1, 0.2, 0.45); P('box', '#8a5a2a', 0, 0.9, -1.2, 1.6, 1.3, 0.1); }
+  else if (k === 'tv') { P('box', '#6a4018', 0, 0.35, 0, 2, 0.7, 0.6); P('box', '#111', 0, 1.6, 0, 2.2, 1.3, 0.1); glow(P('box', '#fff', 0, 1.6, 0.06, 2, 1.1, 0.02), '#5ac8ff'); }
+  else if (k === 'teddy') { const B = '#a0703a'; P('sph', B, 0, 0.7, 0, 0.6, 0.7, 0.5); P('sph', B, 0, 1.6, 0, 0.45, 0.45, 0.45); for (const x of [-0.35, 0.35]) { P('sph', B, x, 2, 0, 0.16, 0.16, 0.12); P('sph', B, x * 1.6, 0.9, 0.1, 0.2, 0.4, 0.2); P('sph', B, x, 0.2, 0.25, 0.22, 0.2, 0.3); } P('sph', '#f2d8b0', 0, 1.5, 0.38, 0.18, 0.14, 0.1); P('sph', '#111', -0.14, 1.7, 0.38, 0.05, 0.05, 0.03); P('sph', '#111', 0.14, 1.7, 0.38, 0.05, 0.05, 0.03); P('box', '#e2342c', 0, 1.2, 0.35, 0.5, 0.15, 0.1); }
+  else if (k === 'bathtub') { P('box', '#ffffff', 0, 0.45, 0, 1.2, 0.9, 2.2); glow(P('box', '#fff', 0, 0.8, 0, 1, 0.1, 2), '#7ad0ff'); for (let i = 0; i < 5; i++) P('sph', '#ffffff', -0.3 + (i % 3) * 0.3, 0.9, -0.6 + i * 0.3, 0.15, 0.1, 0.15); P('sph', '#ffd23a', 0.2, 0.92, 0.5, 0.12, 0.1, 0.14); }
+  else if (k === 'fishtank') { P('box', '#333', 0, 0.45, 0, 1.6, 0.9, 0.7); const w = P('box', '#fff', 0, 1.35, 0, 1.5, 0.9, 0.6); w.material = new THREE.MeshLambertMaterial({ color: 0x5ac8ff, transparent: true, opacity: 0.55 }); for (const [x, y, c] of [[-0.4, 1.3, '#ff8a1a'], [0.3, 1.5, '#ffd23a'], [0.1, 1.15, '#ff4a8a']]) P('sph', c, x, y, 0, 0.12, 0.08, 0.05); P('box', '#3a9a3a', -0.55, 1.1, -0.1, 0.06, 0.4, 0.06); }
+  else if (k === 'trophy') { P('box', '#6a4018', 0, 1.2, 0, 1.6, 2.4, 0.5); for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) { const gld = P('cyl', '#d4af37', -0.5 + i * 0.5, 0.55 + r * 0.75, 0.05, 0.12, 0.35, 0.12); if ((r + i) % 3 === 0) gld.material = tGlow('#ffcf3a'); } }
+  else if (k === 'bunkbed') { for (const y of [0.4, 1.8]) { P('box', '#ffffff', 0, y + 0.2, 0, 1.4, 0.2, 2.2); P('box', y > 1 ? '#2a7ae6' : '#3aa04a', 0, y + 0.32, 0.3, 1.42, 0.08, 1.5); } for (const [x, z] of [[-0.7, -1.1], [0.7, -1.1], [-0.7, 1.1], [0.7, 1.1]]) P('box', '#8a5a2a', x, 1.3, z, 0.12, 2.6, 0.12); for (let y = 0.6; y < 2; y += 0.35) P('box', '#8a5a2a', 0.78, y, 0.6, 0.05, 0.05, 0.5); }
+  else if (k === 'fireplace') { P('box', '#a04a3a', 0, 1.2, 0, 2.4, 2.4, 0.6); P('box', '#1a1a1a', 0, 0.7, 0.2, 1.4, 1.1, 0.3); glow(P('cone', '#fff', 0, 0.6, 0.25, 0.35, 0.6, 0.2), '#ff8a1a'); glow(P('cone', '#fff', 0.2, 0.5, 0.3, 0.2, 0.4, 0.15), '#ffd23a'); P('box', '#6a3a2a', 0, 2.45, 0.05, 2.7, 0.15, 0.8); }
+  else if (k === 'disco') { P('cyl', '#888', 0, 3.7, 0, 0.02, 1, 0.02); const d = new THREE.Group(); d.position.y = 3; d.userData.spinY = 0.03; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, b = (i % 3 - 1) * 0.5; const m = tPart(d, 'box', '#fff', Math.cos(a) * 0.45 * Math.cos(b), Math.sin(b) * 0.45, Math.sin(a) * 0.45 * Math.cos(b), 0.18, 0.18, 0.05, -a + Math.PI / 2); m.material = tGlow(['#ffffff', '#c8d0ff', '#ffd0f0'][i % 3]); } tPart(d, 'sph', '#c8c8d0', 0, 0, 0, 0.42, 0.42, 0.42); g.add(d); }
+  else if (k === 'piano') { P('box', '#1a1a1a', 0, 0.9, 0, 2.2, 1.2, 0.8); P('box', '#ffffff', 0, 1, 0.5, 2, 0.08, 0.3); for (let i = 0; i < 8; i++) P('box', '#1a1a1a', -0.85 + i * 0.25, 1.06, 0.45, 0.1, 0.06, 0.18); P('box', '#1a1a1a', 0, 1.9, -0.2, 2.2, 0.8, 0.3); for (const x of [-1, 1]) P('box', '#1a1a1a', x, 0.3, 0.3, 0.1, 0.6, 0.1); P('box', '#3a2a1a', 0, 0.45, 1.1, 1, 0.12, 0.4); }
+  else if (k === 'arcade') { P('box', '#2a3ab0', 0, 1.1, 0, 1, 2.2, 0.8); glow(P('box', '#fff', 0, 1.6, 0.36, 0.8, 0.6, 0.1, 0, -0.3), '#5aff8a'); P('box', '#1a1a2a', 0, 1.05, 0.45, 0.9, 0.12, 0.3); P('sph', '#e2342c', -0.2, 1.15, 0.5, 0.07, 0.07, 0.07); P('sph', '#ffd23a', 0.15, 1.13, 0.5, 0.05, 0.05, 0.05); P('sph', '#2a7ae6', 0.3, 1.13, 0.5, 0.05, 0.05, 0.05); tSign(g, 'STICK SQUAD', '#1a1a2a', '#ffd23a', 0, 2.05, 0.41, 0.9); }
+  return g;
+}
+function buildRoomNow() {
+  if (TG.room) TG.S.remove(TG.room);
+  const g = new THREE.Group(), info = TOWN.inside; g.position.set(RX, 0, RZ); TG.room = g; TG.S.add(g);
+  let wall = '#f2e8d0', floor = '#c8a070', title = '';
+  if (info.kind === 'home') { const d = roomData(info.lot); wall = ROOM_WALLS[d.w]; floor = ROOM_FLOORS[d.f]; title = TOWN_HOMES.find(h => h.k === info.k).n; }
+  else { wall = info.sh.col; title = info.sh.n; floor = { garage: '#6a6a7a', snacks: '#e8e8e8', pets: '#d8b890', fireworks: '#3a3a4a', hats: '#e0d0ff', workshop: '#8a8a9a', furniture: '#c8a070', homes: '#d8b890', decor: '#c8e8c0' }[info.k] || '#c8a070'; }
+  const v = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), tMat('#20180f')); v.rotation.x = -Math.PI / 2; v.position.y = -0.15; g.add(v);
+  tPart(g, 'box', floor, 0, -0.1, 0, RW, 0.2, RD).castShadow = false;
+  const wm = new THREE.MeshLambertMaterial({ color: new THREE.Color().setStyle(wall) });
+  tPart(g, 'box', wm, 0, 2.5, -RD / 2, RW, 5, 0.3); tPart(g, 'box', wm, -RW / 2, 2.5, 0, 0.3, 5, RD); tPart(g, 'box', wm, RW / 2, 2.5, 0, 0.3, 5, RD);
+  for (const x of [-RW / 4 - 0.7, RW / 4 + 0.7]) tPart(g, 'box', wm, x, 0.4, RD / 2, RW / 2 - 1.4, 0.8, 0.3);
+  tPart(g, 'box', '#5a3a1a', 0, 0.03, RD / 2 - 0.6, 2.4, 0.06, 1.2).castShadow = false;
+  tSign(g, 'EXIT', '#2a7a3a', '#ffffff', 0, 0.12, RD / 2 - 0.3, 1.4, 0).rotation.x = -Math.PI / 2;
+  for (const x of [-5, 5]) tWindow(g, x, 3, -RD / 2 + 0.17, 2.4, 1.6);
+  tSign(g, title, '#ffffff', '#24242a', 0, 4.2, -RD / 2 + 0.2, 5);
+  const keeper = (col, acc) => { const st = makeStick(col, '#24242a', 1, acc); st.g.position.set(0, 0, -5.4); g.add(st.g); st.armR.rotation.z = 0.5; return st; };
+  const counter = (col) => { tPart(g, 'box', col || '#8a5a2a', 0, 0.6, -3.6, 9, 1.2, 1); tPart(g, 'box', '#f2e8d0', 0, 1.25, -3.6, 9.2, 0.1, 1.15); };
+  const put = (m, x, z, sc, ry) => { m.position.set(x, 0, z); if (sc) m.scale.setScalar(sc); if (ry) m.rotation.y = ry; g.add(m); return m; };
+  if (info.kind === 'shop') {
+    const k = info.k;
+    if (k === 'workshop') { tPart(g, 'box', '#6a6a7a', 0, 0.6, -3.6, 9, 1.2, 1); tPart(g, 'box', '#8a5a2a', 0, 1.25, -3.6, 9.2, 0.1, 1.15); keeper('#2a7ae6', 'hardhat'); for (let i = 0; i < CUSTOM_N; i++) { const c = CHARS[CUSTOM0 + i]; const st = makeStick(c.col, c.back, c.size, c.acc); st.g.position.set(-5 + i * 5, 0, 3); st.g.rotation.y = Math.PI; g.add(st.g); tSign(g, c.name, '#ffffff', '#2a7ae6', -5 + i * 5, 0.5, 2.3, 2.2, Math.PI); } }
+    else { counter(); keeper(['#e2342c', '#3aa04a', '#c04aff', '#ff8a2a', '#2a7ae6'][TOWN_SHOPS.findIndex(s2 => s2.k === k) % 5], k === 'hats' ? 'tophat' : k === 'snacks' ? 'chef' : k === 'garage' ? 'cap' : 'band'); }
+    if (k === 'homes') [['cottage', -6], ['castle', 6], ['rocket', -6.5, 3], ['candy', 6.5, 3]].forEach(([h, x, z]) => { tPart(g, 'box', '#ffffff', x, 0.5, z || -1, 2.6, 1, 2.2); const m = buildHome(h); m.scale.setScalar(0.18); m.position.set(x, 1, z || -1); g.add(m); });
+    if (k === 'decor') { put(buildDecor('tree'), -7, -4.5); put(buildDecor('flowers'), -6, 2); put(buildDecor('fountain'), 6.5, 2.5, 0.8); put(buildDecor('gnome'), 3, 3); put(buildDecor('lamp'), 7.5, -4.5); put(buildDecor('pumpkin'), -3.5, 3.5); }
+    if (k === 'pets') { ['puppy', 'kitty', 'bunny', 'duck', 'penguin', 'turtle'].forEach((p2, i) => put(buildPet(p2), -6 + (i % 3) * 1.8 + (i > 2 ? 9 : 0), 1.5 + (i % 2), 1.2, Math.PI)); tPart(g, 'box', '#c8a070', -4.2, 0.3, 2, 5.5, 0.6, 0.15); }
+    if (k === 'garage') { put(buildRide('gokart'), -5.5, 2, 1.3, 0.6); put(buildRide('bike'), 5.5, 2.5, 1.3, -0.5); put(buildRide('skate'), 2.5, 4, 1.4, 1); tPart(g, 'cyl', '#1a1a1a', -2, 0.01, 4, 0.8, 0.02, 0.6).castShadow = false; for (let i = 0; i < 3; i++) tPart(g, 'cyl', '#222', -8, 0.25 + i * 0.5, -5.8, 0.45, 0.25, 0.45, 0, Math.PI / 2); }
+    if (k === 'hats') { TOWN_HATS.slice(0, 8).forEach((h, i) => { const x = -7.5 + (i % 4) * 1.6 + (i > 3 ? 9.2 : 0), z = 1.5 + (i % 2); tPart(g, 'cyl', '#d8d0c0', x, 0.5, z, 0.1, 1, 0.1); const hd = new THREE.Group(); hd.position.set(x, -0.95, z); tPart(hd, 'sph', '#f2e8d8', 0, 2.05, 0, 0.29, 0.29, 0.29); addHat(hd, h.k, 1); g.add(hd); }); }
+    if (k === 'snacks') { for (let i = 0; i < 6; i++) tPart(g, 'sph', ['#ff6aa0', '#ffd23a', '#c08a4a', '#7ad0ff', '#4ad07a', '#ffffff'][i], -3 + i * 1.2, 1.5, -3.6, 0.3, 0.3, 0.3); for (const x of [-5, -2, 2, 5]) { tPart(g, 'cyl', '#e2342c', x, 0.8, 1.5, 0.45, 0.12, 0.45); tPart(g, 'cyl', '#888', x, 0.4, 1.5, 0.06, 0.8, 0.06); } tPart(g, 'cone', '#f2c890', 7, 1.2, 3, 0.4, 1.2, 0.4, 0, Math.PI); tPart(g, 'sph', '#ff8ac0', 7, 2, 3, 0.5, 0.5, 0.5); }
+    if (k === 'fireworks') { for (let i = 0; i < 10; i++) { const x = -7 + (i % 5) * 0.9 + (i > 4 ? 10 : 0), z = 2 + (i % 2) * 0.8, c = FW_COLS[i % FW_COLS.length]; tPart(g, 'cyl', c, x, 0.7, z, 0.18, 1.4, 0.18); tPart(g, 'cone', '#ffffff', x, 1.6, z, 0.2, 0.4, 0.2); } for (const x of [-3, 3]) tPart(g, 'box', '#8a5a2a', x, 0.4, 4, 1.2, 0.8, 1.2); }
+    if (k === 'furniture') { put(buildFurn('sofa'), -5.5, 1.5, 1, Math.PI); put(buildFurn('bed'), 5.5, 1.5, 1, Math.PI / 2); put(buildFurn('flamp'), -7.8, -1); put(buildFurn('plant'), 7.8, -1); put(buildFurn('rug'), -5.5, 3.5); put(buildFurn('tv'), 0, 3.6, 0.8, Math.PI); }
+  } else {
+    const d = roomData(info.lot);
+    for (const it of d.items) { const m = buildFurn(it.k); m.position.set(it.x, 0, it.z); m.rotation.y = it.r || 0; if (['painting'].includes(it.k)) { m.position.z = -RD / 2 + 0.25; m.rotation.y = 0; } g.add(m); }
+    if (!d.items.length) tSign(g, 'BUY FURNITURE AT THE FURNITURE STORE!', '#ffffff', '#c08a4a', 0, 0.1, 0, 7).rotation.x = -Math.PI / 2;
+  }
+  g.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
 }
 
 // ---------- townsfolk
@@ -10129,6 +10265,9 @@ function drawNPCTalk() {
   }
 }
 function townInteract() {
+  if (TOWN.inside) { roomInteract(); return; }
+  const hd = townNearHomeDoor(); if (hd && !townNearShop()) { enterRoom({ kind: 'home', lot: hd.lot, k: hd.k, ox: hd.ox, oz: hd.oz }); return; }
+  const sh0 = townNearShop(); if (sh0) { const dx = sh0.dx - sh0.x, dz = sh0.dz - sh0.z, d = Math.hypot(dx, dz); enterRoom({ kind: 'shop', k: sh0.k, sh: sh0, ox: sh0.dx + dx / d * 1.2, oz: sh0.dz + dz / d * 1.2 }); return; }
   const sh = townNearShop();
   if (!sh) { const n = townNearNPC(); if (n) { let l; do { l = NPC_LINES[(Math.random() * NPC_LINES.length) | 0]; } while (l === n.say && NPC_LINES.length > 1); n.say = l; n.sayT = 240; try { SFX.menu(); } catch (e) { } } return; }
   try { SFX.menu(); } catch (e) { }
@@ -10147,6 +10286,8 @@ function townList() {
   if (TOWN.ui === 'hats') return TOWN_HATS.concat([{ k: null, n: 'NO HAT', p: 0 }]);
   if (TOWN.ui === 'garage') return TOWN_RIDES.concat([{ k: null, n: 'WALK (NO RIDE)', p: 0 }]);
   if (TOWN.ui === 'snacks') return TOWN_SNACKS;
+  if (TOWN.ui === 'furniture') return TOWN_FURN;
+  if (TOWN.ui === 'fpack') { const L = TOWN_FURN.filter(d => TS.fpack[d.k] > 0); return L.length ? L : [{ k: null, n: 'NO FURNITURE YET', p: 0 }]; }
   if (TOWN.ui === 'fireworks') return TOWN_FW;
   if (TOWN.ui === 'pack') { const L = TOWN_DECOR.filter(d => TS.pack[d.k] > 0); return L.length ? L : [{ k: null, n: 'BACKPACK IS EMPTY', p: 0 }]; }
   return [];
@@ -10167,6 +10308,14 @@ function townChoose() {
   if (TOWN.ui === 'snacks') {
     if (TS.boost.includes(it.k)) { townMsg('YOU ALREADY HAVE THAT READY FOR YOUR NEXT FIGHT!', 110); return; }
     if (!buy()) return; TS.boost.push(it.k); townSave(); townMsg('YUM! ' + it.n + ' WILL POWER YOU UP IN YOUR NEXT FIGHT', 150); return;
+  }
+  if (TOWN.ui === 'furniture') { if (!buy()) return; TS.fpack[it.k] = (TS.fpack[it.k] || 0) + 1; townSave(); townMsg(it.n + ' BOUGHT! GO INSIDE YOUR HOME AND PRESS B TO PLACE IT', 170); return; }
+  if (TOWN.ui === 'fpack') {
+    if (!it.k) return; const room = roomData(TOWN.inside.lot);
+    if (room.items.length >= 60) { townMsg('THIS ROOM IS FULL!', 90); return; }
+    const lx = clamp(TOWN.px - RX + Math.sin(TOWN.face) * 2, -RW / 2 + 1.2, RW / 2 - 1.2), lz = clamp(TOWN.pz - RZ + Math.cos(TOWN.face) * 2, -RD / 2 + 1.2, RD / 2 - 2);
+    TS.fpack[it.k]--; room.items.push({ k: it.k, x: +lx.toFixed(2), z: +lz.toFixed(2), r: +(TOWN.face + Math.PI).toFixed(2) }); townSave(); buildRoomNow();
+    TOWN.ui = null; try { SFX.join(); } catch (e) { } townMsg('PLACED ' + it.n + '! (X NEAR IT TO PICK IT UP)', 120); return;
   }
   if (TOWN.ui === 'fireworks') {
     if (!buy()) return;
@@ -10261,7 +10410,7 @@ function townUpdate() {
     if (m > 0.1) { const sp = 0.2 * Math.min(1.25, c.spd || 1) * (keys.has('ShiftLeft') ? 1.5 : 1) * rideSp; TOWN.px += mx / Math.max(1, m) * sp; TOWN.pz += mz / Math.max(1, m) * sp; const tf = Math.atan2(mx, mz); let df = tf - TOWN.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; TOWN.face += df * 0.25; TOWN.walkT += 0.25 * Math.min(1, m); }
     else TOWN.walkT *= 0.85;
     townPush();
-    if (pad.hit('jump')) townJump(); if (pad.hit('ok')) townInteract(); if (pad.hit('pack')) { TOWN.ui = 'pack'; TOWN.sel = 0; } if (pad.hit('pick')) townPickUp(); if (pad.hit('ride')) townToggleRide(); if (pad.hit('fw')) launchFirework(); if (pad.hit('leave')) leaveTown(false);
+    if (pad.hit('jump')) townJump(); if (pad.hit('ok')) townInteract(); if (pad.hit('pack')) townBackpack(); if (pad.hit('pick')) { if (TOWN.inside) roomPickUp(); else townPickUp(); } if (pad.hit('ride')) townToggleRide(); if (pad.hit('fw')) launchFirework(); if (pad.hit('leave')) leaveTown(false);
     // battle gate
     if (Math.abs(TOWN.px) < 3 && Math.abs(TOWN.pz - 30) < 0.8) { leaveTown(true); pad.commit(); return; }
   }
@@ -10294,10 +10443,11 @@ function townUpdate() {
     TOWN.petObj.position.set(TOWN.petX, fly ? 1.2 + Math.sin(G.titleT * 0.08) * 0.3 : (dd > 0.3 ? Math.abs(Math.sin(G.titleT * 0.25)) * 0.35 : 0), TOWN.petZ);
   }
   if (TG.portal) TG.portal.material.opacity = 0.35 + Math.sin(G.titleT * 0.08) * 0.15;
-  const anim = o => { if (o.userData.spin) o.rotation.z += o.userData.spin; if (o.userData.bob) o.position.y = o.userData.bob + Math.sin(G.titleT * 0.05) * 0.4; }; TG.homes.traverse(anim); TG.decor.traverse(anim);
+  const anim = o => { if (o.userData.spin) o.rotation.z += o.userData.spin; if (o.userData.bob) o.position.y = o.userData.bob + Math.sin(G.titleT * 0.05) * 0.4; }; TG.homes.traverse(anim); TG.decor.traverse(anim); if (TG.room && TOWN.inside) TG.room.traverse(o => { if (o.userData.spinY) o.rotation.y += o.userData.spinY; });
   updateNPCs();
   TOWN.prompt = null;
-  if (!TOWN.ui) { const sh = townNearShop(); if (sh) TOWN.prompt = 'PRESS E TO ENTER THE ' + sh.n; else if (townNearNPC()) TOWN.prompt = 'PRESS E TO TALK TO ' + townNearNPC().name; else if (townNearDecor() !== null) TOWN.prompt = 'PRESS X TO PICK UP'; else if (Math.abs(TOWN.px) < 6 && TOWN.pz > 24 && TOWN.pz < 30) TOWN.prompt = 'WALK THROUGH THE GATE TO BATTLE!'; }
+  if (!TOWN.ui && TOWN.inside) TOWN.prompt = roomPrompt();
+  else if (!TOWN.ui) { const sh = townNearShop(), hd = townNearHomeDoor(); if (sh) TOWN.prompt = 'PRESS E TO GO INSIDE THE ' + sh.n; else if (hd) TOWN.prompt = 'PRESS E TO GO INSIDE YOUR ' + TOWN_HOMES.find(h => h.k === hd.k).n; else if (townNearNPC()) TOWN.prompt = 'PRESS E TO TALK TO ' + townNearNPC().name; else if (townNearDecor() !== null) TOWN.prompt = 'PRESS X TO PICK UP'; else if (Math.abs(TOWN.px) < 6 && TOWN.pz > 24 && TOWN.pz < 30) TOWN.prompt = 'WALK THROUGH THE GATE TO BATTLE!'; }
 }
 function renderTown() {
   const R = V3.R, cam = TG.cam;
@@ -10305,7 +10455,7 @@ function renderTown() {
   V3.c3.style.width = canvas.style.width; V3.c3.style.height = canvas.style.height;
   const tx = TOWN.px, tz = TOWN.pz, close = TOWN.ui === 'creator';
   const blocked = townBlocked(tx, tz + 14, 1.5) || townBlocked(tx, tz + 9, 1.5) || (Math.abs(tx) < 6 && tz + 14 > 29 && tz < 30);
-  const want = blocked ? new THREE.Vector3(tx, 17 + TOWN.py * 0.5, tz + 7) : new THREE.Vector3(tx, 9.5 + TOWN.py * 0.5, tz + 14);
+  const want = TOWN.inside ? new THREE.Vector3(RX + (tx - RX) * 0.6, 9.5, tz + 10) : blocked ? new THREE.Vector3(tx, 17 + TOWN.py * 0.5, tz + 7) : new THREE.Vector3(tx, 9.5 + TOWN.py * 0.5, tz + 14);
   if (!TOWN.camInit) { cam.position.copy(want); TOWN.camInit = true; } else cam.position.lerp(want, 0.12);
   TOWN.look = (TOWN.look || 0) + (((TOWN.fx && TOWN.fx.length) || TOWN.showQ > 0 ? 4.5 : 0) - (TOWN.look || 0)) * 0.05;
   cam.lookAt(tx, 1.4 + TOWN.py * 0.5 + TOWN.look, tz - TOWN.look);
@@ -10331,9 +10481,9 @@ function drawTown2D() {
   if (TOWN.msgT > 0) { ctx.save(); ctx.globalAlpha = Math.min(1, TOWN.msgT / 20); const my = TOWN.ui ? 812 : 110; townPanel(800 - 420, my, 840, 60); txt(TOWN.msg, 800, my + 40, 26, '#2a6ae6', 'center', F1); ctx.restore(); }
 }
 function drawTownShop() {
-  const list = townList(), title = { homes: 'HOME SHOP', decor: 'DECOR SHOP', pets: 'PET SHOP', pack: 'YOUR BACKPACK', hats: 'HAT SHOP', garage: 'GARAGE', snacks: 'SNACK SHACK', fireworks: 'FIREWORKS STAND' }[TOWN.ui];
+  const list = townList(), title = { homes: 'HOME SHOP', decor: 'DECOR SHOP', pets: 'PET SHOP', pack: 'YOUR BACKPACK', hats: 'HAT SHOP', garage: 'GARAGE', snacks: 'SNACK SHACK', fireworks: 'FIREWORKS STAND', furniture: 'FURNITURE STORE', fpack: 'YOUR FURNITURE' }[TOWN.ui];
   townPanel(380, 110, 840, 690); txt(title, 800, 168, 48, '#e2342c', 'center', F1);
-  const sub = { hats: 'Hats you buy are yours to keep. Pick one you own to wear it.', garage: 'Rides make you zoom around town. Press R to hop on or off.', snacks: 'Snacks power you up at the start of your NEXT fight!' + (TS.boost.length ? '  Ready: ' + TS.boost.length : ''), fireworks: 'Rockets: ' + TS.fw.rocket + ' · Rainbow: ' + TS.fw.rainbow + ' · Press F in town to launch!' }[TOWN.ui];
+  const sub = { furniture: 'Furniture goes inside your homes. Go in your home and press B to place it!', fpack: 'Pick furniture and press ENTER to place it in front of you', hats: 'Hats you buy are yours to keep. Pick one you own to wear it.', garage: 'Rides make you zoom around town. Press R to hop on or off.', snacks: 'Snacks power you up at the start of your NEXT fight!' + (TS.boost.length ? '  Ready: ' + TS.boost.length : ''), fireworks: 'Rockets: ' + TS.fw.rocket + ' · Rainbow: ' + TS.fw.rainbow + ' · Press F in town to launch!' }[TOWN.ui];
   if (sub) txt(sub, 800, 204, 19, '#555', 'center', F2); else txt(TOWN.ui === 'pack' ? 'Pick something and press ENTER to place it in front of you' : TOWN.ui === 'homes' ? 'Homes are built on YOUR STREET (east of the fountain). Lots free: ' + TS.homes.filter(h => !h).length + ' / ' + TOWN_LOTS.length : TOWN.ui === 'decor' ? 'Decorations go in your backpack. Press B in town to place them anywhere!' : 'Pets follow you around town. Pick one you own to switch pets.', 800, 204, 19, '#555', 'center', F2);
   const per = 11; TOWN.scroll = clamp(TOWN.scroll, Math.max(0, TOWN.sel - per + 1), TOWN.sel);
   list.slice(TOWN.scroll, TOWN.scroll + per).forEach((it, j) => {
@@ -10347,6 +10497,8 @@ function drawTownShop() {
     else if (TOWN.ui === 'hats' && it.k && TS.hats.includes(it.k)) right = TS.hat === it.k ? 'WEARING' : 'OWNED';
     else if (TOWN.ui === 'garage' && it.k && TS.rides.includes(it.k)) right = TS.ride === it.k ? 'RIDING' : 'OWNED';
     else if (TOWN.ui === 'snacks' && TS.boost.includes(it.k)) right = 'READY!';
+    else if (TOWN.ui === 'fpack') right = it.k ? 'x' + TS.fpack[it.k] : '';
+    else if (TOWN.ui === 'furniture' && TS.fpack[it.k]) right = 'HAVE ' + TS.fpack[it.k] + ' · ' + it.p;
     else if (TOWN.ui === 'decor' && TS.pack[it.k]) right = 'HAVE ' + TS.pack[it.k] + ' · ' + it.p;
     else if (it.p) right = '' + it.p;
     if (right) { txt(right, 1150, y + 30, 24, it.p > G.coins && !/OWNED|WITH|WEARING|RIDING|READY|x/.test(right) ? '#c0392b' : '#24242a', 'right', F1); if (/^\d/.test(right) || /· \d/.test(right)) coinIcon(1170, y + 21, 11); }
