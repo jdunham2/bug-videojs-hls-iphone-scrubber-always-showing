@@ -132,5 +132,14 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Fix: trees removed for clearings (creek, lookout, glade, falls, homes, ponds) no longer stay visible as see-through ghosts.
 - 5 new badges. Save format v13.
 
-## Possible next prompt (Slice 14, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 14: Den makeover and friendships**. 1) Expand the den: a second room unlocked with coins, and a furniture placement mode where Moss can move and rotate owned furniture. 2) Friendship levels with every named townsperson (gifts they like, birthday events, little thank-you letters in the mail). 3) Pip the crow learns tricks and can fetch shiny things. 4) A night-sky stargazing spot on Pine Ridge with constellations to discover. 5) A cozy "photo mode" with filters and frames for the photo book. Keep everything working, save format v14 with migration, and test in a headless browser.
+## Done — Slice 14: Den makeover and friendships
+- Back room: dig through the cave behind the den (40 coins) for a second room, entered through the cave.
+- Decorating ("Decorate the den" in the menu, at home): move any movable furniture (pick it up, walk to a spot, press E to place, R to flip, Esc to cancel) within the den or back room. The den catalogue sells a bookshelf, armchair, aquarium and hammock. The radio's dance spot and the lamp's light follow the furniture.
+- Friendships with 10 named townsfolk (Dot, Walt, Iris, Rosa, Dr. Holm, Olaf, Juno, Captain Pell, Tess, Bramwell). Talking opens a friend menu: chat (daily points) or give a gift (loved, liked, neutral or disliked foods; one a day). Each has a birthday: party hat, birthday toast and double points for gifts. At 3, 6 and 10 hearts a letter arrives in the new den mailbox the next day (a thank-you, a favourite food, then a keepsake and 25 coins). The Friends page shows hearts, birthdays, loved gifts and keepsakes. Side quests and main-quest talks still come first.
+- Pip's tricks: teach loop-the-loop, a crow dance and fetching with snacks. Once a day Pip fetches coins or one of 6 shiny collectibles.
+- Stargazing: a telescope on Pine Ridge (9 PM to 4:30 AM, clear nights). Five valley constellations, two or three visible each season; hold the viewfinder on one to name it. Three found earns a star map for the den.
+- Photo styles in the photo book: 6 filters and 5 frames per photo.
+- 7 new badges. Save format v14.
+
+## Possible next prompt (Slice 15, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 15: Rival and mysteries**. 1) A rival cryptid hunter, Dex, who sets camera traps around the valley that Moss must spot and disable. 2) Three valley mysteries (strange lights over the lake, missing garden gnomes, a ghostly ski lodge bell) with clues found by exploring and solved in a mystery notebook. 3) A night market in Pinewick on full-moon nights. 4) Seasonal fishing tournaments with a trophy cabinet in the back room. 5) An end-of-game "Valley album" slideshow made from the journal, photos and friendships. Keep everything working, save format v15 with migration, and test in a headless browser.
