@@ -3697,7 +3697,7 @@ function price(town, g) {
   const t = TOWNS[town], b = GOODS[g].base;
   const ev = S && S.market ? S.market.find(m => m.town === town && m.g === g && m.until >= S.day) : null;
   const mk = improved(town, 'market') ? (t.produce.includes(g) ? .9 : t.demand.includes(g) ? 1.1 : 1) : 1;
-  return b * (t.produce.includes(g) ? .6 : t.demand.includes(g) ? 1.6 : 1) * (S ? (season().price[g] || 1) : 1) * (ev ? ev.mul : 1) * mk * (S && HEAT_GOODS.includes(g) && heatNow() ? 1.3 : 1);
+  return b * (t.produce.includes(g) ? .6 : t.demand.includes(g) ? 1.6 : 1) * (S ? (season().price[g] || 1) : 1) * (ev ? ev.mul : 1) * mk * (S && HEAT_GOODS.includes(g) && heatNow() ? 1.3 : 1) * (cutOff(town) && !t.produce.includes(g) ? 1.3 : 1);
 }
 function titanSpot() {
   const towns = Object.keys(TOWNS).filter(k => S.towns[k] && k !== 'isle' && !TOWNS[k].pirate);
@@ -8454,7 +8454,8 @@ function hinFixtures() {
   if (roomFloor) return [
     {id: 'stairs', x: HIN_W - 1, y: 7, w: 1, h: 1, name: 'Stairs', verb: 'Go downstairs', fn: () => hinStairs()},
     {id: 'desk', x: 0, y: 4, w: 1, h: 1, name: 'Writing desk', verb: 'Decorate upstairs', fn: () => hinAway(() => decoOpen())},
-    {id: 'scope', x: 0, y: 1, w: 1, h: 2, name: 'Telescope', verb: 'Look out over the land', fn: () => hinScope()}];
+    {id: 'scope', x: 0, y: 1, w: 1, h: 2, name: 'Telescope', verb: 'Look out over the land', fn: () => hinScope()},
+    ...((S.festTrophies || []).length ? [{id: 'cups', x: 0, y: 6, w: 1, h: 1, name: 'Trophy shelf', verb: 'Admire your festival trophies', fn: () => hinAway(() => festTrophyPanel())}] : [])];
   const L = S.home.level, f = [
     {id: 'bed', x: HIN_W - 1, y: 1, w: 1, h: 2, name: 'Bed', verb: 'Sleep until morning', fn: () => { sleep(); hin && (hin.msg = 'You sleep soundly and wake to birdsong.', hin.msgT = 3); }},
     {id: 'chest', x: HIN_W - 1, y: 4, w: 1, h: 1, name: 'Storage chest', verb: 'Open the chest and home menu', fn: () => hinAway(() => openHome())},
@@ -8565,6 +8566,7 @@ function hinDrawFixture(g, f, t) {
   else if (f.id === 'chest') { box('#6a4422', 3, 8, W - 6, Hh - 10); box('#8a5a2a', 3, 6, W - 6, 9); box('#c8a040', 3, 14, W - 6, 2); box('#c8a040', W/2 - 3, 12, 6, 7); box('#3a2a10', W/2 - 1, 15, 2, 3); }
   else if (f.id === 'fire') { box('#7a7a82', 2, 4, W - 4, Hh - 6); box('#8a8a92', 0, 2, W, 6); box('#2a2420', 6, Hh/2 - 4, W - 12, Hh/2 - 4); for (let i = 0; i < 3; i++) { const fl = Math.sin(t*9 + i*2.1)*3; g.fillStyle = ['#e85a1a', '#f8a02a', '#ffe07a'][i]; g.beginPath(); g.moveTo(X + 8 + i*2, Y + Hh - 10); g.lineTo(X + W/2 + fl*.6, Y + Hh/2 + 2 + i*5 + fl); g.lineTo(X + W - 8 - i*2, Y + Hh - 10); g.fill(); }
     box('#4a2a10', 7, Hh - 11, W - 14, 3); box('#3a3a3a', W/2 - 5, Hh/2 - 2, 10, 2); }
+  else if (f.id === 'cups') { box('#6a4a2a', 1, 18, W - 2, 4); box('#5a3a20', 3, 22, 3, Hh - 22); box('#5a3a20', W - 6, 22, 3, Hh - 22); (S.festTrophies || []).slice(-4).forEach((c, i) => { const x = 3 + i*7, col = FEST_CUP_COL[c.i]; box(col, x, 8, 6, 6); box(col, x + 2, 14, 2, 3); box(col, x + 1, 17, 4, 1); }); }
   else if (f.id === 'desk') { box('#7a5230', 2, 10, W - 4, 8); box('#5a3a20', 4, 18, 3, Hh - 20); box('#5a3a20', W - 7, 18, 3, Hh - 20); box('#f0ead8', 7, 6, 12, 8); box('#3a3a4a', 21, 8, 4, 5); g.strokeStyle = '#ffffff'; g.lineWidth = 1; g.beginPath(); g.moveTo(X + 23, Y + 8); g.lineTo(X + 27, Y + 1); g.stroke(); }
   else if (f.id === 'bench') { box('#8a6038', 1, 9, W - 2, 8); box('#5a3a20', 3, 17, 3, Hh - 19); box('#5a3a20', W - 6, 17, 3, Hh - 19); box('#9a9aa2', 6, 5, 10, 3); box('#6a4422', 18, 3, 3, 7); box('#8a8a90', 16, 2, 7, 3); }
   else if (f.id === 'stairs') { for (let k = 0; k < 5; k++) { box(k % 2 ? '#7a5230' : '#8a6038', 2, 2 + k*6, W - 4, 6); box('rgba(0,0,0,.25)', 2, 7 + k*6, W - 4, 1); } box('#5a3a20', 0, 0, 3, Hh); box('#5a3a20', W - 3, 0, 3, Hh); box('#f0e8d0', 8, roomFloor ? 26 : 3, 16, 3); }
@@ -8815,7 +8817,7 @@ const wildLabel = w => w.kind === 'hamlet' ? `the hamlet of ${w.name}` : w.kind 
 function ruinGuards(w) { return enemies.filter(e => e.wildRuin === w.id && !e.dead); }
 function wildCheck(dt) {
   wildT -= dt; if (wildT > 0) return; wildT = .3; if (inDungeon() || balloonF || S.y >= WORLD_H) return;
-  S.wild = S.wild || {}; storyCheck(); hamletGrowApply(); ledgerNote(); festTick(.3);
+  S.wild = S.wild || {}; storyCheck(); hamletGrowApply(); ledgerNote(); festTick(.3); routeTick(.3);
   for (const w of WILD) {
     const d = Math.hypot(w.x + .5 - S.x, w.y + .5 - S.y); if (d > 9) continue;
     if (!S.wild[w.id] && d < 6) {
@@ -9234,7 +9236,7 @@ function villagerTarget() {
   for (const w of WILD) if (w.kind === 'hamlet' && Math.abs(w.x - S.x) < 6 && Math.abs(w.y - S.y) < 6 && hamStage(w) >= 3) for (let k = 0; k < 3; k++) { const P = hamVillager(w, k); if (Math.hypot(P.x - S.x, P.y - S.y) < 1.2) return {key: 'vil' + w.id + k, html: '<kbd style="margin:0 6px 0 0">E</kbd>Chat with the villager', btn: 'Chat', fn: () => toast(VILLAGER_LINES[(k + S.day) % VILLAGER_LINES.length], 3500)}; }
   return null;
 }
-$('journalSheet').addEventListener('click', e => { if (e.target.closest('[data-caplog]')) { closeModal('journal'); capLog(); } else if (e.target.closest('[data-poster]')) { closeModal('journal'); mapPoster(); } else if (e.target.closest('[data-repboard]')) { closeModal('journal'); repBoard(); } else if (e.target.closest('[data-ledger]')) { closeModal('journal'); ledgerPanel(); } });
+$('journalSheet').addEventListener('click', e => { if (e.target.closest('[data-caplog]')) { closeModal('journal'); capLog(); } else if (e.target.closest('[data-poster]')) { closeModal('journal'); mapPoster(); } else if (e.target.closest('[data-repboard]')) { closeModal('journal'); repBoard(); } else if (e.target.closest('[data-ledger]')) { closeModal('journal'); ledgerPanel(); } else if (e.target.closest('[data-company]')) { closeModal('journal'); companyPanel(); } });
 function hamShop(w) {
   const items = HAM_SHOP.filter(g => GOODS[g]);
   openPanel(`${w.name} shop`, `A little shop has opened in ${w.name}, stocked from the new trade.`, [
@@ -9395,7 +9397,7 @@ function harbourTalk(n) {
   if (H.town !== n.town) return say(`“Your dock is in ${TOWNS[H.town].name}. Head there to manage it.”`, [back(n)]);
   const cap = CARGO[H.ware], R = H.run, ready = R && R.day <= S.day;
   say(`<b>Your harbour in ${TOWNS[H.town].name}</b><br>Shipwright: level ${H.boat} of 2 (boat ${Math.round((harbourBoat() - 1)*100)}% faster) · Warehouse: level ${H.ware} of 2 (cargo up to ${cap}◆)<br>${R ? (ready ? '<span style="color:var(--good)">Your trade ship is back in port!</span>' : `Trade ship at sea, back on day ${R.day}.`) : 'No trade run at sea.'}`, [
-    ...(ready ? [{label: 'Unload the trade ship', primary: true, fn: () => { const lost = R.lost, got = lost ? Math.round(R.value*.5) : Math.round(R.value*R.mul); S.coins += got; H.run = null; H.runs++; S.tradeProfit = (S.tradeProfit || 0) + got - R.value; SFX.coin(); renderHUD(); save(); say(lost ? `A storm battered the ship and half the cargo went overboard. <span style="color:var(--bad)">You get back ${got} coin.</span>` : `A good voyage! <span style="color:var(--good)">You sell the cargo for ${got} coin (${got - R.value} profit).</span>`, [{label: 'OK', fn: () => harbourTalk(n)}]); }}] : []),
+    ...(ready ? [{label: 'Unload the trade ship', primary: true, fn: () => { const lost = R.lost, got = lost ? Math.round(R.value*.5) : Math.round(R.value*R.mul); S.coins += got; S.harbourEarned = (S.harbourEarned || 0) + got; H.run = null; H.runs++; S.tradeProfit = (S.tradeProfit || 0) + got - R.value; SFX.coin(); renderHUD(); save(); say(lost ? `A storm battered the ship and half the cargo went overboard. <span style="color:var(--bad)">You get back ${got} coin.</span>` : `A good voyage! <span style="color:var(--good)">You sell the cargo for ${got} coin (${got - R.value} profit).</span>`, [{label: 'OK', fn: () => harbourTalk(n)}]); }}] : []),
     ...(!R ? [{label: `Load the trade ship (cargo up to ${cap}◆)`, primary: true, fn: () => cargoPick(n)}] : []),
     ...(H.boat < 2 ? [{label: `Shipwright upgrade: +10% boat speed (${SHIPWRIGHT[H.boat]}◆)`, disabled: S.coins < SHIPWRIGHT[H.boat], fn: () => { S.coins -= SHIPWRIGHT[H.boat]; H.boat++; SFX.craft(); renderHUD(); save(); harbourTalk(n); }}] : []),
     ...(H.ware < 2 ? [{label: `Warehouse upgrade: bigger cargo (${WAREHOUSE[H.ware]}◆)`, disabled: S.coins < WAREHOUSE[H.ware], fn: () => { S.coins -= WAREHOUSE[H.ware]; H.ware++; SFX.craft(); renderHUD(); save(); harbourTalk(n); }}] : []),
@@ -9631,7 +9633,7 @@ function ledgerPanel() {
   const r0 = tradeRoutes()[0];
   openPanel('Price ledger', `<p style="color:var(--muted);margin:0 0 8px">Market prices you’ve seen, written down whenever you visit a town. Prices change with the seasons and market news, so older notes may be out of date.</p>
     <input id="ledgerQ" type="search" placeholder="Search goods…" value="${esc(ledgerQ)}" autocomplete="off" style="width:100%;box-sizing:border-box;padding:6px 8px;margin-bottom:8px;background:rgba(0,0,0,.35);color:#ebe4d3;border:1px solid rgba(255,255,255,.2);border-radius:6px;font:inherit">
-    ${runnerHTML()}<div id="ledgerRes" style="display:grid;gap:6px">${ledgerHTML()}</div>`, [...(r0 && !S.runner ? [{label: `Hire a runner: ${GOODS[r0.g].name} to ${TOWNS[r0.to].name} · 150◆${routeRisky(r0) ? ' (dangerous road!)' : ''}`, disabled: S.coins < 150, fn: () => runnerHire(r0)}, ...(routeRisky(r0) ? [{label: 'Hire a runner with a guard · 250◆', disabled: S.coins < 250, fn: () => runnerHire(r0, true)}] : [])] : []), {label: 'Close', fn: closeTalk}]);
+    ${runnerHTML()}<div id="ledgerRes" style="display:grid;gap:6px">${ledgerHTML()}</div>`, [...(r0 && !S.runner ? [{label: `Hire a runner: ${GOODS[r0.g].name} to ${TOWNS[r0.to].name} · ${coRunnerCost(150)}◆${routeRisky(r0) && coLv() < 4 ? ' (dangerous road!)' : ''}`, disabled: S.coins < coRunnerCost(150), fn: () => runnerHire(r0)}, ...(routeRisky(r0) && coLv() < 4 ? [{label: `Hire a runner with a guard · ${coRunnerCost(150) + 100}◆`, disabled: S.coins < coRunnerCost(150) + 100, fn: () => runnerHire(r0, true)}] : [])] : []), {label: 'Close', fn: closeTalk}]);
   const inp = document.getElementById('ledgerQ');
   if (inp) { inp.addEventListener('input', () => { ledgerQ = inp.value; document.getElementById('ledgerRes').innerHTML = ledgerHTML(); }); inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') inp.blur(); }); }
 }
@@ -9754,7 +9756,7 @@ const blizzardNow = () => !!(S && S.y < WORLD_H && weatherNow() === 'snow' && WX
 function favourFor(k) { return (S.favours || []).find(f => f.town === k && f.until >= S.day); }
 function townDay() {
   for (const f of (S.favours || [])) if (f.until < S.day) addRep(f.town, f.promised ? -.4 : -.15);
-  S.favours = (S.favours || []).filter(f => f.until >= S.day); S.mail = S.mail || []; replyDay(); const rmsg = runnerDay() + seaDay();
+  S.favours = (S.favours || []).filter(f => f.until >= S.day); S.mail = S.mail || []; replyDay(); const rmsg = runnerDay() + seaDay() + palVisitDay() + cutoffDay();
   if (S.day % 3 === 0 && S.favours.length < 3) {
     const ks = Object.keys(TOWNS).filter(k => S.towns[k] && k !== 'isle' && tierOf(repOf(k)) >= 2 && !favourFor(k) && TOWNS[k].demand.some(g => GOODS[g]));
     if (ks.length) { const k = pick(ks), g = pick(TOWNS[k].demand.filter(x => GOODS[x])), n = rint(4, 8), reward = Math.round(n*GOODS[g].base*2.2) + 50;
@@ -9794,7 +9796,7 @@ function pinSetup(bar, box) {
   const wb = document.createElement('button'); wb.className = 'btn'; wb.dataset.mapwx = '1'; const wbt = () => wb.textContent = `Weather layer: ${S.mapWx === false ? 'off' : 'on'}`; wbt(); bar.insertBefore(wb, bar.querySelector('span'));
   wb.addEventListener('click', () => { S.mapWx = S.mapWx === false; wbt(); save(); drawBigMap(); });
   const rr = document.createElement('div'); rr.id = 'routeRow'; rr.style.cssText = 'width:100%;text-align:center'; box.appendChild(rr); routeShow();
-  rr.addEventListener('click', e => { if (e.target.closest('[data-routepop]')) { (S.route || []).pop(); } else if (e.target.closest('[data-routeclear]')) { S.route = []; } else return; save(); routeShow(); drawBigMap(); });
+  rr.addEventListener('click', e => { if (e.target.closest('[data-routepop]')) { (S.route || []).pop(); } else if (e.target.closest('[data-routeclear]')) { S.route = []; S.followRoute = false; } else if (e.target.closest('[data-routefollow]')) { S.followRoute = !S.followRoute; if (S.followRoute) toast('🧭 Follow the gold arrow to each stop in turn.', 3000); } else return; save(); routeShow(); drawBigMap(); });
   const row = document.createElement('div'); row.id = 'pinRow'; row.style.cssText = 'display:none;gap:6px;justify-content:center;width:100%;flex-wrap:wrap';
   row.innerHTML = `<input id="pinName" placeholder="Name this pin…" maxlength="24" autocomplete="off" style="min-width:180px;padding:6px 8px;background:rgba(0,0,0,.35);color:#ebe4d3;border:1px solid rgba(255,255,255,.2);border-radius:6px;font:inherit"><input id="pinNote" placeholder="Note (optional)" maxlength="60" autocomplete="off" style="min-width:160px;padding:6px 8px;background:rgba(0,0,0,.35);color:#ebe4d3;border:1px solid rgba(255,255,255,.2);border-radius:6px;font:inherit"><select id="pinIcon" style="padding:4px;background:#1a222c;color:#ebe4d3;border-radius:6px">${PIN_ICONS.map(i => `<option>${i}</option>`).join('')}</select><select id="pinCol" style="padding:4px;background:#1a222c;color:#ebe4d3;border-radius:6px">${Object.keys(PIN_COLS).map(c => `<option value="${c}">${c}</option>`).join('')}</select><button class="btn" data-pinsave="1">Save pin</button>`; row.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && e.target.id === 'pinNote') pinSave(row.querySelector('#pinName').value); });
   box.appendChild(row);
@@ -9847,23 +9849,23 @@ function festGame(n) {
 }
 function festGameEnd(n, tier, what) {
   const F = S.fest; F.did.game = 1; festJoin(false);
-  const coin = [10, 60, 120, 220][tier]; S.coins += coin; if (tier >= 2) addRep(n.town, .2*tier); if (tier === 3) { S.festWins = (S.festWins || 0) + 1; addItem('gem', 1); }
+  const coin = [10, 60, 120, 220][tier]; S.coins += coin; if (tier >= 2) addRep(n.town, .2*tier); if (tier === 3) { S.festWins = (S.festWins || 0) + 1; addItem('gem', 1); festTrophyAdd(n.town); }
   SFX[tier >= 2 ? 'victory' : 'chime'](); renderHUD(); save();
-  say(`<b>${festGameOf(n.town).name}: ${what}</b><br>${['You gave it a go! A consolation prize.', 'Not bad at all!', 'Second place! The crowd cheers.', 'First prize! The whole square cheers your name.'][tier]}<br><span style="color:var(--good)">+${coin} coin${tier === 3 ? ', +1 Cut Gem' : ''}</span>`, [{label: 'Back to the festival', fn: () => festTalk(n)}]);
+  say(`<b>${festGameOf(n.town).name}: ${what}</b><br>${['You gave it a go! A consolation prize.', 'Not bad at all!', 'Second place! The crowd cheers.', 'First prize! The whole square cheers your name.'][tier]}<br><span style="color:var(--good)">+${coin} coin${tier === 3 ? ', +1 Cut Gem and a trophy for the shelf upstairs at home' : ''}</span>`, [{label: 'Back to the festival', fn: () => festTalk(n)}]);
 }
 
 // ===== hired route runners =====
 function runnerHire(r, guard) {
-  const cost = 150 + (guard ? 100 : 0); if (S.coins < cost || S.runner) return; S.coins -= cost;
+  const cost = coRunnerCost(150) + (guard ? 100 : 0); if (S.coins < cost || S.runner) return; S.coins -= cost;
   S.runner = {g: r.g, from: r.from, to: r.to, d: r.d, days: 7, earned: 0, guard: !!guard, risky: routeRisky(r)}; SFX.coin(); toast(`<b>You hire a runner</b><br>${GOODS[r.g].name}: ${TOWNS[r.from].name} → ${TOWNS[r.to].name} for 7 days.`, 4000); renderHUD(); save(); ledgerPanel();
 }
 function runnerDay() {
   const R = S.runner; if (!R) return '';
   R.days--; let msg;
-  const roll = Math.random(), amb = R.risky ? (R.guard ? .05 : .18) : 0;
+  const roll = Math.random(), amb = R.risky && coLv() < 4 ? (R.guard ? .05 : .18) : 0;
   if (roll < amb) { msg = ` Bandits ambushed your runner and took the day’s takings!`; S.runnerAmbushes = (S.runnerAmbushes || 0) + 1; }
   else if (roll < amb + .06) msg = ` Your runner’s cart lost a wheel, so no profit today.`;
-  else { const lv0 = runnerLv(), qty = 8, gain = Math.max(5, Math.round(R.d*qty*.25*(1 + .1*lv0)*(.8 + Math.random()*.4))); S.coins += gain; R.earned += gain; S.runnerXP = (S.runnerXP || 0) + 1; if (runnerLv() > lv0) setTimeout(() => toast(`<b>Your runners reach level ${runnerLv()}!</b><br>They now earn ${runnerLv()*10}% more.`, 4000), 400); msg = ` Your runner made <b>${gain} coin</b> carrying ${GOODS[R.g].name.toLowerCase()} to ${TOWNS[R.to].name}.`; }
+  else { const lv0 = runnerLv(), qty = 8, gain = Math.max(5, Math.round(R.d*qty*.25*(1 + .1*lv0)*coRunnerMul()*(.8 + Math.random()*.4))); S.coins += gain; R.earned += gain; S.runnerXP = (S.runnerXP || 0) + 1; if (runnerLv() > lv0) setTimeout(() => toast(`<b>Your runners reach level ${runnerLv()}!</b><br>They now earn ${runnerLv()*10}% more.`, 4000), 400); msg = ` Your runner made <b>${gain} coin</b> carrying ${GOODS[R.g].name.toLowerCase()} to ${TOWNS[R.to].name}.`; }
   if (R.days <= 0) { msg += ` Their contract is up (earned ${R.earned} coin in all).`; S.runnerTotal = (S.runnerTotal || 0) + R.earned; S.runner = null; }
   return msg;
 }
@@ -9923,14 +9925,14 @@ function seaTrade() {
 function seaPick(g) {
   const qty = Math.min(have(g), 40), dest = coastTowns().filter(k => S.towns[k]).map(k => ({k, p: price(k, g)})).sort((a, b) => b.p - a.p).slice(0, 6);
   say(`${qty} ${GOODS[g].name}. Where should your crew sail?`, [
-    ...dest.map(d => ({label: `${TOWNS[d.k].name} · about ${Math.round(d.p*1.15*qty)}◆`, fn: () => { addItem(g, -qty); S.seaCargo = {g, qty, to: d.k, value: Math.round(d.p*1.15*qty)}; SFX.travel(); renderHUD(); save(); say(`Your crew casts off for ${TOWNS[d.k].name} with ${qty} ${GOODS[g].name}.`, [{label: 'OK', fn: dockTalk}]); }})),
+    ...dest.map(d => ({label: `${TOWNS[d.k].name} · about ${Math.round(d.p*(1.15 + coSeaBonus())*qty)}◆`, fn: () => { addItem(g, -qty); S.seaCargo = {g, qty, to: d.k, value: Math.round(d.p*(1.15 + coSeaBonus())*qty)}; SFX.travel(); renderHUD(); save(); say(`Your crew casts off for ${TOWNS[d.k].name} with ${qty} ${GOODS[g].name}.`, [{label: 'OK', fn: dockTalk}]); }})),
     ...(dest.length ? [] : [{label: 'Visit a coastal town first', disabled: true, fn: () => {}}]), {label: 'Back', fn: seaTrade}]);
 }
 function seaDay() {
-  const C = S.seaCargo; if (!C) return ''; S.seaCargo = null;
+  const C = S.seaCargo; if (!C) return ''; S.seaCargo = null; const ev = seaEvent(C);
   const rough = forecast(S.day - 1).sea === 'rough', lost = Math.random() < (rough ? .25 : .06), pay = lost ? Math.round(C.value/2) : C.value;
   S.coins += pay; S.seaTradeTotal = (S.seaTradeTotal || 0) + pay; S.seaRuns = (S.seaRuns || 0) + 1;
-  return lost ? ` ⛵ Your crew hit rough water and lost half the ${GOODS[C.g].name.toLowerCase()}, but sold the rest in ${TOWNS[C.to].name} for <b>${pay} coin</b>.` : ` ⛵ Your crew sold ${C.qty} ${GOODS[C.g].name} in ${TOWNS[C.to].name} for <b>${pay} coin</b>.`;
+  return ev + (lost ? ` ⛵ Your crew hit rough water and lost half the ${GOODS[C.g].name.toLowerCase()}, but sold the rest in ${TOWNS[C.to].name} for <b>${pay} coin</b>.` : ` ⛵ Your crew sold ${C.qty} ${GOODS[C.g].name} in ${TOWNS[C.to].name} for <b>${pay} coin</b>.`);
 }
 
 // ===== festival stall =====
@@ -9996,7 +9998,7 @@ function routeShow() {
   const el = document.getElementById('routeRow'); if (!el) return; const R = S.route || [];
   if (!R.length) { el.innerHTML = '<span style="color:var(--muted);font-size:12px">🧭 Route plan: press + next to a search result to add stops.</span>'; return; }
   const st = routeStats();
-  el.innerHTML = `<span style="font-size:12px">🧭 ${R.map((q, i) => `<b>${i + 1}</b> ${esc(q.name)}`).join(' → ')} · <b>${st.d} tiles</b> · on foot about ${st.foot} (${st.footH}) · by boat about ${st.boatH}</span> <button class="btn sm" data-routepop="1">Undo stop</button> <button class="btn sm" data-routeclear="1">Clear route</button>`;
+  el.innerHTML = `<span style="font-size:12px">🧭 ${R.map((q, i) => `<b>${i + 1}</b> ${esc(q.name)}`).join(' → ')} · <b>${st.d} tiles</b> · on foot about ${st.foot} (${st.footH}) · by boat about ${st.boatH}</span> <button class="btn sm${S.followRoute ? ' primary' : ''}" data-routefollow="1">${S.followRoute ? 'Stop following' : 'Follow route'}</button> <button class="btn sm" data-routepop="1">Undo stop</button> <button class="btn sm" data-routeclear="1">Clear route</button>`;
 }
 function drawRoute(g, s) {
   const R = S.route || []; if (!R.length) return;
@@ -10004,6 +10006,78 @@ function drawRoute(g, s) {
   g.font = `bold ${Math.round(10*dpr)}px sans-serif`; g.textAlign = 'center'; R.forEach((q, i) => { g.fillStyle = '#ffd060'; g.beginPath(); g.arc((q.x + .5)*s, (q.y + .5)*s, 7*dpr, 0, 7); g.fill(); g.fillStyle = '#0d131b'; g.fillText(i + 1, (q.x + .5)*s, (q.y + .5)*s + 3.5*dpr); });
   g.restore();
 }
+// ===== sea events while the crew trades =====
+function seaEvent(C) {
+  const r = Math.random(), crew = typeof crewN === 'function' ? crewN() : 0;
+  if (r < .12) { if (crew >= 2) { const c = rint(80, 200); S.coins += c; S.seaPiratesBeaten = (S.seaPiratesBeaten || 0) + 1; return ` 🏴‍☠️ Pirates tried to board, but your crew of ${crew} drove them off and took their purse: <b>+${c} coin</b>.`; }
+    const lost = Math.round(C.value*.3); C.value -= lost; return ` 🏴‍☠️ Pirates boarded and took ${lost} coin worth of cargo. A bigger crew (2+) would have fought them off.`; }
+  if (r < .24) { const g = pick(['pearl', 'gem', 'amber', 'coral'].filter(x => GOODS[x])); addItem(g, 1); S.seaFinds = (S.seaFinds || 0) + 1; return ` 🍀 Your crew fished a floating chest out of the sea. Inside: a ${GOODS[g].name}!`; }
+  if (r < .32) { const c = rint(60, 150); S.coins += c; S.seaRescues = (S.seaRescues || 0) + 1; S.mail = S.mail || []; S.mail.push({id: S.day + ':rescue', from: 'A grateful sailor', text: 'Your crew pulled me out of the water when my skiff went down. I’ll never forget it. Please take this, it’s all I had in my pockets.', coins: c, items: {}, claimed: false, day: S.day, noReply: 1}); return ` 🛟 Your crew rescued a shipwrecked sailor. They wrote you a letter.`; }
+  return '';
+}
+
+// ===== pen pals visit the homestead =====
+const PAL_GIFTS = ['apple_pie', 'honey', 'flowers', 'pearl', 'amber', 'silk_cloth', 'tea', 'gem'];
+function palVisitDay() {
+  if (!S.home || !S.home.level || S.palGift) return '';
+  const ids = Object.keys(S.penpal || {}).filter(id => NPC_BY[id] && palOf(id) >= 6); if (!ids.length || Math.random() > (ids.some(id => palOf(id) >= 10) ? .35 : .2)) return '';
+  const id = pick(ids), n = NPC_BY[id], best = palOf(id) >= 10, g = pick(PAL_GIFTS.filter(x => GOODS[x])), q = best ? 2 : 1;
+  S.palGift = {npc: id, g, q, day: S.day}; S.palVisits = (S.palVisits || 0) + 1;
+  return ` 🧺 ${n.name} came to visit your homestead and left a basket on the doorstep.`;
+}
+const BASKET = () => ({x: HOME.x - 1.5, y: HOME.y + 2.2});
+function basketTarget() {
+  if (!S.palGift) return null; const b = BASKET(); if (Math.hypot(b.x - S.x, b.y - S.y) > 1.3) return null;
+  return {key: 'basket', html: '<kbd style="margin:0 6px 0 0">E</kbd>Open the gift basket', btn: 'Open', fn: () => {
+    const G = S.palGift, n = NPC_BY[G.npc]; S.palGift = null; addItem(G.g, G.q); if (n) S.penpal[G.npc] = palOf(G.npc) + 1; SFX.chime(); renderHUD(); save();
+    openPanel('A gift basket', `A note is tucked inside: “Sorry I missed you! I brought you something. Write soon. — ${n ? n.name : 'a friend'}”<br><span style="color:var(--good)">+${G.q} ${GOODS[G.g].name}</span>`, [{label: 'Lovely', fn: closeTalk}]); }};
+}
+function drawBasket() { const b = BASKET(), px = b.x*TS - 6, py = b.y*TS - 6; ctx.fillStyle = '#a07040'; ctx.fillRect(px, py + 4, 12, 7); ctx.fillStyle = '#7a5028'; ctx.fillRect(px, py + 4, 12, 2); ctx.strokeStyle = '#a07040'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(px + 6, py + 4, 5, Math.PI, 0); ctx.stroke(); ctx.fillStyle = '#e5484d'; ctx.fillRect(px + 2, py + 2, 3, 3); ctx.fillStyle = '#f0c040'; ctx.fillRect(px + 7, py + 1, 3, 3); }
+
+// ===== festival trophies =====
+const FEST_CUP_COL = ['#ff9ad0', '#f0c040', '#e8803a', '#9fd0ff'];
+function festTrophyAdd(k) { const i = Math.floor((festDay(k) - 1)/7); S.festTrophies = S.festTrophies || []; S.festTrophies.push({i, town: k, day: S.day}); }
+function festTrophyPanel() {
+  const T0 = S.festTrophies || [];
+  openPanel('Festival trophies', T0.length ? `Your shelf of first prizes:<br>${T0.map(t => `<span style="color:${FEST_CUP_COL[t.i]}">🏆</span> ${FEST_GAME[t.i].name}, ${TOWNS[t.town] ? TOWNS[t.town].name : ''} (day ${t.day})`).join('<br>')}` : 'An empty shelf. Win first prize in a festival game to fill it.', [{label: 'Close', fn: closeTalk}]);
+}
+
+// ===== follow a route =====
+function routeNext() { const R = S.route || []; return S.followRoute && R.length ? R[0] : null; }
+let routeT = 0;
+function routeTick(dt) {
+  routeT -= dt; if (routeT > 0) return; routeT = .4; const q = routeNext(); if (!q || S.y >= WORLD_H) return;
+  if (Math.hypot(q.x + .5 - S.x, q.y + .5 - S.y) < 8) { S.route.shift(); S.routeStops = (S.routeStops || 0) + 1; SFX.chime(); const nx = S.route[0];
+    if (!nx) { S.followRoute = false; S.routesDone = (S.routesDone || 0) + 1; toast(`<b>🧭 Route complete!</b><br>You reached ${esc(q.name)}, the last stop.`, 4500); gainXP(40); }
+    else toast(`<b>🧭 Reached ${esc(q.name)}</b><br>Next stop: ${esc(nx.name)} (${S.route.length} to go).`, 3500); save(); }
+}
+
+// ===== the trading company =====
+const CO_LV = [[0, 'Market stall'], [1000, 'Trading post'], [3000, 'Merchant house'], [8000, 'Trading company'], [20000, 'Grand company']];
+const coEarned = () => (S.runnerTotal || 0) + (S.runner ? S.runner.earned : 0) + (S.seaTradeTotal || 0) + (S.stallTotal || 0) + (S.harbourEarned || 0);
+const coLv = () => { const e = coEarned(); let l = 0; CO_LV.forEach((x, i) => { if (e >= x[0]) l = i; }); return l; };
+const CO_PERK = ['No perks yet.', 'Sea buyers pay 5% more.', 'Sea buyers pay 10% more; runners cost 25% less.', 'Sea buyers pay 15% more; runners cost 25% less and earn 10% more.', 'Sea buyers pay 20% more; runners cost 25% less, earn 20% more and fear no bandits.'];
+const coSeaBonus = () => .05*coLv();
+const coRunnerCost = c => coLv() >= 2 ? Math.round(c*.75) : c;
+const coRunnerMul = () => coLv() >= 4 ? 1.2 : coLv() >= 3 ? 1.1 : 1;
+function companyPanel() {
+  const l = coLv(), e = coEarned(), nx = CO_LV[l + 1], name = S.coName || 'Your trading company';
+  openPanel(`🏢 ${esc(name)}`, `<div class="jcard"><div class="t">${CO_LV[l][1]} · level ${l}</div><div style="height:6px;background:rgba(255,255,255,.08);border-radius:3px;margin:4px 0"><div style="height:100%;width:${nx ? Math.round((e - CO_LV[l][0])/(nx[0] - CO_LV[l][0])*100) : 100}%;background:var(--brass);border-radius:3px"></div></div><div class="s">Earned ${e} coin in all.${nx ? ` ${nx[0] - e} more to become a ${nx[1].toLowerCase()}.` : ' The biggest company in the land!'}<br><b>Perks:</b> ${CO_PERK[l]}</div></div>
+    <div class="jcard"><div class="t">The business</div><div class="s">🐴 Runners: ${S.runner ? `one on the road (${S.runner.days}d left)` : 'none hired (hire one from the Price ledger)'} · earned ${(S.runnerTotal || 0) + (S.runner ? S.runner.earned : 0)}◆, level ${runnerLv()}<br>⛵ Sea trading: ${S.seaCargo ? `crew at sea to ${TOWNS[S.seaCargo.to].name}` : 'crew in port'} · earned ${S.seaTradeTotal || 0}◆ over ${S.seaRuns || 0} voyages<br>🎪 Festival stalls: earned ${S.stallTotal || 0}◆<br>⚓ Harbour trade ship: earned ${S.harbourEarned || 0}◆</div></div>
+    <input id="coName" placeholder="Name your company…" maxlength="28" value="${esc(S.coName || '')}" autocomplete="off" style="width:100%;box-sizing:border-box;padding:6px 8px;margin-top:6px;background:rgba(0,0,0,.35);color:#ebe4d3;border:1px solid rgba(255,255,255,.2);border-radius:6px;font:inherit">`,
+    [{label: 'Save name', fn: () => { const el = document.getElementById('coName'); S.coName = (el ? el.value : '').trim().slice(0, 28); save(); companyPanel(); }}, {label: 'Price ledger', fn: ledgerPanel}, {label: 'Close', fn: closeTalk}]);
+  const el = document.getElementById('coName'); if (el) el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { S.coName = el.value.trim().slice(0, 28); save(); companyPanel(); } });
+}
+
+// ===== weather moves prices =====
+function cutoffDay() {
+  S.cutoff = null; if (forecast(S.day).land !== 'storm' && !(seasonIdx() === 3 && forecast(S.day).land === 'rain')) return '';
+  const ks = Object.keys(TOWNS).filter(k => k !== 'isle' && !TOWNS[k].pirate);
+  let h = Math.abs(hash2(S.day, 3, 1301)*1e6) | 0; const pickD = () => { h = (h*1103515245 + 12345) % 2147483647; return ks[h % ks.length]; };
+  const towns = [...new Set([pickD(), pickD()])]; S.cutoff = {towns, day: S.day};
+  return ` ${seasonIdx() === 3 ? '❄ Snowdrifts' : '⛈ Storms'} have cut off ${towns.map(k => TOWNS[k].name).join(' and ')}: goods they don’t make cost 30% more there today.`;
+}
+const cutOff = k => !!(S && S.cutoff && S.cutoff.day === S.day && S.cutoff.towns.includes(k));
 // ===== pony jumping show (Hettie Hurdle, Hollowpine) =====
 let jump = null;
 const JW = 360, JH = 200, JGROUND = 162, JFENCES = 15;
@@ -13617,6 +13691,12 @@ const GUIDE = [
   ['Weather forecast', 'Every notice board posts today’s and tomorrow’s forecast for land and sea. The weather usually follows it, so you can plan your voyages (and your Kraken hunts).'],
   ['Bestiary search', 'Search the bestiary in your journal to see where a creature lives, how tough it is and what it drops.'],
   ['Favourite recipes', 'Tap ☆ on any recipe in the crafting screen to pin it to the top and to the ★ Favourites tab.'],
+  ['Sea events', 'While your crew is out trading they might be boarded by pirates (a crew of 2 or more fights them off), fish up a chest, or rescue a sailor.'],
+  ['Pen pal visits', 'Close friends and best friends sometimes visit your homestead while you’re out and leave a gift basket by the door.'],
+  ['Festival trophies', 'First prize in a festival game puts a trophy on a shelf upstairs in your home.'],
+  ['Following a route', 'Press Follow route on the map screen and a gold arrow points to each stop in turn, ticking them off as you arrive.'],
+  ['Trading company', 'Your runners, sea trading, festival stalls and harbour ship all count toward your trading company (journal). Bigger companies get better sea prices and cheaper, safer runners. You can name it too.'],
+  ['Weather and prices', 'Storms and winter snow can cut off towns for a day. Goods a cut-off town doesn’t make cost 30% more there, so it’s a good day to sell.'],
   ['Sea trading', 'With a boathouse and a sailboat, your crew can ship goods from your dock to a coastal town. Sea buyers pay 15% over market and the money comes in next morning, though rough seas can sink half the cargo.'],
   ['Festival stall', 'At a festival you can sell up to 12 of your own crops, cooking and crafts at half again their usual price.'],
   ['Runner levels', 'Runners get better with every good day (up to level 5, +10% profit a level). Dangerous roads risk bandit ambushes, so pay for a guard.'],
@@ -15016,6 +15096,7 @@ function render() {
   for (const k in MON_SPOTS) if (inView(MON_SPOTS[k].x, MON_SPOTS[k].y)) sprites.push({y: MON_SPOTS[k].y, f: () => drawMonument(k, MON_SPOTS[k])});
   for (const w of WELLS) if (inView(w.x, w.y)) sprites.push({y: w.y, f: () => drawWell(w)});
   for (const q of SIGNPOSTS) if (inView(q.x, q.y)) sprites.push({y: q.y + .9, f: () => drawSignpost(q)});
+  if (S.palGift && inView(HOME.x - 2, HOME.y + 2)) sprites.push({y: BASKET().y, f: drawBasket});
   if (DOCK && inView(DOCK.x, DOCK.y)) { sprites.push({y: DOCK.y + .9, f: drawDock}); sprites.push({y: DOCK.y - DOCK.dy*4 + 1, f: drawDockBuildings}); }
   for (const w of WILD) if (inView(w.x, w.y)) sprites.push({y: w.y + .8, f: () => drawWild(w)});
   for (const w of WILD) if (w.kind === 'hamlet' && inView(w.x, w.y) && hamStage(w) >= 3) sprites.push({y: w.y + 1.3, f: () => drawHamVillagers(w)});
@@ -15240,6 +15321,7 @@ function objective() {
   if (S.ghost && ghostActive()) return {x: S.ghost.lx, y: S.ghost.ly, label: 'Ghost ship', col: '#9af0c0'};
   if (S.tmap && S.tmap.x != null) return {x: S.tmap.x + .5, y: S.tmap.y + .5, label: 'Treasure', col: '#f0c040'};
   if (fairyRing && !fairyRing.done) return {x: fairyRing.x, y: fairyRing.y, label: 'Fairy ring', col: '#ff9ae0'};
+  { const q = routeNext(); if (q) return {x: q.x + .5, y: q.y + .5, label: `🧭 ${q.name}`, col: '#ffd060'}; }
   return null;
 }
 function drawObjective() {
@@ -15458,7 +15540,7 @@ function update(dt) {
   const rvT = party ? reviveTarget() : null; if (rvT) best = null;
   nearNPC = best;
   nearBoard = best ? null : boardAt(S.x, S.y, 1.5);
-  nearHome = best || nearBoard ? null : (rvT || eclTarget() || islTarget() || hsTarget() || pkTarget() || rmTarget() || totTarget() || gladeTarget() || hideoutTarget() || islandTarget() || villagerTarget() || diveTarget() || dockTarget() || signTarget() || wildTarget() || rpTarget() || lostTarget() || tortoiseTarget() || crateTarget() || mwTarget() || leTarget() || detTarget() || bellTarget() || ghostTarget() || totemTarget() || essenceTarget() || digSiteTarget() || birdTarget() || homeTarget() || arenaTarget() || dungeonTarget() || digTarget() || starTarget() || weatherTarget() || shrineTarget() || lostPetTarget() || whaleTarget() || meteorTarget() || summitTarget() || moonTarget() || deepTarget() || mustangTarget() || waystoneTarget() || lmapTarget() || springTarget() || eggTarget() || amaraTarget() || auroraTarget() || shellTarget() || volcTarget() || snowTarget() || fairyTarget() || bugTarget() || vaultTarget() || stagTarget() || bottleTarget() || relicTarget() || wellTarget() || propertyTarget() || placedTarget() || critterTarget());
+  nearHome = best || nearBoard ? null : (rvT || eclTarget() || islTarget() || hsTarget() || pkTarget() || rmTarget() || totTarget() || gladeTarget() || hideoutTarget() || islandTarget() || villagerTarget() || diveTarget() || dockTarget() || basketTarget() || signTarget() || wildTarget() || rpTarget() || lostTarget() || tortoiseTarget() || crateTarget() || mwTarget() || leTarget() || detTarget() || bellTarget() || ghostTarget() || totemTarget() || essenceTarget() || digSiteTarget() || birdTarget() || homeTarget() || arenaTarget() || dungeonTarget() || digTarget() || starTarget() || weatherTarget() || shrineTarget() || lostPetTarget() || whaleTarget() || meteorTarget() || summitTarget() || moonTarget() || deepTarget() || mustangTarget() || waystoneTarget() || lmapTarget() || springTarget() || eggTarget() || amaraTarget() || auroraTarget() || shellTarget() || volcTarget() || snowTarget() || fairyTarget() || bugTarget() || vaultTarget() || stagTarget() || bottleTarget() || relicTarget() || wellTarget() || propertyTarget() || placedTarget() || critterTarget());
   nearNodeI = best || nearBoard || nearHome ? -1 : nearestNode();
   let key = '', html = '', btn = '';
   if (best) { key = 'n' + best.id; html = `<kbd style="margin:0 6px 0 0">E</kbd>Talk to <b>${esc(best.name)}</b>`; btn = 'Talk'; }
@@ -16778,7 +16860,7 @@ function renderBoard() {
   const k = boardTown, b = boardFor(k);
   $('boardSheet').innerHTML = `
     <div class="sheet-head"><h2>${TOWNS[k].name} Notice Board</h2><button class="btn" data-x="1">Close<kbd>Esc</kbd></button></div>
-    <div class="vals" style="margin-top:6px">New notices go up every morning. Accepted jobs stay pinned until you finish them. Completed jobs raise your standing in ${TOWNS[k].name}.</div>${forecastHTML()}${festHTML(k)}
+    <div class="vals" style="margin-top:6px">New notices go up every morning. Accepted jobs stay pinned until you finish them. Completed jobs raise your standing in ${TOWNS[k].name}.</div>${forecastHTML()}${cutOff(k) ? `<div class="jcard" style="margin-top:10px"><div class="t">⛈ Cut off by the weather</div><div class="s">Supplies can’t get through today. Goods ${TOWNS[k].name} doesn’t make itself cost 30% more.</div></div>` : ''}${festHTML(k)}
     <div class="jgrid" style="margin-top:14px">${b.reqs.map(r => {
       const prog = r.status === 'active' ? reqProgress(r) : 0;
       const goal = r.type === 'hunt' ? `Defeat ${r.n} ${plural(r.enemy, r.n)}` : `${swatch(r.good)} ${r.n} ${GOODS[r.good].name}`;
@@ -18065,7 +18147,7 @@ function openJournal() {
   const jobs = []; for (const k in S.board) for (const r of S.board[k].reqs) if (r.status === 'active') jobs.push([k, r]);
   $('journalSheet').innerHTML = `
     <div class="sheet-head"><h2>${esc(S.name || 'Traveler')}'s Journal</h2><button class="btn" data-close="journal">Close<kbd>J</kbd></button></div>
-    <div style="margin:6px 0"><button class="btn sm" data-caplog="1">⚓ Captain’s log</button> <button class="btn sm" data-poster="1">🗺 Map poster</button> <button class="btn sm" data-repboard="1">🏘 Town standing</button> <button class="btn sm" data-ledger="1">📒 Price ledger</button></div>
+    <div style="margin:6px 0"><button class="btn sm" data-caplog="1">⚓ Captain’s log</button> <button class="btn sm" data-poster="1">🗺 Map poster</button> <button class="btn sm" data-repboard="1">🏘 Town standing</button> <button class="btn sm" data-ledger="1">📒 Price ledger</button> <button class="btn sm" data-company="1">🏢 Trading company</button></div>
     <h3>The Charter</h3>
     <div class="jgrid"><div class="jcard goal">
       ${S.charter ? '<div class="t done">Charter of the Free Road granted</div><div class="s">The road is yours. Hunt the great beasts and keep exploring.</div>' : `
@@ -19104,6 +19186,11 @@ const ACH = [
   ['runner_lv5','Road Legend','Train your runners up to level 5', () => runnerLv() >= 5],
   ['pal_best','Best of Friends','Become best friends with a pen pal', () => Object.values(S.penpal || {}).some(v => v >= 10)],
   ['route5','Well Planned','Plan a route with 5 stops on the map', () => (S.route || []).length >= 5],
+  ['sea_pirates','Pirates Repelled','Have your trading crew fight off pirates', () => (S.seaPiratesBeaten || 0) >= 1],
+  ['pal_visit','Doorstep Surprise','Find a gift basket left by a visiting pen pal', () => (S.palVisits || 0) >= 1],
+  ['cups3','Trophy Shelf','Win three festival trophies', () => (S.festTrophies || []).length >= 3],
+  ['route_done','Followed Through','Follow a planned route to its last stop', () => (S.routesDone || 0) >= 1],
+  ['co_lv3','Merchant Magnate','Grow your trading company to level 3', () => coLv() >= 3],
   ['maz_first','Amazing','Find the fountain in Lady Rosalind’s hedge maze', () => (S.mazWins || 0) >= 1],
   ['maz_great','Heart of the Labyrinth','Solve the great labyrinth', () => (S.mazBeat || 0) >= 3],
   ['maz_roses','Golden Bouquet','Find all three golden roses in one maze', () => (S.mazRoses || 0) >= 3],
@@ -19822,8 +19909,14 @@ function renderPause() {
   $('sCb').addEventListener('change', e => { SETTINGS.cb = e.target.checked; saveSettings(); applyLook(); });
 }
 $('pauseSheet').addEventListener('click', e => { if (e.target.closest('[data-x]')) closeModal('pause'); if (e.target.closest('[data-whatsnew]')) { closeModal('pause'); whatsNew(); } if (e.target.closest('[data-quests]')) { closeModal('pause'); questLog(); } if (e.target.closest('[data-stats]')) { closeModal('pause'); statsPage(); } if (e.target.closest('[data-photo]')) { closeModal('pause'); startPhoto(); } if (e.target.closest('[data-backup]')) { closeModal('pause'); backupPanel(); } if (e.target.closest('[data-emote]')) { closeModal('pause'); emotePanel(); } if (e.target.closest('[data-records]')) { closeModal('pause'); recordsPage(); } if (e.target.closest('[data-almanac]')) { closeModal('pause'); almanacPage(); } if (e.target.closest('[data-ngplus]')) { closeModal('pause'); ngPlusPanel(); } if (e.target.closest('[data-album]')) { closeModal('pause'); albumPage(); } });
-const WN_VER = 62;
+const WN_VER = 63;
 const WHATS_NEW = [
+  ['Sea events', 'Pirates, floating chests and rescued sailors while your crew trades.'],
+  ['Pen pal visits', 'Friends visit your homestead and leave gift baskets.'],
+  ['Festival trophies', 'First prizes fill a trophy shelf upstairs at home.'],
+  ['Follow your route', 'A compass arrow leads you stop by stop.'],
+  ['Trading company', 'Grow and name your own trading company.'],
+  ['Weather and prices', 'Storms cut towns off, and prices there rise.'],
   ['Sea trading', 'Ship cargo from your dock to coastal towns for better prices.'],
   ['Festival stalls', 'Sell your crops and cooking to festival crowds.'],
   ['Runner levels', 'Runners level up, and dangerous roads need guards.'],
@@ -20231,7 +20324,7 @@ if (hotData && hotData.save) { try { begin(deserialize(hotData.save)); } catch (
 renderHUD();
 window.__gs = () => ghostSpot(); window.__wl = () => warlord(); window.__sled = () => sled; window.__houses = () => houses; window.__glades = () => secretGlades(); window.__golf = () => golf; window.__GH = GOLF_HOLES; window.__star = () => starG; window.__oca = () => oca; window.__darts = () => darts; window.__c4 = () => c4; window.__rp = () => ({rpPrincess, mm}); window.__tt = () => ({tortoise, airship, skyCrates}); window.__ttgo = () => { tortoiseT = 0; airshipT = 0; }; window.__pz = () => ({slide, mem}); window.__fc = () => fcon; window.__tag = () => ({tag, myTag, sid: NET_SID}); window.__tagEnd = t => { if (tag) tag.end = t; if (myTag) myTag.end = t; }; window.__raid = () => { raidT = 0; }; window.__HOME = HOME; window.__kit = () => kitchen; window.__det = () => det; window.__twin = () => twinSites();
 window.__b2 = {get moles(){return moles;}, get logr(){return logr;}, get tornado(){return tornado;}, set tornadoT(v){tornadoT=v;}, get essences(){return essences;}, get cart(){return cart;}, get snow(){return snow;}, get paper(){return paper;}, newDay: () => newDay(), get POT(){return POT;}, bossHp: v => { const e = enemies.find(e => e.boss && !e.net); if (e) e.hp = v; return e && [e.boss, e.hp]; }, bossInfo: () => enemies.filter(e => e.boss).map(e => [e.boss, !!e.net, Math.round(e.hp), +e.x.toFixed(1), +e.y.toFixed(1)]), get wrestle(){return wrestle;}, get castle(){return castle;}, get lock(){return lock;}, get prace(){return prace;}, get rink(){return rink;}, get cut(){return cut;}, cutPress: () => cutPress(), get spar(){return spar;}, get birds(){return birds;}, set birdT(v){birdT=v;}, BIRDS};
-window.__vg = {seaTrade: () => seaTrade(), seaDay: () => seaDay(), coastTowns: () => coastTowns(), festStall: n => festStall(n), runnerLv: () => runnerLv(), palQuestTalk: n => palQuestTalk(n), routeStats: () => routeStats(), festGame: n => festGame(n), runnerDay: () => runnerDay(), runnerHire: r => runnerHire(r), letterReply: (i, h) => letterReply(i, h), replyDay: () => replyDay(), dockMoor: () => dockMoor(), dockLaunch: () => dockLaunch(), festDay: k => festDay(k), festTalk: n => festTalk(n), townDay: () => townDay(), favourTalk: n => favourTalk(n), tradeRoutes: () => tradeRoutes(), dockUpgrade: () => dockUpgrade(), weatherSlow: () => weatherSlow(), blizzardNow: () => blizzardNow(), pinSave: n => pinSave(n), setPinAt: (x, y) => { pinAt = {x, y}; }, TQ, tqTalk: n => tqTalk(n), tqOf: k => tqOf(k), get DOCK(){return DOCK;}, dockTalk: () => dockTalk(), ledgerNote: () => ledgerNote(), ledgerPanel: () => ledgerPanel(), repBoard: () => repBoard(), mapSearch: q => mapSearch(q), mapPlaces: () => mapPlaces(), heatNow: () => heatNow(), fcLand: (f, d) => fcLand(f, d), travelCost: k => travelCost(k), forecast: d => forecast(d), updateWeather: dt => updateWeather(dt), get MAPV(){return MAPV;}, beastHomes: () => beastHomes(), get arrows(){return arrows;}, set tridentChance(v){TRIDENT_CHANCE = v;}, get DIVE_SPOTS(){return DIVE_SPOTS;}, diveOpen: q => diveOpen(q), get dv(){return dv;}, mapPoster: () => mapPoster(), leagueFinish: (r, t) => leagueFinish(r, t), crewXP: n => crewXP(n), krakNow: () => { krakForce = true; krakT = 0; }, get krakHead(){return krakHead;}, get ISLANDS(){return ISLANDS;}, capLog: () => capLog(), hamletGrowApply: () => hamletGrowApply(), crewN: () => crewN(), get seaWx(){return seaWx;}, setSea: t => { seaWx = {type: t, t: 999}; }, get whirls(){return whirls;}, set whirlT(v){whirlT = v;}, get HIDEOUT(){return HIDEOUT;}, storyTalk: w => storyTalk(w), carveRoad: (a, b) => carveRoad(a, b), roadsCatchUp: () => roadsCatchUp(), get SIGNPOSTS(){return SIGNPOSTS;}, get WILD(){return WILD;}, signTalk: q => signTalk(q), ferrySail: (a, b) => ferrySail(a, b), ferryRoute: (a, b) => ferryRoute(a, b), get balloonF(){return balloonF;}, peddlerSpot: i => peddlerSpot(i), ruinGuards: w => ruinGuards(w), hinStairs: () => hinStairs(), get roomFloor(){return roomFloor;}, rentalReturn: () => rentalReturn(), get flt(){return flt;}, get wgs(){return wgs;}, fltFire: c => fltFire(c), wgsGuess: l => wgsGuess(l), get hin(){return hin;}, homeXY: () => ({x: HOME.x, y: HOME.y}), get gmode(){return mode;}, hinOpen: b => hinOpen(b), hinAct: () => hinAct(), hinTap: (x, y) => hinTap(x, y), revealAt: (x, y, r) => reveal(x, y, r), get ahk(){return ahk;}, get bub(){return bub;}, bubFire: () => bubFire(), get stk(){return stk;}, get jig(){return jig;}, stkDrop: () => stkDrop(), jigGrab: (x, y) => jigGrab(x, y), jigRelease: () => jigRelease(), get wrd(){return wrd;}, get hen(){return hen;}, wrdType: c => wrdType(c), wrdSubmit: () => wrdSubmit(), get dck(){return dck;}, get bns(){return bns;}, dckHop: (x, y) => dckHop(x, y), get snk(){return snk;}, get mtc(){return mtc;}, snkTurn: d => snkTurn(d), mtcTry: (a, b) => mtcTry(a, b), mtcMatches: g => mtcMatches(g), get bdm(){return bdm;}, get brk(){return brk;}, bdmSwing: () => bdmSwing(), bdmPredict: s => bdmPredict(s), brkLaunch: () => brkLaunch(), get chs(){return chs;}, get cup(){return cup;}, chsPick: (st, l) => chsPick(st, l), chsLegal: st => chsLegal(st), chsClick: q => chsClick(q), cupPick: i => cupPick(i), get chp(){return chp;}, get dye(){return dye;}, chpChop: s => chpChop(s), dyeMix: d => dyeMix(d), dyeAdd: i => dyeAdd(i), get twd(){return twd;}, get mrs(){return mrs;}, twdAct: () => twdAct(), twdSend: () => twdSend(), MRS, mrsDown: () => mrsDown(), mrsUp: () => mrsUp(), get sgc(){return sgc;}, get dmn(){return dmn;}, sgcPress: () => sgcPress(), dmnTry: (i, s) => dmnTry(i, s), dmnPlayable: h => dmnPlayable(h), dmnDrawTile: () => dmnDrawTile(), get maz(){return maz;}, get rft(){return rft;}, mazStep: (x, y) => mazStep(x, y), get jug(){return jug;}, get sdk(){return sdk;}, jugPress: h => jugPress(h), sdkPut: d => sdkPut(d), get kln(){return kln;}, get cdv(){return cdv;}, klnMove: (a, b) => klnMove(a, b), klnAct: h => klnAct(h), get crl(){return crl;}, get gls(){return gls;}, crlSim: (st, sh) => crlSim(st, sh), crlLaunch: (a, p, s) => crlLaunch(a, p, s), crlScore: st => crlScore(st), glsQuality: () => glsQuality(), get cbk(){return cbk;}, get drg(){return drg;}, cbkScore: (a, b) => cbkScore(a, b), drgPick: (b, p, l) => drgPick(b, p, l), drgMoves: (b, p) => drgMoves(b, p), get nono(){return nono;}, get rev(){return rev;}, revPick: (b, p, l) => revPick(b, p, l), revMoves: (b, p) => revMoves(b, p), get spook(){return spook;}, spookStart: () => spookStart(), get skip(){return skip;}, skipThrow: (a, p) => skipThrow(a, p), skipPlan: (a, p) => skipPlan(a, p), get pipe(){return pipe;}, pipeStart: (n, i) => pipeStart(n, i), pipeSolved: () => pipeSolved(), pipeGen: n => pipeGen(n), pipeRot: (m, k) => pipeRot(m, k), get lamp(){return lamp;}, lampSolve: (b, n) => lampSolve(b, n), bagStep: (B, dt) => bagStep(B, dt), BG: {BG_LANE, BGH, BG_SLOTV, BG_PEGS, BG_CUPS, BG_ARC}, get sweep(){return sweep;}, sweepStart: (n, i) => sweepStart(n, i), sweepAct: f => sweepAct(f), sweepCount: (x, y) => sweepCount(sweep, x, y), get bag(){return bag;}, bagShoot: pw => bagShoot(pw), bagNudge: d => bagNudge(d), get crate(){return crate;}, crateStart: (n, i) => crateStart(n, i), crateMove: (x, y) => crateMove(x, y), CRATE_LV, get tiles(){return tiles;}, tileClick: i => tileClick(i), tileMoves: () => tileMoves(), tileShuffle: () => tileShuffle(), tileFreeIn: (a, i) => tileFreeIn(new Set(a), i), TILE_POS, get ice(){return ice;}, iceStart: (n, i) => iceStart(n, i), ICE_PUZ, get axe(){return axe;}, axeAim: A => axeAim(A), get isl(){return isl;}, islTick: () => islTick(0), get islSpots(){return islSpots;}, openHome: () => openHome(), get deco(){return deco;}, decoOpen: () => decoOpen(), roomComfort: () => roomComfort(), get gzg(){return gzg;}, gzLogic: {gzNew, gzGooseMoves, gzFoxMoves, gzApplyGoose, gzApplyFox, gzFoxEval}, gzFoxTurn: () => gzFoxTurn(), gzDraw: () => gzDraw(), get easel(){return easel;}, paintMix: d => paintMix(d), paintScore: (a, b) => paintScore(a, b), get lhw(){return lhw;}, lhStart: () => lhStart(), get pie(){return pie;}, startFG: c => { fishing = {i: -1, deep: true, t: 0}; startFishGame(); FG.c = c; FG.diff = CATCH[c].diff; }, get FG(){return FG;}, legendFor: b => legendFor(new Set(b)), get sdive(){return sdive;}, enterArena: g => enterArena(g), get wheel(){return wheel;}, get duel(){return duel;}, cardStats: () => cardStats(), kill: e => killEnemy(e), get enemies(){return enemies;}, rmTalk: () => rmTalk(NPCS.find(n => n.id === 'amani')), get eclWisps(){return eclWisps;}, get jump(){return jump;}, get stones(){return stones;}, champHp: v => { const e = enemies.find(e => e.champion); if (e) e.hp = v; return !!e; }, goWild: () => { for (let r = 16; r < 60; r++) for (let a = 0; a < 24; a++) { const x = S.x + Math.cos(a/24*6.283)*r, y = S.y + Math.sin(a/24*6.283)*r; if (inB(Math.floor(x), Math.floor(y)) && passable(x, y) && enemyWalk(x, y) && !townAt(x, y, 15)) { S.x = x; S.y = y; return [x, y]; } } }, use: g => useItem(g), get rockets(){return rockets.length;}, get picnics(){return picnics.length;}, get regen(){return BUFFS.regen;}, get hs(){return hideSeek;}, get busk(){return busk;}, get skit(){return skit;}, hit: l => buskHit(l), press: () => skitPress(), npc: id => { const n = NPC_BY[id]; return [n.x, n.y]; }, talk: id => openTalk(NPC_BY[id])};
+window.__vg = {seaEvent: C => seaEvent(C), palVisitDay: () => palVisitDay(), companyPanel: () => companyPanel(), coLv: () => coLv(), cutoffDay: () => cutoffDay(), objective: () => objective(), festTrophyPanel: () => festTrophyPanel(), routeTick: dt => routeTick(dt), HOME, price: (k, g) => price(k, g), seaTrade: () => seaTrade(), seaDay: () => seaDay(), coastTowns: () => coastTowns(), festStall: n => festStall(n), runnerLv: () => runnerLv(), palQuestTalk: n => palQuestTalk(n), routeStats: () => routeStats(), festGame: n => festGame(n), runnerDay: () => runnerDay(), runnerHire: r => runnerHire(r), letterReply: (i, h) => letterReply(i, h), replyDay: () => replyDay(), dockMoor: () => dockMoor(), dockLaunch: () => dockLaunch(), festDay: k => festDay(k), festTalk: n => festTalk(n), townDay: () => townDay(), favourTalk: n => favourTalk(n), tradeRoutes: () => tradeRoutes(), dockUpgrade: () => dockUpgrade(), weatherSlow: () => weatherSlow(), blizzardNow: () => blizzardNow(), pinSave: n => pinSave(n), setPinAt: (x, y) => { pinAt = {x, y}; }, TQ, tqTalk: n => tqTalk(n), tqOf: k => tqOf(k), get DOCK(){return DOCK;}, dockTalk: () => dockTalk(), ledgerNote: () => ledgerNote(), ledgerPanel: () => ledgerPanel(), repBoard: () => repBoard(), mapSearch: q => mapSearch(q), mapPlaces: () => mapPlaces(), heatNow: () => heatNow(), fcLand: (f, d) => fcLand(f, d), travelCost: k => travelCost(k), forecast: d => forecast(d), updateWeather: dt => updateWeather(dt), get MAPV(){return MAPV;}, beastHomes: () => beastHomes(), get arrows(){return arrows;}, set tridentChance(v){TRIDENT_CHANCE = v;}, get DIVE_SPOTS(){return DIVE_SPOTS;}, diveOpen: q => diveOpen(q), get dv(){return dv;}, mapPoster: () => mapPoster(), leagueFinish: (r, t) => leagueFinish(r, t), crewXP: n => crewXP(n), krakNow: () => { krakForce = true; krakT = 0; }, get krakHead(){return krakHead;}, get ISLANDS(){return ISLANDS;}, capLog: () => capLog(), hamletGrowApply: () => hamletGrowApply(), crewN: () => crewN(), get seaWx(){return seaWx;}, setSea: t => { seaWx = {type: t, t: 999}; }, get whirls(){return whirls;}, set whirlT(v){whirlT = v;}, get HIDEOUT(){return HIDEOUT;}, storyTalk: w => storyTalk(w), carveRoad: (a, b) => carveRoad(a, b), roadsCatchUp: () => roadsCatchUp(), get SIGNPOSTS(){return SIGNPOSTS;}, get WILD(){return WILD;}, signTalk: q => signTalk(q), ferrySail: (a, b) => ferrySail(a, b), ferryRoute: (a, b) => ferryRoute(a, b), get balloonF(){return balloonF;}, peddlerSpot: i => peddlerSpot(i), ruinGuards: w => ruinGuards(w), hinStairs: () => hinStairs(), get roomFloor(){return roomFloor;}, rentalReturn: () => rentalReturn(), get flt(){return flt;}, get wgs(){return wgs;}, fltFire: c => fltFire(c), wgsGuess: l => wgsGuess(l), get hin(){return hin;}, homeXY: () => ({x: HOME.x, y: HOME.y}), get gmode(){return mode;}, hinOpen: b => hinOpen(b), hinAct: () => hinAct(), hinTap: (x, y) => hinTap(x, y), revealAt: (x, y, r) => reveal(x, y, r), get ahk(){return ahk;}, get bub(){return bub;}, bubFire: () => bubFire(), get stk(){return stk;}, get jig(){return jig;}, stkDrop: () => stkDrop(), jigGrab: (x, y) => jigGrab(x, y), jigRelease: () => jigRelease(), get wrd(){return wrd;}, get hen(){return hen;}, wrdType: c => wrdType(c), wrdSubmit: () => wrdSubmit(), get dck(){return dck;}, get bns(){return bns;}, dckHop: (x, y) => dckHop(x, y), get snk(){return snk;}, get mtc(){return mtc;}, snkTurn: d => snkTurn(d), mtcTry: (a, b) => mtcTry(a, b), mtcMatches: g => mtcMatches(g), get bdm(){return bdm;}, get brk(){return brk;}, bdmSwing: () => bdmSwing(), bdmPredict: s => bdmPredict(s), brkLaunch: () => brkLaunch(), get chs(){return chs;}, get cup(){return cup;}, chsPick: (st, l) => chsPick(st, l), chsLegal: st => chsLegal(st), chsClick: q => chsClick(q), cupPick: i => cupPick(i), get chp(){return chp;}, get dye(){return dye;}, chpChop: s => chpChop(s), dyeMix: d => dyeMix(d), dyeAdd: i => dyeAdd(i), get twd(){return twd;}, get mrs(){return mrs;}, twdAct: () => twdAct(), twdSend: () => twdSend(), MRS, mrsDown: () => mrsDown(), mrsUp: () => mrsUp(), get sgc(){return sgc;}, get dmn(){return dmn;}, sgcPress: () => sgcPress(), dmnTry: (i, s) => dmnTry(i, s), dmnPlayable: h => dmnPlayable(h), dmnDrawTile: () => dmnDrawTile(), get maz(){return maz;}, get rft(){return rft;}, mazStep: (x, y) => mazStep(x, y), get jug(){return jug;}, get sdk(){return sdk;}, jugPress: h => jugPress(h), sdkPut: d => sdkPut(d), get kln(){return kln;}, get cdv(){return cdv;}, klnMove: (a, b) => klnMove(a, b), klnAct: h => klnAct(h), get crl(){return crl;}, get gls(){return gls;}, crlSim: (st, sh) => crlSim(st, sh), crlLaunch: (a, p, s) => crlLaunch(a, p, s), crlScore: st => crlScore(st), glsQuality: () => glsQuality(), get cbk(){return cbk;}, get drg(){return drg;}, cbkScore: (a, b) => cbkScore(a, b), drgPick: (b, p, l) => drgPick(b, p, l), drgMoves: (b, p) => drgMoves(b, p), get nono(){return nono;}, get rev(){return rev;}, revPick: (b, p, l) => revPick(b, p, l), revMoves: (b, p) => revMoves(b, p), get spook(){return spook;}, spookStart: () => spookStart(), get skip(){return skip;}, skipThrow: (a, p) => skipThrow(a, p), skipPlan: (a, p) => skipPlan(a, p), get pipe(){return pipe;}, pipeStart: (n, i) => pipeStart(n, i), pipeSolved: () => pipeSolved(), pipeGen: n => pipeGen(n), pipeRot: (m, k) => pipeRot(m, k), get lamp(){return lamp;}, lampSolve: (b, n) => lampSolve(b, n), bagStep: (B, dt) => bagStep(B, dt), BG: {BG_LANE, BGH, BG_SLOTV, BG_PEGS, BG_CUPS, BG_ARC}, get sweep(){return sweep;}, sweepStart: (n, i) => sweepStart(n, i), sweepAct: f => sweepAct(f), sweepCount: (x, y) => sweepCount(sweep, x, y), get bag(){return bag;}, bagShoot: pw => bagShoot(pw), bagNudge: d => bagNudge(d), get crate(){return crate;}, crateStart: (n, i) => crateStart(n, i), crateMove: (x, y) => crateMove(x, y), CRATE_LV, get tiles(){return tiles;}, tileClick: i => tileClick(i), tileMoves: () => tileMoves(), tileShuffle: () => tileShuffle(), tileFreeIn: (a, i) => tileFreeIn(new Set(a), i), TILE_POS, get ice(){return ice;}, iceStart: (n, i) => iceStart(n, i), ICE_PUZ, get axe(){return axe;}, axeAim: A => axeAim(A), get isl(){return isl;}, islTick: () => islTick(0), get islSpots(){return islSpots;}, openHome: () => openHome(), get deco(){return deco;}, decoOpen: () => decoOpen(), roomComfort: () => roomComfort(), get gzg(){return gzg;}, gzLogic: {gzNew, gzGooseMoves, gzFoxMoves, gzApplyGoose, gzApplyFox, gzFoxEval}, gzFoxTurn: () => gzFoxTurn(), gzDraw: () => gzDraw(), get easel(){return easel;}, paintMix: d => paintMix(d), paintScore: (a, b) => paintScore(a, b), get lhw(){return lhw;}, lhStart: () => lhStart(), get pie(){return pie;}, startFG: c => { fishing = {i: -1, deep: true, t: 0}; startFishGame(); FG.c = c; FG.diff = CATCH[c].diff; }, get FG(){return FG;}, legendFor: b => legendFor(new Set(b)), get sdive(){return sdive;}, enterArena: g => enterArena(g), get wheel(){return wheel;}, get duel(){return duel;}, cardStats: () => cardStats(), kill: e => killEnemy(e), get enemies(){return enemies;}, rmTalk: () => rmTalk(NPCS.find(n => n.id === 'amani')), get eclWisps(){return eclWisps;}, get jump(){return jump;}, get stones(){return stones;}, champHp: v => { const e = enemies.find(e => e.champion); if (e) e.hp = v; return !!e; }, goWild: () => { for (let r = 16; r < 60; r++) for (let a = 0; a < 24; a++) { const x = S.x + Math.cos(a/24*6.283)*r, y = S.y + Math.sin(a/24*6.283)*r; if (inB(Math.floor(x), Math.floor(y)) && passable(x, y) && enemyWalk(x, y) && !townAt(x, y, 15)) { S.x = x; S.y = y; return [x, y]; } } }, use: g => useItem(g), get rockets(){return rockets.length;}, get picnics(){return picnics.length;}, get regen(){return BUFFS.regen;}, get hs(){return hideSeek;}, get busk(){return busk;}, get skit(){return skit;}, hit: l => buskHit(l), press: () => skitPress(), npc: id => { const n = NPC_BY[id]; return [n.x, n.y]; }, talk: id => openTalk(NPC_BY[id])};
 window.__px = {remote: () => remote, pings: () => pings, die: () => die(), downed: () => downed && Math.ceil(downed.t), get photo(){return photo;}};
 window.__net = {get on(){return netOn;}, list: () => enemies.map(e => [e.type, e.nid || 0, e.net || 0, Math.round(e.hp*10)/10, +e.x.toFixed(1), +e.y.toFixed(1)]), spawn: (t, x, y) => { const e = makeEnemy(t, x, y, {alert: true}); enemies.push(e); return e.hp; }, get pad(){return {active: PAD.active, focus: PAD.focus && PAD.focus.textContent, vx: PAD.vx, mode, root: (padRoot() || {}).id};}};
 window.__coop = full => full ? chatLog.map(c => c.name + ": " + c.m) : Object.values(remote).map(r => r.name + "@" + r.x.toFixed(0) + "," + r.y.toFixed(0));
