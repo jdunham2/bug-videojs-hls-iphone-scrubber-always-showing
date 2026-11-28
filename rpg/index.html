@@ -564,6 +564,7 @@ function placeObjects(){
   for(let y=PHY-1;y<=VY-1;y++)for(let x=PHX-1;x<=PHX+4;x++){if(y>PHY+2&&(x===PHX+2||x===PHX+1))tiles[y*W+x]=PATH}addObj('plot',PHX+2,PHY+1);
   for(let gi=0;gi<6;gi++){const gx=PHX-3+gi%3,gy=PHY+3+Math.floor(gi/3);if(grid[gy*W+gx])grid[gy*W+gx]=null;tiles[gy*W+gx]=GRASS;addObj('gplot',gx,gy,{solid:false,gi})}{const px2=PHX-4,py2=PHY+3;grid[py2*W+px2]=null;addObj('cookpot',px2,py2)}
   {let cx=VX+4,cy=VY+3,ok=false;const clear=(x,y)=>{for(let j=-1;j<=1;j++)for(let i=-2;i<=2;i++){const t=tiles[(y+j)*W+x+i];if(grid[(y+j)*W+x+i]||t===WATER||t===DEEP||t===WALL)return false}for(let j=-3;j<=2;j++)for(let i=-3;i<=3;i++){const o=grid[(y+j)*W+x+i];if(o&&(o.type==='stall'||o.type==='house'||o.type==='well'))return false}return true};for(let r2=0;r2<9&&!ok;r2++)for(let dy=-r2;dy<=r2&&!ok;dy++)for(let dx=-r2;dx<=r2;dx++){const x=VX+2+dx,y=VY+2+dy;if(clear(x,y)){cx=x;cy=y;ok=true;break}}addObj('contest',cx,cy,{solid:false})}
+  {let cx=VX-7,cy=VY+12,ok=false;const clear=(x,y)=>{for(let j=-2;j<=1;j++)for(let i=-3;i<=3;i++){const t=tiles[(y+j)*W+x+i];if(grid[(y+j)*W+x+i]||t===WATER||t===DEEP||t===WALL)return false}for(let j=-3;j<=3;j++)for(let i=-5;i<=5;i++){const o=grid[(y+j)*W+x+i];if(o&&(o.type==='stall'||o.type==='house'||o.type==='well'))return false}return!objs.some(o=>Math.abs(o.tx-x)<=4&&Math.abs(o.ty-y)<=2)};for(let r2=0;r2<8&&!ok;r2++)for(let dy=-r2;dy<=r2&&!ok;dy++)for(let dx=-r2;dx<=r2;dx++){const x=VX-7+dx,y=VY+12+dy;if(clear(x,y)){cx=x;cy=y;ok=true;break}}addObj('ranch',cx,cy,{solid:false});RANCH=[cx,cy]}
   for(let y=ARY;y<=VY-1;y++)for(let x=ARX-1;x<=ARX+1;x++)if(tileAt(x,y)!==DEEP)tiles[y*W+x]=PATH;{const ag=addObj('arenagate',ARX-1,ARY-1,{w:3});ag.x=(ARX+.5)*T;ag.y=(ARY-.5)*T}
   addObj('well',VX+3,VY+2); addObj('board',VX-2,VY+3);
   [[VX-1,VY-5],[VX+2,VY-5],[VX-1,VY+6],[VX+2,VY+6],[VX-5,VY-1],[VX-5,VY+2],[VX+6,VY-1],[VX+6,VY+2]].forEach(([x,y])=>{if(free(x,y))addObj('lamp',x,y)});
@@ -594,6 +595,7 @@ function placeObjects(){
     const t=tileAt(x,y), r=regAt(x,y);
     if(t===DEEP||t===WATER||t===LAVA||t===PATH||t===FLOOR||grid[y*W+x])continue;
     if(dist(x,y,PHX+2,PHY+1)<4.5||dist(x,y,ARX,ARY)<4.5)continue;
+    if(RANCH&&Math.abs(x-RANCH[0])<=4&&y-RANCH[1]>=-3&&y-RANCH[1]<=2)continue;
     if(WAYSTONES.some(w=>dist(x,y,w.x,w.y)<2.5)||PAGES.some(p=>p.lv==='world'&&dist(x,y,p.x,p.y)<2))continue;
     if(dist(x,y,VX+.5,VY+.5)<11||dist(x,y,GX,GY)<8.5||dist(x,y,CPX,CPY)<8||dist(x,y,TWX,TWY)<5||dist(x,y,MWX,MWY)<8||dist(x,y,101,37)<8||dist(x,y,85,36)<8||dist(x,y,48,24)<8||dist(x,y,24,32)<8||BEACONS.some(b=>dist(x,y,b.x,b.y)<2.5)||dist(x,y,BX,BY)<8||dist(x,y,HX,HY)<8||dist(x,y,VGX,VGY)<8||Object.values(DUNGEONS).some(D=>dist(x,y,D.ex,D.ey)<3.5))continue;
     const h=hash(x,y,3), h2=hash(x,y,4);
@@ -1260,7 +1262,7 @@ const ACH={
   first:['First Blood','Defeat your first monster'],slayer:['Monster Hunter','Defeat 100 monsters'],angler:['Angler','Catch 10 fish'],
   legend:['Legend of the Lake','Catch the Moonfin'],lumber:['Lumberjack','Chop 25 trees'],miner:['Prospector','Mine 25 rocks'],
   chef:['Camp Cook','Cook 5 meals'],rich:['Deep Pockets','Hold 1,000 gold'],lv5:['Seasoned','Reach level 5'],lv10:['Hero of Emberfall','Reach level 10'],
-  allseasons:['A Year in Emberfall','See all four seasons'],festive:['Festival Goer','Celebrate a seasonal festival'],greenthumb:['Green Thumb','Harvest your first crop'],farmer:['Gentleman Farmer','Harvest 25 crops'],gourmet:['Gourmet','Eat 10 home-cooked meals'],masterchef:['Master Chef','Win a festival cooking contest'],guildjoin:['Guild Member','Join a guild'],guildmaster:['Guildmaster','Reach the highest rank in a guild'],bountyhunter:['Bounty Hunter','Complete 10 bounties or contracts'],delve10:['Spire Climber','Reach floor 10 of the Endless Spire'],delve25:['Spire Conqueror','Reach floor 25 of the Endless Spire'],delve50:['Above the Clouds','Reach floor 50 of the Endless Spire'],explorer:['Cartographer','Discover all 8 regions'],chests:['Treasure Hunter','Open 10 chests'],smith:['Master Smith','Forge an Emberbrand weapon'],
+  allseasons:['A Year in Emberfall','See all four seasons'],festive:['Festival Goer','Celebrate a seasonal festival'],greenthumb:['Green Thumb','Harvest your first crop'],farmer:['Gentleman Farmer','Harvest 25 crops'],gourmet:['Gourmet','Eat 10 home-cooked meals'],masterchef:['Master Chef','Win a festival cooking contest'],guildjoin:['Guild Member','Join a guild'],guildmaster:['Guildmaster','Reach the highest rank in a guild'],bountyhunter:['Bounty Hunter','Complete 10 bounties or contracts'],petevo:['Evolution','Evolve a pet into its Grown form'],petelder:['Elder Bond','Evolve a pet into its Elder form'],breeder:['Rancher','Hatch a bred pet'],shinypet:['Shiny!','Hatch a shiny pet'],delve10:['Spire Climber','Reach floor 10 of the Endless Spire'],delve25:['Spire Conqueror','Reach floor 25 of the Endless Spire'],delve50:['Above the Clouds','Reach floor 50 of the Endless Spire'],explorer:['Cartographer','Discover all 8 regions'],chests:['Treasure Hunter','Open 10 chests'],smith:['Master Smith','Forge an Emberbrand weapon'],
   wyrm:['Wyrmslayer','Defeat the Ashen Wyrm'],king:['Kingslayer','Defeat the Hollow King'],scholar:['Monster Scholar','Defeat every kind of monster'],jester:['Tough Crowd','Defeat the Grand Jester'],mortheus:['Lichbane','Defeat Mortheus, the Lich King'],ignarok:['Volcano Tamer','Defeat Ignarok, the Living Volcano'],cernos:['End of the Hunt','Defeat Cernos, the Wild Huntsman'],aurum:['Golden Touch','Defeat Aurum in Deepdelve Mine'],astraea:['Starbreaker','Defeat Astraea in Starfall Sanctum'],harvestking:['Last Harvest','Defeat the Harvest King'],vespera:['Queen Slayer','Defeat Queen Vespera in the Amber Hive'],vorlath:['Dawnbringer','Defeat Count Vorlath in Duskhollow Manor'],roc:['Stormbreaker','Defeat Tempestra, the Storm Roc'],ankhset:['Tomb Raider','Defeat Pharaoh Ankhset, the Undying'],azgoroth:['Demonslayer','Defeat Azgoroth, the Demon Lord'],kraken:['Calm Waters','Defeat Old Gloom, Terror of Mirror Lake'],prismara:['Shatterer','Defeat Prismara, the Crystal Queen'],gunnar:['Cannon Fodder','Defeat Baron Gunnar, the Cannon King'],gunsmith:['Gunsmith','Forge every gun'],moonwitch:['Moonbreaker','Defeat Morwen, the Moon Witch'],neighbor:['Good Neighbor','Visit every home in Emberfall'],finale:['Starlight','Bring Seraphine home'],bard:['Legend in Song',"Complete Wren's ballad"],mycelia:['Spore Slayer','Defeat Mycelia, the Spore Mother'],colossus:['Scrap Metal','Defeat the Brass Colossus'],pirate:['Mutiny!','Defeat Captain Blackbrine'],forgeach:['Forgebreaker','Defeat Pyrrhus, the Forgemaster'],voidking:['Voidwalker','Defeat Malgrath, the Void King'],deepdelver:['Master Delver','Conquer all seventeen dungeons'],sylvara:['Heartsaver','Defeat Sylvara, the Blighted Heart'],mimicry:['Not a Chest','Defeat a Mimic'],varg:['Crownbreaker','Defeat Varg the Bandit King'],crypt:['Crypt Raider','Defeat the Brood Queen'],temple:['Tidebreaker','Defeat the Tide Serpent'],caverns:['Frostbane','Defeat the Frost Titan'],delver:['Dungeon Delver','Conquer all three dungeons'],story:['Legend of Emberfall','Finish the main story'],gladiator:['Gladiator','Win an arena bout'],champion:['Grand Champion','Defeat the Grand Champion of the Arena'],duelist:['Duelist','Defeat another player in the Arena'],social:['Not Alone','Adventure alongside another player online'],homeowner:['Homeowner','Buy Willow Cottage'],decorator:['Interior Designer','Reach 20 comfort at home'],artisan:['Master Artisan','Reach Crafting level 8'],specialist:['Specialist','Spend 10 talent points'],pinnacle:['Pinnacle','Learn a tier 3 talent'],pages:["Seraphine's Heir",'Find every journal page'],traveler:['Waywalker','Activate every waystone'],pet:['Best Friend','Adopt your first pet'],menagerie:['Menagerie','Own 15 pets'],tamer:['Beast Tamer','Own 5 pets'],rider:['Saddle Up','Get your first mount'],stable:['Stablemaster','Own every mount'],warlord:['Warlord','Own 25 weapons'],spellweaver:['Spellweaver','Cast 200 spells'],arsenal:['Arsenal','Own 8 weapons'],archmage:['Archmage','Learn every spell']
 };
 const WEAPONS={
@@ -2450,6 +2452,13 @@ function drawObj(g,o){
     case'waystone':{const on=P&&P.ways.includes(o.wid);ell(g,x+3,y+14,16,5,'rgba(0,0,0,.3)');g.fillStyle='#6f7680';g.fillRect(x-14,y+4,28,10);const gr=g.createLinearGradient(x-10,0,x+10,0);gr.addColorStop(0,'#a9b2bc');gr.addColorStop(1,'#59616b');g.fillStyle=gr;g.beginPath();g.moveTo(x-10,y+6);g.lineTo(x-7,y-44);g.lineTo(x,y-54);g.lineTo(x+7,y-44);g.lineTo(x+10,y+6);g.closePath();g.fill();
       const c=on?'#7fd6ff':'#4a525c';if(on)glow(g,x,y-24,34+Math.sin(time*3)*4,'#7fd6ff',.45);g.strokeStyle=c;g.lineWidth=2.5;g.beginPath();g.moveTo(x,y-40);g.lineTo(x,y-10);g.moveTo(x-5,y-30);g.lineTo(x+5,y-24);g.moveTo(x+5,y-34);g.lineTo(x-5,y-18);g.stroke();if(on&&Math.random()<.08)spark(x+rnd(-8,8),y-30,'#bfeeff',1,30);break}
     case'page':{if(o.gone)break;const b=Math.sin(time*2.5+s*9)*3;glow(g,x,y-10+b,26,'#ffd27a',.45);g.save();g.translate(x,y-10+b);g.rotate(Math.sin(time*1.5)*.15);g.fillStyle='#f3e6c4';g.fillRect(-8,-10,16,20);g.fillStyle='#c9b48a';g.fillRect(-8,-10,16,3);g.fillStyle='rgba(90,70,40,.6)';for(let i=0;i<4;i++)g.fillRect(-5,-4+i*4,10-(i%2)*3,1.4);g.restore();if(Math.random()<.06)spark(x,y-16,'#ffd27a',1,30);break}
+    case'ranch':{ell(g,x,y+6,70,22,'rgba(120,90,50,.28)');g.fillStyle='#c8a86a';g.beginPath();g.ellipse(x,y+4,64,19,0,0,7);g.fill();g.fillStyle='rgba(255,240,180,.25)';for(let i=0;i<9;i++)g.fillRect(x-50+i*12,y+(i%3)*5-4,6,1.5);
+      const post=(px,py)=>{g.fillStyle='#6a4426';rr(g,px-2,py-16,4,18,1)};g.strokeStyle='#8a5a33';g.lineWidth=3;for(const yy of[-12,-5]){g.beginPath();g.moveTo(x-66,y+yy);g.lineTo(x+66,y+yy);g.stroke()}for(let i=0;i<=6;i++)post(x-66+i*22,y-2);
+      g.fillStyle='#e0c060';rr(g,x-58,y+4,22,14,3);g.strokeStyle='#a88a30';g.lineWidth=1;g.beginPath();g.moveTo(x-58,y+9);g.lineTo(x-36,y+9);g.moveTo(x-58,y+14);g.lineTo(x-36,y+14);g.stroke();
+      const ne=(P&&P.eggs?P.eggs.length:0);g.fillStyle='#7a5030';rr(g,x+34,y,26,16,3);g.fillStyle='#e8d070';g.fillRect(x+36,y,22,4);for(let i=0;i<Math.max(ne,0);i++){const ex=x+40+i*7;if(ne)glow(g,ex,y-2,8,'#ffd23f',.35+Math.sin(time*3+i)*.15);ell(g,ex,y-1,3.2,4.2,['#f6efe0','#e8f0ff','#ffe8f0'][i%3])}
+      const B=(P&&P.bred)||[];for(let i=0;i<Math.min(3,B.length);i++){if(P.petVar===i)continue;const bx=x-18+i*20+Math.sin(time*.7+i*2)*8,by=y+8+Math.cos(time*.5+i)*3;g.save();g.translate(bx,by);g.scale(.8,.8);drawTinted(g,B[i].base,0,0,Math.sin(time*.7+i*2)>0?1:-1,time+i,true,B[i].tint,B[i].shiny);g.restore()}
+      drawHumanoid(g,x-6,y-8,{body:'#6a8a3a',trim:'#4a5a28',hair:'#c89a5a',skin:'#e8b88a',pants:'#5a4030',hat:'#c8a050',anim:time,moving:false,fx:1,fy:1});
+      g.fillStyle='#6a4426';rr(g,x+64,y-30,4,30,1);g.fillStyle='#a87a4a';rr(g,x+50,y-40,32,14,2);g.fillStyle='#2a1a0a';g.font='bold 8px sans-serif';g.textAlign='center';g.fillText('RANCH',x+66,y-30);g.textAlign='left';break}
     case'delvegate':{ell(g,x,y+12,30,9,'rgba(0,0,0,.35)');g.fillStyle='#2a2238';g.beginPath();g.moveTo(x-26,y+10);g.lineTo(x-16,y-110);g.lineTo(x,y-140);g.lineTo(x+16,y-110);g.lineTo(x+26,y+10);g.closePath();g.fill();g.fillStyle='#3a3050';g.beginPath();g.moveTo(x,y-140);g.lineTo(x+16,y-110);g.lineTo(x+26,y+10);g.lineTo(x+8,y+10);g.closePath();g.fill();g.strokeStyle='rgba(200,160,255,.5)';g.lineWidth=1.5;for(let i=0;i<6;i++){g.beginPath();g.moveTo(x-22+i*1.6,y-i*20);g.lineTo(x+22-i*1.6,y-i*20);g.stroke()}
       g.fillStyle='#120a1e';g.beginPath();g.moveTo(x-12,y+10);g.lineTo(x-12,y-14);g.quadraticCurveTo(x,y-30,x+12,y-14);g.lineTo(x+12,y+10);g.closePath();g.fill();const pul=.5+Math.sin(time*3)*.2;glow(g,x,y-6,26,'#c8a0ff',pul);g.fillStyle=`rgba(200,160,255,${pul})`;g.beginPath();g.moveTo(x-9,y+8);g.lineTo(x-9,y-12);g.quadraticCurveTo(x,y-25,x+9,y-12);g.lineTo(x+9,y+8);g.closePath();g.fill();glow(g,x,y-140,14,'#c8a0ff',.9);for(let i=0;i<3;i++){const a=time*1.5+i*2.1;circ(g,x+Math.cos(a)*12,y-120+Math.sin(a)*5,2,'#e8d8ff')}
       if(P&&P.delveBest){g.fillStyle='#ffd27a';g.font='bold 9px sans-serif';g.textAlign='center';g.fillText('BEST: FLOOR '+P.delveBest,x,y+24);g.textAlign='left'}break}
@@ -2534,6 +2543,47 @@ const FIREE=new Set(['imp','magma','salamander','emberbat','hellhound','fiend','
 function seasonOf(d){return Math.floor((d||0)/3)%4}
 const DMODS={dark:{n:'Darkness',d:'Your light barely reaches beyond your feet'},swarm:{n:'Swarm',d:'Twice as many monsters'},frenzy:{n:'Frenzy',d:'Monsters move 30% faster'},fortified:{n:'Fortified',d:'Monsters have 50% more health'},treasure:{n:'Treasure Hoard',d:'Monsters drop double gold'},volatile:{n:'Volatile',d:'Slain monsters burst into flames'},vampiric:{n:'Vampiric',d:'Monster hits heal them'},blessed:{n:'Blessed',d:'You slowly regenerate health'},glass:{n:'Glass Cannon',d:'Everyone deals 50% more damage'}};
 const DTIERS=[{mobs:['slime','wolf','bat','skeleton','spider','toad'],pal:{10:'#2b2a33',11:'#58545f'},deco:'crypt',torch:'#c8a0ff'},{mobs:['ghoul','yeti','golem','wisp','harpy','frostwraith'],pal:{10:'#2b4661',11:'#a8c3d6'},deco:'ice',torch:'#9fe8ff'},{mobs:['emberknight','imp','magma','scorpion','salamander','crawler'],pal:{10:'#3a2420',11:'#6e4434'},deco:'forge',torch:'#ff7a1f'},{mobs:['shade','cultist','gunner','bomber','mummy','marionette'],pal:{10:'#1a1428',11:'#463a62'},deco:'void',torch:'#b48cff'},{mobs:['hellhound','fiend','vampire','thrall','bonewraith','firebeetle'],pal:{10:'#2a0a0a',11:'#5a1a14'},deco:'infernal',torch:'#ff4a1f'},{mobs:['boneknight','lichacolyte','astralknight','nebula','obsidiangolem','cometling'],pal:{10:'#141030',11:'#2a2a5a'},deco:'sanctum',torch:'#bfa8ff'}];
+const PSTAGE=['','Grown ','Elder '];
+const PTRAITS={burn:{n:'Fire Blood',d:'its attacks set enemies on fire',fx:{burn:3},c:'#ff7a1f'},poison:{n:'Venom Fangs',d:'its attacks poison enemies',fx:{poison:3},c:'#9be15d'},slow:{n:'Frost Touch',d:'its attacks slow enemies',fx:{slow:2},c:'#9fe8ff'},leech:{n:'Vampiric Bite',d:'its attacks heal you',fx:{leech:.25},c:'#ff4a6a'},stun:{n:'Thunder Strike',d:'its attacks can stun',fx:{stunC:.15},c:'#ffe066'},curse:{n:'Hex Touch',d:'its attacks curse enemies so they take more damage',fx:{curse:3},c:'#b48cff'},gold:{n:'Treasure Nose',d:'it sniffs out gold every 40 seconds',c:'#ffd23f'},regen:{n:'Soothing Aura',d:'it slowly heals you',c:'#6fdc8c'},haste:{n:'Swift Spirit',d:'it gives you a burst of speed every 25 seconds',c:'#ffb8f0'}};
+const PTINTS=[{n:'Rose',c:'#ff6b9a'},{n:'Azure',c:'#4aa8ff'},{n:'Jade',c:'#3ad68a'},{n:'Amber',c:'#ffa32a'},{n:'Violet',c:'#9a5aff'},{n:'Frost',c:'#bff0ff'},{n:'Crimson',c:'#e8262a'},{n:'Midnight',c:'#1a1440',rare:1},{n:'Golden',c:'#ffd23f',rare:1}];
+const petNeed=l=>Math.floor(30*Math.pow(l,1.5));
+function petKey(){return P.petVar!=null&&P.bred&&P.bred[P.petVar]?'b'+P.petVar:P.petId}
+function petData(k){if(!P.pxp)P.pxp={};return P.pxp[k]||(P.pxp[k]={l:1,x:0})}
+function petStage(k){const l=petData(k).l;return l>=25?2:l>=10?1:0}
+function bredOf(k){return k&&k[0]==='b'&&P.bred?P.bred[+k.slice(1)]:null}
+function petName(k){const b=bredOf(k);return PSTAGE[petStage(k)]+(b?b.n:PETS[k].n)}
+function petPow(){const k=petKey();if(!k)return 1;const d=petData(k),st=petStage(k);return(1+.03*(d.l-1))*(st===2?1.6:st===1?1.25:1)*(bredOf(k)?1.1:1)}
+function petHaste(){const k=petKey();return k?1+[0,.25,.5][petStage(k)]:1}
+function petTrait(){const b=bredOf(petKey());return b?b.trait:null}
+function petFx(fx){const t=petTrait();if(!t||!PTRAITS[t].fx)return fx;return Object.assign({},fx||{},PTRAITS[t].fx)}
+function petXP(n){const k=petKey();if(!k||!pet)return;const d=petData(k);if(d.l>=30)return;d.x+=Math.max(1,Math.round(n*.75));while(d.l<30&&d.x>=petNeed(d.l)){d.x-=petNeed(d.l);d.l++;if(d.l===10||d.l===25)evolvePet(k);else{ftext(pet.x,pet.y-34,petName(k)+' reached level '+d.l+'!','#ffd23f',12);tone(880,.12,'triangle',.05)}}if(d.l>=30)d.x=0}
+function evolvePet(k){const st=petStage(k),b=bredOf(k);toast((b?b.n:PETS[k].n)+' evolved!','It is now '+petName(k)+(st===2?', its final form':'')+': stronger attacks and faster abilities','#ffd23f');if(pet){effects.push({k:'ring',x:pet.x,y:pet.y-10,t:0,max:.7,r0:8,r1:90,col:'#ffd23f'});puff(pet.x,pet.y-10,'#fff6c0',30);pet.evoT=1.2}[523,659,784,1047].forEach((f2,i)=>tone(f2,.25,'triangle',.06,0,i*.1));unlock(st===2?'petelder':'petevo')}
+function petLabel(k){const d=petData(k),st=petStage(k);return`${esc(petName(k))} <span class="sub">· Lv ${d.l}${st?' · '+['','Grown','Elder'][st]+' form':''}</span>${d.l<30?`<div style="height:4px;background:#2a3050;border-radius:2px;margin:3px 0;max-width:180px"><div style="height:4px;width:${Math.round(d.x/petNeed(d.l)*100)}%;background:#ffd23f;border-radius:2px"></div></div>`:''}`}
+let petCv=null,RANCH=null;
+function drawTinted(g,type,x,y,fx,anim,moving,tint,shiny){if(!petCv){petCv=document.createElement('canvas');petCv.width=120;petCv.height=120}const c=petCv.getContext('2d');c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.globalAlpha=1;c.clearRect(0,0,120,120);drawPetSprite(c,type,60,92,fx,anim,moving);c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-atop';c.globalAlpha=.5;c.fillStyle=shiny?`hsl(${(time*90)%360},95%,65%)`:tint;c.fillRect(0,0,120,95);c.globalAlpha=1;c.globalCompositeOperation='source-over';g.drawImage(petCv,x-60,y-92)}
+function drawPetFull(g,pt){const k=petKey(),st=k?petStage(k):0,b=bredOf(k),sc=[1,1.2,1.4][st],ac=b&&!b.shiny?b.tint:'#ffd23f';
+  if(st>=1)glow(g,pt.x,pt.y-6,st===2?36:22,ac,st===2?.35+Math.sin(time*3)*.08:.2);if(pt.evoT>0)glow(g,pt.x,pt.y-12,70*pt.evoT,'#fff6c0',Math.min(1,pt.evoT*.8));
+  g.save();g.translate(pt.x,pt.y);g.scale(sc,sc);if(b)drawTinted(g,pt.type,0,0,pt.fx,pt.anim,pt.moving,b.tint,b.shiny);else drawPetSprite(g,pt.type,0,0,pt.fx,pt.anim,pt.moving);g.restore();
+  if(st===2){const fy=PETS[pt.type].fly?-36:-26;for(let i=0;i<3;i++){const a=time*2+i*2.09;circ(g,pt.x+Math.cos(a)*15*sc,pt.y+fy*sc+Math.sin(a)*4,1.9,st&&b&&!b.shiny?b.tint:'#ffe680')}}
+  if(b&&b.shiny&&Math.random()<.15)particles.push({x:pt.x+rnd(-12,12),y:pt.y-rnd(4,30),vx:0,vy:-20,life:.6,max:.6,size:2,col:pick(['#ffffff','#ffe680','#ffb8f0','#9fe8ff']),k:'spark'})}
+function bredPortrait(i){const b=P.bred[i],key='bred'+i+b.tint+b.shiny;if(portraitCache2[key])return portraitCache2[key];const c=document.createElement('canvas');c.width=c.height=160;const g=c.getContext('2d');g.translate(80,PETS[b.base].fly?140:112);g.scale(2.6,2.6);drawTinted(g,b.base,0,0,1,0,false,b.shiny?'#ffe680':b.tint,false);return portraitCache2[key]=c.toDataURL()}
+function bredList(){const B=P.bred||[];if(!B.length)return'<p class="sub">You have no bred pets yet. Visit the Ranch in the village to breed two pets of level 10 or higher.</p>';return B.map((b,i)=>{const k='b'+i,on=P.petVar===i&&P.petId===b.base;return`<div class="item comp"><img src="${bredPortrait(i)}" alt=""><div><div class="nm">${petLabel(k)}${b.shiny?' <span style="color:#ffe680">✨ Shiny</span>':''}</div><div class="ds">A ${esc(petSpecies(PETS[b.base].n))} with <b style="color:${PTRAITS[b.trait].c}">${PTRAITS[b.trait].n}</b>: ${PTRAITS[b.trait].d}. Keeps all of its species' abilities, plus hybrid vigor (+10% damage). Parents: ${esc(b.par.join(' and '))}.</div></div><button class="btn sm ${on?'ghost':''}" data-act="bredsel" data-id="${i}">${on?'Send home':'Summon'}</button></div>`}).join('')}
+const BREED_COST=250,EGG_TIME=180;const petFirst=n=>n.split(' the ')[0],petSpecies=n=>n.includes(' the ')?n.split(' the ').slice(1).join(' the '):n;
+function breedPets(k1,k2){if(!k1||!k2||k1===k2)return'Choose two different pets';const ok=k=>(k[0]==='b'?!!bredOf(k):P.pets.includes(k))&&petData(k).l>=10&&(P.bredDay||{})[k]!==P.day;if(!ok(k1)||!ok(k2))return'Both pets must be level 10+ and rested today';if(P.gold<BREED_COST)return'Not enough gold';if((P.eggs||[]).length>=3)return'The incubator is full';
+  P.gold-=BREED_COST;const sp=k=>k[0]==='b'?bredOf(k).base:k,sw=Math.random()<.5,a=sw?k2:k1,o=sw?k1:k2,base=sp(a),ob=bredOf(o);let trait;
+  if(ob&&Math.random()<.5)trait=ob.trait;else{const D2=PETS[sp(o)],fx=D2.bfx||D2.pfx,fk=fx?Object.keys(fx)[0]:null,map={burn:'burn',poison:'poison',slow:'slow',leech:'leech',stunC:'stun',curse:'curse',gold:'gold'};trait=map[fk]||(D2.atk==='none'?pick(['regen','haste','gold']):pick(['burn','poison','slow','leech','stun','curse']))}
+  const shiny=Math.random()<.06,pa=[bredOf(k1),bredOf(k2)].filter(Boolean);let tint;if(pa.length&&Math.random()<.5)tint=pick(pa).tint;else tint=pick(PTINTS.filter(t=>!t.rare||Math.random()<.25)).c;
+  (P.eggs=P.eggs||[]).push({base,trait,tint,shiny,t:EGG_TIME,max:EGG_TIME,par:[petName(k1),petName(k2)]});P.bredDay=P.bredDay||{};P.bredDay[k1]=P.bredDay[k2]=P.day;return null}
+function updateEggs(dt){if(!P||!P.eggs||!P.eggs.length)return;for(const e of P.eggs)e.t-=dt;const done=P.eggs.filter(e=>e.t<=0);if(!done.length)return;P.eggs=P.eggs.filter(e=>e.t>0);P.bred=P.bred||[];
+  for(const e of done){const tn=PTINTS.find(t=>t.c===e.tint),nm=(e.shiny?'Shiny ':tn?tn.n+' ':'')+petFirst(PETS[e.base].n);P.bred.push({base:e.base,trait:e.trait,tint:e.tint,shiny:e.shiny,n:nm,par:e.par});toast('An egg hatched!',nm+' with '+PTRAITS[e.trait].n+(e.shiny?' ✨':'')+'. Summon it from the Stable (P)','#ffd23f');SFX.chest();unlock('breeder');if(e.shiny)unlock('shinypet')}if(panel==='ranch')openRanch();save()}
+function openRanch(){const keys=[...P.pets,...(P.bred||[]).map((b,i)=>'b'+i)],elig=keys.filter(k=>petData(k).l>=10),ready=elig.filter(k=>(P.bredDay||{})[k]!==P.day);
+  const opts=sel=>ready.map((k,i)=>`<option value="${k}" ${i===sel?'selected':''}>${esc(petName(k))} (Lv ${petData(k).l})</option>`).join('');
+  const eggs=(P.eggs||[]).map(e=>`<div class="item"><div style="font-size:26px;text-align:center">🥚</div><div><div class="nm">Egg from ${esc(e.par[0])} and ${esc(e.par[1])}</div><div class="ds">Hatches in about ${Math.max(1,Math.ceil(e.t/60))} minute${Math.ceil(e.t/60)>1?'s':''} of play</div><div style="height:6px;background:#2a3050;border-radius:3px;margin-top:4px"><div style="height:6px;width:${Math.round((1-e.t/e.max)*100)}%;background:#ffd23f;border-radius:3px"></div></div></div><div></div></div>`).join('')||'<p class="sub">The incubator is empty.</p>';
+  const lv=P.pets.map(k=>[k,petData(k).l]).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,l])=>esc(petName(k))+' Lv '+l).join(' · ');
+  const can=ready.length>=2&&P.gold>=BREED_COST&&(P.eggs||[]).length<3;
+  openPanel('ranch',`<h2>Hollis's Ranch</h2><p class="sub">Pets earn experience whenever you do while they follow you. At level 10 a pet evolves into its Grown form and at level 25 into its Elder form, each bigger, stronger and faster. Two pets of level 10 or higher can be bred here once a day each. The egg hatches into one parent's species with a trait inherited from the other, in a random color. Rare colors and shiny pets are possible!</p><p class="sub">Your strongest pets: ${lv||'none yet'}</p>
+   <h3>Breed</h3>${ready.length>=2?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="br1" class="btn sm" style="max-width:260px">${opts(0)}</select><span>+</span><select id="br2" class="btn sm" style="max-width:260px">${opts(1)}</select><button class="btn sm" data-act="breed" ${can?'':'disabled'}>Breed · ${BREED_COST} gold</button></div>`:`<p class="sub">You need two pets of level 10 or higher that haven't bred today. ${elig.length} of your pets ${elig.length===1?'is':'are'} level 10+.</p>`}
+   <h3>Incubator (${(P.eggs||[]).length}/3)</h3><div class="list">${eggs}</div><p class="sub">You have ${(P.bred||[]).length} bred pet${(P.bred||[]).length===1?'':'s'}. Find them in the Stable (P) under Bred.</p>`);panel='ranch'}
 function dmod(m){return curLevel==='delve'&&DUNGEONS.delve.mods.includes(m)}
 function genDelveFloor(fl){const D=DUNGEONS.delve,ti=Math.min(DTIERS.length-1,Math.floor((fl-1)/5)),Tz=DTIERS[ti],r=srng(hash(fl,P.delve.seed,4242));D.seed=hash(fl,P.delve.seed,77)*1e6|0;D.mobs=Tz.mobs;D.pal=Tz.pal;D.deco=Tz.deco;D.torch=Tz.torch;D.f=1+.16*fl+(ti>=5?.05*(fl-25):0);D.fa=1+.09*fl;D.lv=Math.max(1,fl);D.chestLv=Math.min(19,3+Math.floor(fl/2));
   const pool=Object.keys(DMODS),n=fl>=12?2:fl>=3?1:0;D.mods=[];while(D.mods.length<n){const m=pool[Math.floor(r()*pool.length)];if(!D.mods.includes(m))D.mods.push(m)}
@@ -2687,7 +2737,7 @@ function unlock(id){if(!P||P.ach[id])return;P.ach[id]=1;toast('Achievement: '+AC
 function addItem(id,n=1){P.inv[id]=(P.inv[id]||0)+n}
 function hasItems(req){return Object.entries(req).every(([k,v])=>(P.inv[k]||0)>=v)}
 function takeItems(req){Object.entries(req).forEach(([k,v])=>{P.inv[k]-=v;if(P.inv[k]<=0)delete P.inv[k]})}
-function gainXP(n){if(P.petId==='owl')n=Math.round(n*1.1);n=Math.round(n*(1+.06*tl('fortune')+(festival()===0?.25:0)+acc('xp')+(P.buffs.rested?(P.restB||.05):0)));P.xp+=n;while(P.xp>=xpNeed(P.lvl)){P.xp-=xpNeed(P.lvl);P.lvl++;const s=stats();P.hp=s.maxHp;P.mp=s.maxMp;SFX.level();
+function gainXP(n){if(P.petId==='owl')n=Math.round(n*1.1);n=Math.round(n*(1+.06*tl('fortune')+(festival()===0?.25:0)+acc('xp')+(P.buffs.rested?(P.restB||.05):0)));P.xp+=n;petXP(n);while(P.xp>=xpNeed(P.lvl)){P.xp-=xpNeed(P.lvl);P.lvl++;const s=stats();P.hp=s.maxHp;P.mp=s.maxMp;SFX.level();
   banner={title:'Level '+P.lvl,sub:'+1 talent point · press T to spend it',t:0};
   for(let i=0;i<40;i++){const a=i/40*Math.PI*2;particles.push({x:P.x,y:P.y-10,vx:Math.cos(a)*160,vy:Math.sin(a)*160,life:.9,max:.9,size:3,col:'#ffd23f',k:'spark'})}
   effects.push({k:'ring',x:P.x,y:P.y,t:0,max:.7,r0:10,r1:120,col:'#ffd23f'});
@@ -3639,6 +3689,7 @@ function findTarget(){
     else if(o.type==='anvil')label='Use forge';
     else if(o.type==='gplot')label=plotLabel(o.gi);
     else if(o.type==='delvegate')label='Enter the Endless Spire';
+    else if(o.type==='ranch')label=(P.eggs||[]).length?'Ranch · '+P.eggs.length+' egg'+(P.eggs.length>1?'s':'')+' incubating':'Visit the Ranch (pet breeding)';
     else if(o.type==='delvestairs')label=enemies.some(e=>e.elite&&!e.dead)?'Sealed: defeat the Floor Guardian':'Climb to floor '+(P.delve.floor+1);
     else if(o.type==='cookpot')label='Cook a meal';
     else if(o.type==='contest'){if(festival()>=0)label=(P.contest&&P.contest[P.day])?'Cooking contest (entered)':'Enter the cooking contest'}
@@ -3688,6 +3739,7 @@ function interact(){
   else if(o.type==='campfire'||o.type==='cookpot')openCraft('fire');
   else if(o.type==='gplot')usePlot(o.gi,o);
   else if(o.type==='delvegate')openDelve();
+  else if(o.type==='ranch')openRanch();
   else if(o.type==='delvestairs')delveNext();
   else if(o.type==='contest'){if(festival()>=0)openContest()}
   else if(o.type==='stall')openShop('buy');
@@ -3767,7 +3819,7 @@ function fishPress(){
 }
 
 /* ---------- pet ---------- */
-function spawnPet(){pet=P.petId?{type:P.petId,x:P.x-30,y:P.y+6,cd:0,anim:0,fx:1,ht:0,moving:false}:null}
+function spawnPet(){if(P.petVar!=null&&(!P.bred||!P.bred[P.petVar]||P.bred[P.petVar].base!==P.petId))P.petVar=null;pet=P.petId?{type:P.petId,x:P.x-30,y:P.y+6,cd:0,anim:0,fx:1,ht:0,moving:false}:null}
 function addPet(id){if(P.pets.includes(id))return;P.pets.push(id);toast(PETS[id].n+' wants to join you!',P.petId?'Summon it from the Stable (P)':'It follows you now','#ffd23f');SFX.chest();unlock('pet');if(P.pets.length>=5)unlock('tamer');if(P.pets.length>=15)unlock('menagerie');if(!P.petId){P.petId=id;spawnPet();if(pet)puff(pet.x,pet.y,'#ffd23f',12)}}
 function addMount(id){if(P.mounts.includes(id))return;P.mounts.push(id);if(!P.mountId)P.mountId=id;toast('New mount: '+MOUNTS[id].n+' the '+MOUNTS[id].kind,'Press X to ride (choose mounts in the Stable, P)','#ffd23f');SFX.chest();unlock('rider');if(P.mounts.length>=Object.keys(MOUNTS).length)unlock('stable')}
 function mountSound(id){const M=MOUNTS[id];if(M.draw==='horse'||M.draw==='stag')[660,520,440].forEach((f,i)=>tone(f,.12,'sawtooth',.04,.8,i*.08));else if(M.draw==='boar')noiseS(.3,.3,300,1);else if(M.draw==='toad')tone(140,.25,'square',.07,1.6);else if(M.draw==='drake')SFX.roar();else tone(500,.5,'sine',.06,1.5)}
@@ -3789,7 +3841,7 @@ function updateMount(dt){
   if(M.glow&&P.moving&&Math.random()<dt*10)particles.push({x:P.x-(P.mfx||1)*20,y:P.y-14,vx:-(P.mfx||1)*30,vy:-10,life:.6,max:.6,size:6,col:M.glow,k:'smoke'});
 }
 function updatePet(dt){
-  if(!pet)return;const D=PETS[pet.type];pet.cd-=dt;pet.anim+=dt;pet.ht+=dt;
+  if(!pet)return;const D=PETS[pet.type];pet.cd-=dt;pet.anim+=dt;pet.ht+=dt*petHaste();pet.evoT=Math.max(0,(pet.evoT||0)-dt);{const t=petTrait();if(t&&!P.dead){pet.tt=(pet.tt||0)+dt*petHaste();if(t==='regen'){const S=stats();P.hp=Math.min(S.maxHp,P.hp+S.maxHp*.005*dt)}if(t==='gold'&&pet.tt>40){pet.tt=0;for(let i=0;i<3;i++)drop('gold',pet.x,pet.y,5+P.lvl*2);ftext(pet.x,pet.y-24,'Treasure Nose!','#ffd23f',12)}if(t==='haste'&&pet.tt>25){pet.tt=0;P.buffs.haste=Math.max(P.buffs.haste||0,4);ftext(P.x,P.y-44,'Swift Spirit!','#ffb8f0',13)}}}
   P.phxT=(P.phxT||0)-dt;
   if(pet.type==='chick'&&pet.ht>30&&!P.dead){pet.ht=0;const n=rint(1,3);for(let i=0;i<n;i++)drop('gold',pet.x,pet.y,3+P.lvl);ftext(pet.x,pet.y-24,'Peep found coins!','#ffd23f',12)}
   if(pet.type==='digger'&&pet.ht>30&&!P.dead){pet.ht=0;const it=pick(['iron','crystal','herb','wood','gold','silk']);drop('item',pet.x,pet.y,1,it);ftext(pet.x,pet.y-24,'Digger found something!','#c8a870',12);puff(pet.x,pet.y,'#6a4a2a',10)}
@@ -3808,9 +3860,9 @@ function updatePet(dt){
   let tx=P.x-P.fx*34,ty=P.y-P.fy*24+8,target=null;
   if(D.atk!=='none'&&pet.cd<=0){let bd=D.atk==='shoot'?280:200;for(const e of enemies){const d=dist(P.x,P.y,e.x,e.y);if(d<bd){bd=d;target=e}}}
   if(target&&D.atk==='shoot'){const a=Math.atan2(target.y-6-(pet.y-24),target.x-pet.x),wh=pet.type==='whelp';
-    projectiles.push({x:pet.x,y:pet.y-24,vx:Math.cos(a)*380,vy:Math.sin(a)*380,r:7,mult:D.mult*(petBed()?1.25:1)*(1+.1*tl('beast'))*(pet.type==='moonpup'&&isNight()?2:1)*(tl('cmd_legion')?1.25:1),from:'p',k:D.pk||(wh?'fireball':'wisp'),life:1,a,col:wh||D.pk==='fireball'?'#ff7a1f':D.pk==='water'?'#5fd0ff':'#7fd6ff',fx:D.pfx||(wh?{burn:3}:null),seek:D.pk||wh?0:1,t:0,aoe:D.aoe});
+    projectiles.push({x:pet.x,y:pet.y-24,vx:Math.cos(a)*380,vy:Math.sin(a)*380,r:7,mult:D.mult*petPow()*(petBed()?1.25:1)*(1+.1*tl('beast'))*(pet.type==='moonpup'&&isNight()?2:1)*(tl('cmd_legion')?1.25:1),from:'p',k:D.pk||(wh?'fireball':'wisp'),life:1,a,col:wh||D.pk==='fireball'?'#ff7a1f':D.pk==='water'?'#5fd0ff':'#7fd6ff',fx:petFx(D.pfx||(wh?{burn:3}:null)),seek:D.pk||wh?0:1,t:0,aoe:D.aoe});
     pet.cd=wh?1.1:.85;if(wh)SFX.fire();else tone(1100,.15,'sine',.04,.6);pet.fx=Math.cos(a)<0?-1:1;target=null}
-  if(target){tx=target.x;ty=target.y;if(dist(pet.x,pet.y,tx,ty)<target.r+14){hurtEnemy(target,D.mult*(petBed()?1.25:1)*(1+.1*tl('beast'))*(pet.type==='moonpup'&&isNight()?2:1)*(tl('cmd_legion')?1.25:1)*(1+.1*tl('bear_pow')),0,0,0,pet.type==='spiderling'?{poison:3}:D.bfx||null);if(pet.type==='bast')target.cursed=Math.max(target.cursed||0,3);if(tl('wildheart')){const S=stats();P.hp=Math.min(S.maxHp,P.hp+S.maxHp*.015)}if(pet.type==='bat'){const S=stats();P.hp=Math.min(S.maxHp,P.hp+3+P.lvl*.6)}pet.cd=.9;spark(target.x,target.y,'#ff8a3d',4)}}
+  if(target){tx=target.x;ty=target.y;if(dist(pet.x,pet.y,tx,ty)<target.r+14){hurtEnemy(target,D.mult*petPow()*(petBed()?1.25:1)*(1+.1*tl('beast'))*(pet.type==='moonpup'&&isNight()?2:1)*(tl('cmd_legion')?1.25:1)*(1+.1*tl('bear_pow')),0,0,0,petFx(pet.type==='spiderling'?{poison:3}:D.bfx||null));if(pet.type==='bast')target.cursed=Math.max(target.cursed||0,3);if(tl('wildheart')){const S=stats();P.hp=Math.min(S.maxHp,P.hp+S.maxHp*.015)}if(pet.type==='bat'){const S=stats();P.hp=Math.min(S.maxHp,P.hp+3+P.lvl*.6)}pet.cd=.9;spark(target.x,target.y,'#ff8a3d',4)}}
   const d=dist(pet.x,pet.y,tx,ty),run=P.riding?1.9:1,sp=target?300:d>200?400*run:d>40?190*run:0;
   if(d>900){pet.x=P.x;pet.y=P.y}
   if(sp){pet.x+=(tx-pet.x)/d*sp*dt;pet.y+=(ty-pet.y)/d*sp*dt;pet.fx=tx>pet.x?1:-1;pet.moving=true}else pet.moving=false;
@@ -4123,7 +4175,7 @@ function updateWorld(dt){
   for(const d of rain.drops){d.y+=d.v*dt;d.x-=d.v*.25*dt}rain.drops=rain.drops.filter(d=>d.y<ch+20);
 }
 function updatePlay(dt){
-  updatePlayer(dt);updateMount(dt);updatePet(dt);updateAllies(dt);updateEnemies(dt);spawner(dt);
+  updatePlayer(dt);updateMount(dt);updatePet(dt);updateEggs(dt);updateAllies(dt);updateEnemies(dt);spawner(dt);
   // projectiles
   for(const p of projectiles){p.life-=dt;
     if(p.home&&!P.dead){const a=Math.atan2(P.y-10-p.y,P.x-p.x),cur=Math.atan2(p.vy,p.vx);let df=a-cur;while(df>Math.PI)df-=Math.PI*2;while(df<-Math.PI)df+=Math.PI*2;const sp=Math.hypot(p.vx,p.vy),n=cur+clamp(df,-1.5*dt,1.5*dt);p.vx=Math.cos(n)*sp;p.vy=Math.sin(n)*sp}
@@ -4234,7 +4286,7 @@ function render(){
     else if(k===3)drawPlayer(g);
     else if(k===4)drawPickup(g,o);
     else if(k===5)drawChicken(g,o);
-    else if(k===6)drawPetSprite(g,pet.type,pet.x,pet.y,pet.fx,pet.anim,pet.moving);
+    else if(k===6)drawPetFull(g,pet);
     else if(k===8)drawRemote(g,o);
     else if(k===7){glow(g,o.x,o.y-4,30,o.gcol||'#9fd6ff',o.turret||o.totem||o.unit?.12:.35);g.save();g.globalAlpha=o.turret||o.totem||o.unit?Math.min(1,o.t*2):Math.min(.75,o.t);drawEnemy(g,o);g.restore()}
   }
@@ -4518,12 +4570,13 @@ function companionPortrait(kind,id,unknown){const key=kind+id+(unknown?'?':'');i
   return portraitCache2[key]=c.toDataURL()}
 function openStable(tab='pets'){
   let body;
-  if(tab==='pets')body=Object.entries(PETS).map(([id,p])=>{const own=P.pets.includes(id),on=P.petId===id;
-    return`<div class="item comp"><img src="${companionPortrait('pet',id,!own)}" alt=""><div><div class="nm">${own?p.n:'Unknown pet'}</div><div class="ds">${own?p.d:p.src}</div>${own?'':''}</div>${own?`<button class="btn sm ${on?'ghost':''}" data-act="petsel" data-id="${id}">${on?'Send home':'Summon'}</button>`:'<span class="sub">Not found</span>'}</div>`}).join('');
+  if(tab==='pets')body=Object.entries(PETS).map(([id,p])=>{const own=P.pets.includes(id),on=P.petId===id&&P.petVar==null;
+    return`<div class="item comp"><img src="${companionPortrait('pet',id,!own)}" alt=""><div><div class="nm">${own?petLabel(id):'Unknown pet'}</div><div class="ds">${own?p.d:p.src}</div>${own?'':''}</div>${own?`<button class="btn sm ${on?'ghost':''}" data-act="petsel" data-id="${id}">${on?'Send home':'Summon'}</button>`:'<span class="sub">Not found</span>'}</div>`}).join('');
+  else if(tab==='bred')body=bredList();
   else body=Object.entries(MOUNTS).map(([id,m])=>{const own=P.mounts.includes(id),on=P.mountId===id;
     return`<div class="item comp"><img src="${companionPortrait('mount',id,!own)}" alt=""><div><div class="nm">${own?m.n+' <span class="sub">· '+m.kind+'</span>':'Unknown mount'}</div><div class="ds">${own?`+${Math.round((m.spd-1)*100)}% speed. ${m.d}`:m.src}</div></div>${own?`<button class="btn sm ${on?'ghost':''}" data-act="mountsel" data-id="${id}" ${on?'disabled':''}>${on?'Chosen':'Choose'}</button>`:'<span class="sub">Not owned</span>'}</div>`}).join('');
   openPanel('stable',`<h2>Stable</h2><p class="sub">${P.pets.length} of ${Object.keys(PETS).length} pets · ${P.mounts.length} of ${Object.keys(MOUNTS).length} mounts. One pet can follow you at a time. Press X to ride your chosen mount; attacking, casting or getting hit makes you get off.</p>
-   <div class="tabs"><button class="tab ${tab==='pets'?'on':''}" data-act="sttab" data-id="pets">Pets</button><button class="tab ${tab==='mounts'?'on':''}" data-act="sttab" data-id="mounts">Mounts</button></div><div class="list">${body}</div>`);
+   <div class="tabs"><button class="tab ${tab==='pets'?'on':''}" data-act="sttab" data-id="pets">Pets</button><button class="tab ${tab==='bred'?'on':''}" data-act="sttab" data-id="bred">Bred (${(P.bred||[]).length})</button><button class="tab ${tab==='mounts'?'on':''}" data-act="sttab" data-id="mounts">Mounts</button></div><div class="list">${body}</div>`);
   panel='stable:'+tab;
 }
 function openTalents(){
@@ -4807,6 +4860,8 @@ function handleAct(act,id){
   switch(act){
     case'close':closePanel();break;
     case'resume':closePanel();break;
+    case'bredsel':{const i=+id,b=(P.bred||[])[i];if(!b)return;if(P.petVar===i&&P.petId===b.base){if(pet)puff(pet.x,pet.y,'#d8cbb0',10);P.petId=null;P.petVar=null;pet=null}else{P.petId=b.base;P.petVar=i;spawnPet();puff(pet.x,pet.y,'#ffd23f',12)}openStable('bred');save();break}
+    case'breed':{const a=document.getElementById('br1'),b2=document.getElementById('br2'),err=breedPets(a&&a.value,b2&&b2.value);if(err){toast(err,'Pick two pets of level 10+','#ff6b6b');SFX.deny();return}toast('The pets are getting along!','An egg will hatch after 3 minutes of play','#ffd23f');SFX.coin();openRanch();save();break}
     case'dstart':{const c=+id;if(c!==1&&c>(P.delveBest||0)+1)return;startDelve(c);break}
     case'dbuy':{const s2=DSHOP[+id];if(!s2||(P.shards||0)<s2.cost)return;if(s2.k==='wpn'){if(P.weapons.includes(s2.id))return;addWeapon(s2.id)}else if(s2.k==='pet'){if(P.pets.includes(s2.id))return;addPet(s2.id)}else if(s2.k==='mount'){if(P.mounts.includes(s2.id))return;addMount(s2.id)}else addItem(s2.id,1);P.shards-=s2.cost;SFX.coin();openDelve();save();break}
     case'btask':case'wtask':case'gtask':{const L2=act==='btask'?P.bty.list:act==='wtask'?P.btw.list:P.gc.list,T=L2[+id];if(!T)return;if(!T.acc)acceptTask(T);else turnInTask(T,act==='gtask');if(act==='gtask')openGuild(P.guild.id);else openBoard();save();break}
@@ -4838,7 +4893,7 @@ function handleAct(act,id){
     case'track':P.track=id;openQuests('active');break;
     case'replay':playCine(id==='epi'?EPILOGUE:id==='fin'?FINALE:PROLOGUE,()=>openQuests('story'));break;
     case'sttab':openStable(id);break;
-    case'petsel':if(P.petId===id){if(pet)puff(pet.x,pet.y,'#d8cbb0',10);P.petId=null;pet=null}else{P.petId=id;spawnPet();puff(pet.x,pet.y,'#ffd23f',12)}openStable('pets');save();break;
+    case'petsel':if(P.petId===id&&P.petVar==null){if(pet)puff(pet.x,pet.y,'#d8cbb0',10);P.petId=null;pet=null}else{P.petId=id;P.petVar=null;spawnPet();puff(pet.x,pet.y,'#ffd23f',12)}openStable('pets');save();break;
     case'mountsel':{if(P.riding&&!dismount(true))return;P.mountId=id;toast(MOUNTS[id].n+' is saddled','Press X to ride','#f0b94a');openStable('mounts');save();break}
     case'equip':P.weapon=id;toast('Equipped '+WEAPONS[id].n,'','#f0b94a');openBag();save();break;
     case'slot':{const[sid,si]=id.split(':');const i=+si;const prev=P.slots.indexOf(sid);if(P.slots[i]===sid)P.slots[i]=null;else{if(prev>=0)P.slots[prev]=P.slots[i];P.slots[i]=sid}openSpells(panel==='spells:learn');save();break}
