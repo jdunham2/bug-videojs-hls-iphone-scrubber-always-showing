@@ -164,5 +164,13 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Chases now end after 7 seconds without seeing Moss.
 - 3 new badges. Save format v16.
 
-## Possible next prompt (Slice 17, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 17: Bigger jobs, bigger rewards**. 1) Job ranks: each job (diner, clinic, police, caddy, ranger) has 5 ranks that raise pay as you work more shifts. 2) A coin bank in Pinewick that pays daily interest on savings. 3) Expensive dream purchases: a cabin upgrade for the den (1000 coins), a motorboat for the lake (800), a snowmobile for the mountain (900). 4) A daily task board with 3 small requests for bonus coins. 5) A wallet screen showing coins earned and spent by category. Keep everything working, save format v17 with migration, and test in a headless browser.
+## Done — Slice 17: Bigger jobs, bigger rewards
+- Job ranks: seven jobs (diner, clinic, police desk, caddy, park ranger, lodge kitchen, ice cream truck) each have 5 ranks at 0, 3, 7, 12 and 20 shifts, paying ×1, ×1.25, ×1.5, ×1.75 and ×2. Promotions show a toast and a journal entry. "Job ranks" in the menu shows progress.
+- Pinewick Savings: a kiosk next to the arcade. Deposit or withdraw coins; 2% interest every morning, up to 40 a day.
+- Dream purchases (at the bank, paid from coins then savings): a den cabin upgrade (1000: log porch, roof and chimney; wake up full and rested with pancakes), a motorboat (800: fast lake vehicle that also works at dive spots) and a snowmobile (900: fast on mountain snow, anywhere in winter).
+- Daily task board in Pinewick (also in the menu): 3 requests a day from 11 kinds (raid, eat, fish, work a shift, bus, feed animals, camera traps, photos, hide, sneak, cook), 15–35 coins each plus a 25 coin bonus for all three.
+- Wallet: coins earned and spent today and all time, by category (jobs, selling, daily tasks, bank interest, finds and rewards, shopping and fees, dream purchases).
+- 4 new badges. Save format v17.
+
+## Possible next prompt (Slice 18, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 18: Lake and mountain adventures**. 1) Motorboat races around buoys on the lake and snowmobile time trials on the mountain, with leaderboards. 2) A sunken shipwreck dive site reachable only by motorboat with treasure to find. 3) An ice cave on the mountain with a sliding-ice puzzle. 4) Cabin rooms you can name and decorate with new wallpapers. 5) A camper family who visits every weekend with new requests. Keep everything working, save format v18 with migration, and test in a headless browser.
