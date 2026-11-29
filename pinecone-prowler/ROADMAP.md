@@ -481,7 +481,7 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - **Papa Moose Pizza**, whose delivery job is 3 houses in 120 seconds: 150 coins each plus speed tips. It also sells pizza.
   - **Willow Furniture Outlet**: grandfather clock, pinball machine, beanbag, lava lamp, rainbow rug.
 - **New jobs:**
-  - **Bellhop at the Grand Hotel** (Big City): carry bags for **1,000 coins every press**. Click or mash E/Space as fast as you like.
+  - **Bellhop at the Grand Hotel** (Big City): carry bags for **1,000 coins every press**. Click or mash E/Space as fast as you like. The job is hidden until you type staff code **1234** at the front desk.
   - **Window washing** at Skyline Tower: tap smudges for 25 coins each in 25 seconds.
   - **Dog walking** in the city park: lead 3 pups past 3 flags in 90 seconds (350 coins).
   - **Pizza delivery** (above).
@@ -489,5 +489,29 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Disguises are fair again: the faster noticing applies only when Moss is undisguised, and guards need a longer look at a disguised Moss before they come over.
 - 8 new den items, 8 badges, 2 places. Save format v34.
 
-## Possible next prompt (Slice 35, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 35: Moss's business empire**. 1) Buy and run your own shops (a snack stand, a food truck, a souvenir store) that earn coins while you play. 2) Hire NPC staff and upgrade each shop. 3) A real-estate office in Big City where you can buy, decorate and rent out Willow Lane houses. 4) A stock-market ticker board with silly companies to invest in. 5) A business-tycoon trophy room in the cabin. Keep everything working, save format v35 with migration, and test in a headless browser.
+## Done — Slice 35: Moss's business empire (+ varied interiors, Pip the raccoon, valet duck)
+- **Businesses that earn while you play:** each one earns coins every in-game hour into a till you empty on visits.
+  - **Treetop Treats**, a lemonade & cookie stand at your treehouse (800).
+  - **Moss's Snack Stand** on the Pinewick square (1,500).
+  - **Big Paws Food Truck** by Willow Lane (4,000).
+  - **Aurora Souvenirs** in Port Aurora (8,000).
+- **Running a business:** upgrade to level 3 (a neon sign at max) and hire up to 2 staff (+50% income each and a bigger till). Staff stand at the counter.
+- **Work a shift:** serve the customer the item they ask for, as many as you can in 20 seconds, for bonus pay.
+- **Moosely Real Estate** (a Big City office):
+  - Buy any of the 8 Willow Lane houses (6,000–16,000). Tenants pay 6% of the price in rent every morning.
+  - Decorate each house's paint and roof colours, which change it on the street.
+- **Big City Stock Exchange** (at the realty office or the ticker board on the street): 6 silly companies (Acorn Corp, Honk Goose Airlines, Mushroom Motors, Snack Shack Inc, Yeti Ice Co, Pinecone Power). Prices swing every hour; buy and sell in lots of 10 and profit is tracked.
+- **Tycoon trophy room:** a door inside the cabin leads to a red-carpet room with 10 pedestals that fill with golden cups as you hit business milestones.
+- **Every interior is different:**
+  - Homes, offices, shops and halls now come in 6 shapes and sizes: small 320×210, standard, large 560×300, wide 640×240, and two L-shaped rooms with wall blocks.
+  - Each building always gets the same one, and the furniture is laid out to fit. All 48 rooms are checked walkable.
+- **Pip is a raccoon** with a striped tail and bandit mask. His home spot moved just outside the cabin door, and all his dialogue now says raccoon.
+- **Pip's Trash-ure Shop** (a little trash stall that follows him):
+  - Fireworks (press **F** to launch) and mystery trash bags (coins, snacks, fireworks, or a rare golden trash can).
+  - A lucky charm that doubles coins found in bins, and a trash-can throne for the back room.
+  - Cheap day-old snacks, plus a half-price deal of the day.
+- **Quackers the valet duck** waddles along near Moss everywhere outdoors. Pay him to fetch any of your land vehicles (or all at once), priced by distance (25–300 coins each).
+- 8 badges, 2 places, 2 den items. Save format v35.
+
+## Possible next prompt (Slice 36, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 36: Theme park tycoon**. 1) Build your own theme park on an empty lot by the Long Road (place rides, food stalls and paths). 2) Ride the rides yourself: a roller coaster, a Ferris wheel and bumper cars, each with a mini-game. 3) Visitors arrive, rate your park and pay entry fees. 4) A mascot costume so Moss can greet guests undisguised. 5) Park events: fireworks night and a haunted house in autumn. Keep everything working, save format v36 with migration, and test in a headless browser.
