@@ -600,5 +600,38 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - **Nicer graphics:** fireflies at night, falling leaves in autumn, floating dust motes by day, a warm golden-hour tint at dawn and dusk, and a soft vignette. These are off in low-graphics mode.
 - 7 badges, 1 place, 4 trophy-room items. Save format v39.
 
-## Possible next prompt (Slice 40, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 40: Pinewick Olympics**. 1) A week-long games event with sprint, long jump, swimming and archery mini-games. 2) Rival athletes with personalities and a medal table. 3) An opening ceremony with a torch relay through the valley. 4) Training gear to buy that improves your scores. 5) A podium and medal case for the cabin. Keep everything working, save format v40 with migration, and test in a headless browser.
+## Done — Slice 40: Polish & quality pass (no new regions)
+- **Speed:**
+  - Profiling showed the game logic is light and most frame time goes on drawing.
+  - The interaction finder now skips far-away points before running its ~30 visibility checks on each of the 745 interaction points every frame.
+  - The screen vignette is cached instead of rebuilt every frame.
+  - **Auto smooth mode** (on by default, toggle in Settings): if the frame rate stays under ~42 fps, the game drops to low-graphics resolution and effects, then to a steady 30 fps if needed.
+- **Finding your way:**
+  - The map card's crowded buttons are now one tidy quick-grid, starting with **🧭 Atlas: find anything**.
+  - The Atlas is a searchable list of every shop, job, business, quest, fun activity, travel point and secret (golden pinecones give a rough "somewhere nearby" spot). It has category filters and sorts by your current area and distance.
+  - **Guide me** puts a pulsing arrow above Moss with the name and distance, which clears when you arrive.
+  - **Guide me to my next quest step** points to your active side quest's next place, or the nearest person with a new quest.
+  - The world map shows icon counts per region (🏪💼🏢❗🎡🚌❓) and markers for the Coral Deep and the Moon once visited.
+- **Controls & menus:**
+  - Esc closes any menu (never mid-game), and every menu has a ✕ in the corner. Tapping outside still closes them.
+  - Mini-game windows show a controls tip.
+  - On touch screens the joystick (178 px) and action buttons (72 px) are bigger, and menu buttons are taller.
+- **Fair difficulty:**
+  - Window washing pays 10 per smudge (was 25) with slower smudges.
+  - Shop shifts pay 4 × level per customer (was 10×).
+  - Stolen-car values are halved and Vinnie buys at most 2 cars a day.
+  - Stock trades have a 2% fee.
+  - Guards and police show **?** when suspicious and **!** when chasing, and leave you alone for 8 seconds after you're caught or jailed.
+  - The secret 1234 hotel job is unchanged.
+- **Bug hunt:**
+  - A built-in audit at startup checks every interaction point has walkable ground within reach and every person isn't inside a wall, and moves any it finds.
+  - Fixed: the bird hide, the winter rink and Tourist Gwen on Sunfall. Overlapping prompts were nudged apart, and a yard build spot no longer sits on a garden plot.
+  - **🆘 Help, I'm stuck!** button by the Menu button: moves Moss to the nearest safe spot in the same area (room door, dome airlock, or the cabin as a last resort).
+- **Save safety:**
+  - Automatic rolling backups (up to 4, every ~4 minutes and before restores or new games).
+  - Settings → **💾 Saves & backups**: restore any backup, make a **compressed save code** (gzip, so big saves stay short), copy it, download a save file, or load from a code or file.
+  - **New game** asks "Start over?" when a save exists, and backs it up first.
+- 2 badges. Save format v40.
+
+## Possible next prompt (Slice 41, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 41: Story mode finale**. 1) A full main storyline that ties every region together, with chapters and a chapter select. 2) A final showdown with the land developer that uses skills from every slice. 3) Cutscene-style storybook scenes between chapters. 4) A true ending plus a post-game with harder "Legend" challenges. 5) A full credits roll with everyone you've met. Keep everything working, save format v41 with migration, and test in a headless browser.
