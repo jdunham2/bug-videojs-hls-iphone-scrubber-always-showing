@@ -1,37 +1,78 @@
 'use strict';
 /* Boot, save/load, the real-time clock that drives the hourly sim, and battle aftermath. */
 
-const SAVE_KEY = 'ashen-marches-save-v1';
+const SAVE_KEY = 'ashen-marches-save-v1'; // legacy single save
+const SLOT_KEY = n => 'ashen-marches-slot-' + n;
+const SLOTS = 3;
 const HOUR_MS = 170;
 
-const Game = {
-  speed: 1,
+/* Bring older saves up to the current shape. */
+function migrate(g) {
+  if (!g.v2) {
+    g.v2 = true; g.renown = g.renown || g.stats.wins * 5; g.wagons = 1; g.stakes = []; g.tut = 9;
+    const oldG = G; G = g; g.leaders = {}; for (const f of MAJOR) g.leaders[f] = newLeader(f); G = oldG;
+    for (const t of g.towns) t.loyalty = t.owner === t.founder ? 70 : 35;
+    for (const m of g.roster) {
+      m.perks = m.perks.map(p => p === 'drill' ? 'bladedrill' : p).filter(p => PERKS[p]);
+      m.base.mfat = m.base.mfat ?? 100; m.bonds = m.bonds || {};
+    }
+  }
+  return g;
+}
 
-  begin(name) {
+const Game = {
+  speed: 1, slot: 1,
+
+  begin(name, slot) {
+    this.slot = slot || this.firstFreeSlot();
     newGame(name);
-    OW.buildTerrain();
-    OW.cam.x = G.player.x; OW.cam.y = G.player.y;
+    this.buildWorld();
     UI.closeAll();
     UI.side(); UI.hud();
     this.save();
-    UI.toast('Click Valcrest Keep or Oakhaven to find your first contract.', 'company');
+    Tutorial.step();
   },
-  hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } },
-  save() { if (!G || G.over) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* storage unavailable */ } },
-  load(data) {
+  buildWorld() {
+    OW.cam.x = G.player.x; OW.cam.y = G.player.y;
+    if (OW3.on) OW3.build(); else OW.buildTerrain();
+  },
+  slotInfo(n) {
     try {
-      const raw = data || JSON.parse(localStorage.getItem(SAVE_KEY));
+      const raw = localStorage.getItem(SLOT_KEY(n)) || (n === 1 ? localStorage.getItem(SAVE_KEY) : null);
+      if (!raw) return null;
+      const g = JSON.parse(raw);
+      return { company: g.company, day: g.day, size: g.roster.filter(m => m.alive).length, crowns: g.crowns };
+    } catch (e) { return null; }
+  },
+  firstFreeSlot() { for (let n = 1; n <= SLOTS; n++) if (!this.slotInfo(n)) return n; return 1; },
+  hasSave() { for (let n = 1; n <= SLOTS; n++) if (this.slotInfo(n)) return true; return false; },
+  save() { if (!G || G.over) return; try { localStorage.setItem(SLOT_KEY(this.slot), JSON.stringify(G)); } catch (e) { /* storage unavailable */ } },
+  load(data, slot) {
+    try {
+      let raw = data;
+      if (!raw) {
+        const n = slot || this.slot;
+        const txt = localStorage.getItem(SLOT_KEY(n)) || (n === 1 ? localStorage.getItem(SAVE_KEY) : null);
+        raw = txt && JSON.parse(txt);
+        this.slot = n;
+      }
       if (!raw || !raw.towns) return false;
-      G = raw;
+      G = migrate(raw);
       G.running = false;
       initTerrain();
-      OW.buildTerrain();
-      OW.cam.x = G.player.x; OW.cam.y = G.player.y;
+      this.buildWorld();
       UI.side(); UI.hud();
       return true;
     } catch (e) { console.error(e); return false; }
   },
-  wipe() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } G = null; },
+  wipe(n) { try { localStorage.removeItem(SLOT_KEY(n || this.slot)); if ((n || this.slot) === 1) localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } if (!n || n === this.slot) G = null; },
+  exportText() { return JSON.stringify(G); },
+  importText(txt) {
+    let g; try { g = JSON.parse(txt); } catch (e) { return 'That text is not a saved game.'; }
+    if (!g || !g.towns || !g.roster) return 'That text is not a saved game.';
+    if (!this.load(g)) return 'That save could not be loaded.';
+    this.save(); return null;
+  },
 
   async fight(p) {
     G.running = false;
@@ -52,9 +93,27 @@ const Game = {
       const msgs = arriveTownContracts(t);
       UI.townTab = t.board.length || G.contracts.some(c => c.townId === t.id && c.status === 'done') ? 'board' : 'market';
       UI.openTown(t, msgs);
+      Tutorial.on('town');
     } else if (enc.party) {
       UI.openEncounter(enc);
     }
+  },
+};
+
+/* A light first-days tutorial: one nudge per milestone. */
+const Tutorial = {
+  steps: [
+    'Welcome, captain. Click Valcrest Keep (the castle north of you) to enter it and read the notice board.',
+    'Accept a contract on the notice board. Brigand raiders near the Keep are an easy first fight.',
+    'Ride out: open the Contracts tab and press "Ride to target", or click the target on the map. Gold rings mark contract targets.',
+    'Before the fight starts you can rearrange your soldiers in the green zone. Use high ground and gang up on enemies to flank them.',
+    'Return to the town that posted the contract to collect your pay. Spend it on food, recruits and gear. Q and E rotate the map.',
+  ],
+  step() { if (G.tut == null || G.tut >= this.steps.length) return; UI.toast(this.steps[G.tut], 'company'); },
+  on(ev) {
+    if (!G || G.tut == null || G.tut >= this.steps.length) return;
+    const want = ['town', 'accept', 'ride', 'battle', 'paid'][G.tut];
+    if (ev === want) { G.tut++; setTimeout(() => this.step(), 600); }
   },
 };
 
@@ -100,6 +159,14 @@ function processAftermath(res) {
     if (rv.fate === 'slain' && rv.byRef) { const m = mercById(rv.byRef); if (m && m.alive) addHistory(m, `Slew ${r ? r.name : 'a rival'}`); }
     if (rv.fate === 'fled' && rv.by) { const m = G.roster.find(x => rv.by === x.name); if (m) addHistory(m, `Scarred ${r ? r.name : 'a rival'}, who escaped`); }
   }
+  // shared danger forges bonds; losing a friend cuts deep
+  const fought = rep.mercs.filter(r => !r.died).map(r => r.m);
+  for (const r of res.units) for (const o of res.units) {
+    if (r.ref >= o.ref) continue;
+    const a = mercById(r.ref), b = mercById(o.ref);
+    if (a && b && a.alive && b.alive && Math.max(Math.abs(r.x - o.x), Math.abs(r.y - o.y)) <= 1) bond(a, b, res.victory ? 8 : 5);
+  }
+  for (const d of deaths) for (const m of fought) if (bondOf(m, d) >= 30) { changeMood(m, -20); addHistory(m, `Lost a friend, ${d.name}`); rep.lines.push(`${m.name} takes ${d.name}'s death hard.`); }
   // grief and glory
   G.roster = G.roster.filter(m => m.alive);
   for (const m of alive()) {
@@ -132,8 +199,10 @@ function processAftermath(res) {
   applyBattleOutcome(res);
   rep.cargo = res.cargo || null;
   if (res.siegeOf) rep.lines.push(`The siege of ${res.siegeOf} is broken. The garrison cheers your name.`);
+  rep.captured = res.rivals.filter(rv => rv.fate === 'captured' && rivalById(rv.id)).map(rv => rivalById(rv.id));
   for (const rv of res.rivals) {
     const r = rivalById(rv.id); if (!r) continue;
+    if (rv.fate === 'captured') rep.lines.push(`${r.name} lies bleeding but alive at your feet. Their fate is yours to decide.`);
     if (rv.fate === 'slain') rep.lines.push(`${r.name} is dead. Their band scatters.`);
     if (rv.fate === 'fled') rep.lines.push(`${r.name} escaped. They will remember this, and come back stronger.`);
     if (rv.fate === 'won') rep.lines.push(`${r.name} watched you run. Their legend grows.`);
@@ -142,7 +211,31 @@ function processAftermath(res) {
   const bf = JSON.parse(before);
   for (const f of MAJOR) if (after[f] !== bf[f]) rep.lines.push(`${FACTIONS[f].name}: standing ${after[f] > bf[f] ? '+' : ''}${after[f] - bf[f]}.`);
   if (res.victory && (res.partyKind === 'camp')) rep.lines.push('The roads nearby are safer. Nearby towns will prosper.');
+  if (res.victory) Tutorial.on('battle');
   return rep;
+}
+
+/* A captured rival can hang, or swear their sword to the company. */
+function decideCaptive(r, recruit) {
+  r.captured = false;
+  if (!recruit || alive().length >= 12) {
+    r.alive = false; r.fate = `Hanged by ${G.company}`;
+    addLog(`${r.name} was hanged from the nearest oak.`, 'battle', true);
+    for (const m of alive()) changeMood(m, m.traits.includes('bloodthirsty') ? 8 : m.traits.includes('pious') ? -4 : 2);
+    return null;
+  }
+  const m = makeMerc('sellsword', Math.min(5, 1 + r.level));
+  m.name = r.name; m.looks = Object.assign({}, r.look); m.traits = ['bloodthirsty', U.pick(['greedy', 'brave', 'clumsy'])];
+  m.mood = 30; m.wage = 30 + r.level * 6; m.joined = G.day;
+  m.weapon = makeItem(r.level >= 4 ? 'lance' : 'sword'); m.armor = makeItem(r.level >= 2 ? 'mail' : 'gambeson');
+  addHistory(m, `Once the ${rivalTitle(r).toLowerCase()} who hunted ${G.company}`);
+  for (const s of r.scars) addHistory(m, s);
+  m.hp = Math.round(mstat(m, 'mhp') * 0.4);
+  G.roster.push(m);
+  r.alive = false; r.fate = `Swore to ${G.company}`;
+  addLog(`${r.name} swore their sword to ${G.company}. Keep an eye on them.`, 'company', true);
+  for (const o of alive()) if (o !== m) bond(o, m, -10);
+  return m;
 }
 
 /* ---------- clock ---------- */
@@ -169,6 +262,7 @@ function frame(now) {
 function start(hotData) {
   UI.init();
   OW.init();
+  OW3.init();
   if (hotData && hotData.towns) { Game.load(hotData); }
   else UI.intro();
   requestAnimationFrame(frame);

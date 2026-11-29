@@ -72,7 +72,8 @@ const UI = {
     e$('hFood').classList.toggle('warn', days < 3);
     e$('hMood').textContent = moodWord(mood);
     e$('hMood').className = mood < 35 ? 'neg' : mood >= 65 ? 'pos' : '';
-    e$('hSize').textContent = `${ms.length}/8`;
+    e$('hSize').textContent = `${ms.length}/12`;
+    e$('hRenown').textContent = renownRank();
     e$('hPay').textContent = `in ${Math.max(0, G.nextPayday - G.day)}d`;
     const run = e$('btnRun');
     run.textContent = G.running ? 'Pause' : (G.player.tx != null ? 'Travel' : 'Wait');
@@ -98,23 +99,25 @@ const UI = {
     el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
       const [type, id] = b.dataset.goto.split(':'); const P = G.player;
       if (type === 'town') { const t = townById(+id); P.goal = { type: 'town', id: t.id }; P.tx = t.x; P.ty = t.y; }
-      else { const p = partyById(+id); if (!p) return; P.goal = { type: 'party', id: p.id }; P.tx = p.x; P.ty = p.y; }
+      else { const p = partyById(+id); if (!p) return; P.goal = { type: 'party', id: p.id }; P.tx = p.x; P.ty = p.y; Tutorial.on('ride'); }
       G.running = true; OW.cam.follow = true; this.hud();
     });
   },
 
   companyPanel() {
     const ms = alive();
-    let h = `<div class="ph"><h3>${U.esc(G.company)}</h3><span class="dim">wages ${U.sum(ms, m => m.wage)}/wk</span></div><div class="mlist">`;
+    const fighting = ms.filter(m => !m.reserve).length;
+    let h = `<div class="ph"><h3>${U.esc(G.company)}</h3><span class="dim">wages ${U.sum(ms, m => m.wage)}/wk</span></div>
+      <div class="dim sm">${Math.min(8, fighting)} fight${fighting > 8 ? ` (8 deploy, ${fighting - 8} wait)` : ''} · ${ms.length - fighting} in reserve · renown ${G.renown || 0} (${renownRank()})</div><div class="mlist">`;
     for (const m of ms) {
       const mhp = mstat(m, 'mhp');
       h += `<button class="mrow" data-merc="${m.id}">${portraitImg(mercDoll(m), 44)}
-        <span class="mmain"><b>${U.esc(m.name)}</b>${m.perkPts ? '<em class="badge">Perk</em>' : ''}<span class="dim">L${m.level} ${BACKGROUNDS[m.bg].name}${m.injuries.length ? ' · <span class="neg">' + U.esc(m.injuries[0].name) + '</span>' : ''}</span>
+        <span class="mmain"><b>${U.esc(m.name)}</b>${m.perkPts ? '<em class="badge">Perk</em>' : ''}${m.reserve ? '<em class="badge" style="background:#6a6458">Reserve</em>' : ''}<span class="dim">L${m.level} ${BACKGROUNDS[m.bg].name}${m.injuries.length ? ' · <span class="neg">' + U.esc(m.injuries[0].name) + '</span>' : ''}</span>
         <span class="mbars">${bar(m.hp, mhp, 'hp')}<span class="dim sm">${moodWord(m.mood)}</span></span></span></button>`;
     }
     h += '</div>';
     const cargo = GOOD_KEYS.filter(g => G.cargo[g] > 0).map(g => `${G.cargo[g]} ${GOODS[g].name}`).join(', ');
-    h += `<div class="pbox"><div class="kv"><span>Cargo</span><b>${cargoUsed()}/${CARGO_CAP}</b></div><div class="dim sm">${cargo || 'Empty wagon'}</div>
+    h += `<div class="pbox"><div class="kv"><span>Cargo</span><b>${cargoUsed()}/${cargoCap()}</b></div><div class="dim sm">${cargo || 'Empty wagon'}</div>
       <div class="kv"><span>Stash</span><b>${G.stash.length} items</b></div><div class="dim sm">${G.stash.map(i => ITEMS[i.base].name).join(', ') || 'Nothing spare'}</div></div>`;
     if (G.fallen.length) {
       h += `<details class="pbox"><summary>The fallen (${G.fallen.length})</summary>${G.fallen.map(f => `<div class="fallen"><b>${U.esc(f.name)}</b><span class="dim sm">L${f.level} ${U.esc(f.bg)}, ${f.battles} battles, ${f.kills} kills. Fell day ${f.day} ${U.esc(f.where)}.</span></div>`).join('')}</details>`;
@@ -150,6 +153,7 @@ const UI = {
       const rels = MAJOR.filter(o => o !== f).map(o => { const d = diplo(f, o); return `<span class="rel ${d}">${d === 'war' ? 'War' : d === 'alliance' ? 'Allied' : 'Peace'}: ${FACTIONS[o].short}</span>`; }).join('');
       const rep = G.rep[f];
       h += `<div class="fac" style="--c:${F.color}"><div class="row sb"><b>${F.name}</b><span class="dim sm">${towns.length} towns · ~${Math.round(troops)} troops</span></div>
+        <div class="leader">${U.esc(leaderOf(f).name)} <span class="dim">· ${LEADER_TRAITS[leaderOf(f).trait].name}: ${LEADER_TRAITS[leaderOf(f).trait].desc}</span></div>
         <div class="rels">${rels}</div>
         <div class="kv sm"><span>Your standing</span><b class="${rep <= -40 ? 'neg' : rep >= 30 ? 'pos' : ''}">${rep <= -40 ? 'Enemy' : rep < -10 ? 'Distrusted' : rep < 30 ? 'Neutral' : rep < 60 ? 'Trusted' : 'Honoured'} (${rep})</b></div>
         <div class="dim sm">${towns.map(t => U.esc(t.name)).join(', ') || 'No holdings'}</div></div>`;
@@ -163,7 +167,8 @@ const UI = {
     h += '<div class="ph"><h3>Towns</h3></div><div class="towns">';
     for (const t of G.towns) {
       const st = t.siege ? '<span class="neg">Besieged</span>' : t.raidedUntil > G.day ? '<span class="neg">Sacked</span>' : '';
-      h += `<button class="trow" data-goto="town:${t.id}"><span class="dot" style="--c:${FACTIONS[t.owner].color}"></span><b>${U.esc(t.name)}</b><span class="dim sm">${TOWN_KINDS[t.kind].label}</span>${st}${bar(t.prosperity, 100, 'pros')}</button>`;
+      const unrest = t.founder !== t.owner && (t.loyalty ?? 70) < 35 ? '<span class="neg">Restless</span>' : '';
+      h += `<button class="trow" data-goto="town:${t.id}"><span class="dot" style="--c:${FACTIONS[t.owner].color}"></span><b>${U.esc(t.name)}</b><span class="dim sm">${TOWN_KINDS[t.kind].label}${(G.stakes || []).includes(t.id) ? ' · your stake' : ''}</span>${st}${unrest}${bar(t.prosperity, 100, 'pros')}</button>`;
     }
     return h + '</div>';
   },
@@ -179,7 +184,7 @@ const UI = {
     const hiring = opts.hire;
     const st = k => mstat(m, k);
     const next = XP_LEVELS[m.level] || null;
-    const stats = [['Hitpoints', `${m.hp}/${st('mhp')}`], ['Melee', st('melee')], ['Ranged', st('ranged')], ['Defence', st('def')], ['Resolve', st('resolve')], ['Movement', st('move')], ['Armour', `${st('armor')} body / ${st('helm')} head`], ['Shield', st('shield') || '–']];
+    const stats = [['Hitpoints', `${m.hp}/${st('mhp')}`], ['Melee', st('melee')], ['Ranged', st('ranged')], ['Defence', st('def')], ['Resolve', st('resolve')], ['Movement', st('move')], ['Armour', `${st('armor')} body / ${st('helm')} head`], ['Shield', st('shield') || '–'], ['Fatigue', st('mfat')]];
     let h = `<div class="sheet-head">${portraitImg(mercDoll(m), 96, 'pt big')}<div><h2>${U.esc(m.name)}</h2>
       <div class="dim">Level ${m.level} ${BACKGROUNDS[m.bg].name} · ${m.wage} crowns/week${hiring ? '' : ` · ${moodWord(m.mood)} (${m.mood})`}</div>
       <p class="blurb">${U.esc(BACKGROUNDS[m.bg].blurb)}</p>
@@ -189,15 +194,17 @@ const UI = {
     h += `<div class="sect"><h4>Traits</h4><div class="chips">${m.traits.map(t => `<span class="trait" title="${U.esc(TRAITS[t].desc)}"><b>${TRAITS[t].name}</b> ${U.esc(TRAITS[t].desc)}</span>`).join('') || '<span class="dim">Unremarkable</span>'}</div></div>`;
     if (m.injuries.length || m.scars.length) h += `<div class="sect"><h4>Wounds</h4><div class="chips">${m.injuries.map(i => `<span class="trait neg"><b>${U.esc(i.name)}</b> ${i.until - G.day} days</span>`).join('')}${m.scars.map(s => `<span class="trait neg"><b>${U.esc(s.name)}</b> permanent</span>`).join('')}</div></div>`;
     if (m.perks.length) h += `<div class="sect"><h4>Perks</h4><div class="chips">${m.perks.map(p => `<span class="trait pos"><b>${PERKS[p].name}</b> ${U.esc(PERKS[p].desc)}</span>`).join('')}</div></div>`;
-    if (m.perkPts > 0 && !hiring) {
-      const ch = perkChoices(m);
-      h += `<div class="sect perkpick"><h4>Choose a perk <span class="badge">${m.perkPts}</span></h4><div class="perks">${[1, 2, 3].map(tier => {
-        const all = Object.keys(PERKS).filter(k => PERKS[k].tier === tier);
-        return `<div class="tier"><span class="dim sm">Tier ${tier} · level ${PERK_TIER_LEVEL[tier]}+</span>${all.map(k => {
-          const has = m.perks.includes(k), ok = ch.includes(k);
-          return `<button class="perk${has ? ' has' : ''}" data-perk="${k}" ${ok ? '' : 'disabled'}><b>${PERKS[k].name}</b><small>${U.esc(PERKS[k].desc)}</small></button>`;
+    if (!hiring) {
+      const inTown = G.player.goal && G.player.goal.type === 'town' && G.player.goal.arrived;
+      h += `<div class="sect perkpick"><h4>Perk tree ${m.perkPts ? `<span class="badge">${m.perkPts} to spend</span>` : ''}</h4><div class="perkcols">${Object.keys(PERK_BRANCHES).map(br => {
+        const ks = Object.keys(PERKS).filter(k => PERKS[k].br === br).sort((a, b) => PERKS[a].tier - PERKS[b].tier);
+        return `<div class="perkcol"><h5>${PERK_BRANCHES[br]}</h5>${ks.map(k => {
+          const has = m.perks.includes(k), why = perkReq(m, k), ok = !has && !why && m.perkPts > 0;
+          return `<button class="perk${has ? ' has' : ''}" data-perk="${k}" ${ok ? '' : 'disabled'} title="${U.esc(why || '')}"><b>${'I'.repeat(PERKS[k].tier)} ${PERKS[k].name}</b><small>${U.esc(PERKS[k].desc)}${!has && why ? ' · ' + U.esc(why) : ''}</small></button>`;
         }).join('')}</div>`;
-      }).join('')}</div></div>`;
+      }).join('')}</div>${m.perks.length ? `<div class="row end"><button class="btn tiny ghost" id="msRespec" ${inTown && G.crowns >= respecCost(m) ? '' : 'disabled'}>Retrain all perks (${respecCost(m)} crowns${inTown ? '' : ', in a town'})</button></div>` : ''}</div>`;
+      const fr = friendsOf(m), rv = rivalsOf(m);
+      if (fr.length || rv.length) h += `<div class="sect"><h4>Bonds</h4><div class="bondlist">${fr.map(o => `<span class="trait pos"><b>Friend</b> ${U.esc(o.name)} (+5% hit side by side)</span>`).join('')}${rv.map(o => `<span class="trait neg"><b>Rival</b> ${U.esc(o.name)}</span>`).join('')}</div></div>`;
     }
     if (m.history.length) h += `<div class="sect"><h4>History</h4><ul class="hist">${m.history.map(x => `<li>${U.esc(x)}</li>`).join('')}</ul></div>`;
     h += `<div class="sect"><h4>Gear</h4><div class="gear">${['weapon', 'armor', 'helmet', 'shield'].map(slot => {
@@ -206,11 +213,13 @@ const UI = {
       return `<div class="slot"><span class="dim sm">${SLOT_NAMES[slot]}</span><b>${d ? d.name : '—'}</b><span class="dim sm">${d ? itemStats(it.base) : ''}</span>
         ${hiring ? '' : `<div class="slot-acts">${alts.map(a => `<button class="btn tiny" data-equip="${a.id}">${ITEMS[a.base].name}</button>`).join('')}${it ? `<button class="btn tiny ghost" data-unequip="${slot}">Unequip</button>` : ''}</div>`}</div>`;
     }).join('')}</div></div>`;
-    h += `<div class="row end">${hiring ? `<button class="btn" id="msBack">Back</button>` : `<button class="btn danger ghost" id="msDismiss">Dismiss</button><button class="btn primary" id="msBack">Done</button>`}</div>`;
+    h += `<div class="row end">${hiring ? `<button class="btn" id="msBack">Back</button>` : `<button class="btn danger ghost" id="msDismiss">Dismiss</button><button class="btn" id="msReserve">${m.reserve ? 'Bring into the line' : 'Move to reserve'}</button><button class="btn primary" id="msBack">Done</button>`}</div>`;
     c.innerHTML = h;
     e$('msBack').onclick = () => this.back();
     if (!hiring) {
       e$('msDismiss').onclick = () => this.confirm(`Dismiss ${m.name}?`, 'They leave the company for good and take their equipped gear.', 'Dismiss', () => { removeMerc(m, 'was dismissed from the company'); this.back(); });
+      e$('msReserve').onclick = () => { m.reserve = !m.reserve; this.rerender(); };
+      const rs = e$('msRespec'); if (rs) rs.onclick = () => this.confirm(`Retrain ${m.name}?`, `All perks are forgotten and the points returned, for ${respecCost(m)} crowns.`, 'Retrain', () => { G.crowns -= respecCost(m); respec(m); this.rerender(); });
       c.querySelectorAll('[data-perk]').forEach(b => b.onclick = () => {
         const k = b.dataset.perk; m.perks.push(k); m.perkPts--; if (k === 'brawny') m.hp += 12;
         addLog(`${m.name} learned ${PERKS[k].name}.`, 'company'); this.rerender();
@@ -223,6 +232,7 @@ const UI = {
   /* ----- events ----- */
   showEvent(e, c) {
     G.running = false;
+    Sfx.play('event');
     this.open(card => {
       const sc = SCENES[e.scene] || SCENES.grey;
       const star = c.m ? portraitImg(mercDoll(c.m), 128, 'pt ev-pt') : '';
@@ -310,7 +320,7 @@ const UI = {
     c.innerHTML = h;
     e$('tClose').onclick = () => this.back();
     c.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { this.townTab = b.dataset.ttab; this.townMsgs = []; this.rerender(); });
-    c.querySelectorAll('[data-collect]').forEach(b => b.onclick = () => { turnIn(G.contracts.find(k => k.id === +b.dataset.collect)); this.rerender(); });
+    c.querySelectorAll('[data-collect]').forEach(b => b.onclick = () => { turnIn(G.contracts.find(k => k.id === +b.dataset.collect)); Sfx.play('coin'); Tutorial.on('paid'); this.rerender(); });
     this.bindTown(c, t);
   },
 
@@ -331,7 +341,7 @@ const UI = {
     return h;
   },
   town_market(t) {
-    let h = `<div class="row sb"><span class="dim">Cargo ${cargoUsed()}/${CARGO_CAP} · Crowns <b class="gold">${fmt(G.crowns)}</b></span><span class="dim sm">Prices move with supply. Arrows compare to the region.</span></div>
+    let h = `<div class="row sb"><span class="dim">Cargo ${cargoUsed()}/${cargoCap()} · Crowns <b class="gold">${fmt(G.crowns)}</b></span><span class="dim sm">Prices move with supply. Arrows compare to the region.</span></div>
       <div class="scroll"><table class="mkt"><thead><tr><th>Good</th><th>Stock</th><th>Buy</th><th>Sell</th><th>Have</th><th></th></tr></thead><tbody>`;
     for (const g of GOOD_KEYS) {
       const p = priceOf(t, g), s = sellPriceOf(t, g), avg = avgPrice(g);
@@ -341,13 +351,15 @@ const UI = {
     }
     const fp = foodPrice(t), ms = alive().length;
     h += `</tbody></table></div><div class="pbox row sb wrap"><span><b>Provisions</b> <span class="dim">${fp} crowns each · you have ${G.food} (${ms ? Math.floor(G.food / ms) : 0} days)</span></span>
-      <span class="acts"><button class="btn tiny" data-food="5">+5</button><button class="btn tiny" data-food="10">+10</button><button class="btn tiny" data-food="25">+25</button></span></div>`;
+      <span class="acts"><button class="btn tiny" data-food="5">+5</button><button class="btn tiny" data-food="10">+10</button><button class="btn tiny" data-food="25">+25</button></span></div>
+      <div class="pbox row sb wrap"><span><b>Wagons</b> <span class="dim">${G.wagons || 1} owned · each adds 15 cargo space and costs 6 crowns a week</span></span>
+      <button class="btn tiny" id="tWagon" ${G.crowns >= WAGON_COST && (G.wagons || 1) < 5 ? '' : 'disabled'}>Buy a wagon (${WAGON_COST})</button></div>`;
     return h;
   },
   town_recruit(t) {
     if (!t.recruits.length) return '<p class="dim">Nobody here is looking for work. Check back in a few days.</p>';
-    const full = alive().length >= 8;
-    return `<p class="dim sm">${full ? 'Your company is full (8).' : 'Hire cost is paid now; wages weekly.'}</p><div class="recruits">` + t.recruits.map((m, i) => {
+    const full = alive().length >= 12;
+    return `<p class="dim sm">${full ? 'Your company is full (12). Only 8 can take the field; the rest wait in reserve.' : 'Hire cost is paid now; wages weekly.'}</p><div class="recruits">` + t.recruits.map((m, i) => {
       const cost = hireCost(m);
       return `<div class="recruit">${portraitImg(mercDoll(m), 64)}<div><b>${U.esc(m.name)}</b><div class="dim sm">L${m.level} ${BACKGROUNDS[m.bg].name} · ${m.traits.map(x => TRAITS[x].name).join(', ')}</div>
         <div class="dim sm">Mel ${mstat(m, 'melee')} · Rng ${mstat(m, 'ranged')} · HP ${mstat(m, 'mhp')} · Res ${mstat(m, 'resolve')} · ${ITEMS[m.weapon.base].name}</div>
@@ -373,7 +385,14 @@ const UI = {
     const rumours = this.rumours(t);
     return `<div class="pbox"><b>Rest a day</b><p class="dim sm">Beds, hot food and a surgeon. Wounded heal twice as fast. ${hurt} of ${ms.length} need it. The world keeps turning while you rest.</p>
       <button class="btn primary tiny" id="tRest" ${G.crowns < cost ? 'disabled' : ''}>Rest for ${cost} crowns</button></div>
+      ${this.stakeBox(t)}
       <div class="pbox"><b>Talk at the bar</b>${rumours.map(r => `<p class="rumour">“${U.esc(r)}”</p>`).join('')}</div>`;
+  },
+  stakeBox(t) {
+    const has = (G.stakes || []).includes(t.id), cost = stakeCost(t);
+    const inc = Math.round(t.prosperity * 0.7);
+    return `<div class="pbox"><b>Workshop stake</b><p class="dim sm">${has ? `You own a stake in ${U.esc(t.name)}'s workshops. It pays about ${inc} crowns each payday while the town prospers and its masters don't hate you.` : `Buy into ${U.esc(t.name)}'s workshops for a weekly cut: about ${inc} crowns at today's prosperity. A sacked or hostile town pays nothing.`}</p>
+      ${has ? '' : `<button class="btn tiny" id="tStake" ${G.crowns >= cost ? '' : 'disabled'}>Buy a stake (${cost})</button>`}</div>`;
   },
   rumours(t) {
     const out = [];
@@ -393,12 +412,12 @@ const UI = {
 
   bindTown(c, t) {
     const q = s => c.querySelectorAll(s);
-    q('[data-accept]').forEach(b => b.onclick = () => { const o = t.board.find(x => x.id === +b.dataset.accept); const err = acceptContract(t, o); if (err) this.toast(err); this.rerender(); this.side(); });
+    q('[data-accept]').forEach(b => b.onclick = () => { const o = t.board.find(x => x.id === +b.dataset.accept); const err = acceptContract(t, o); if (err) this.toast(err); else Tutorial.on('accept'); this.rerender(); this.side(); });
     q('[data-deliver]').forEach(b => b.onclick = () => { const k = G.contracts.find(x => x.id === +b.dataset.deliver); G.cargo[k.good] -= k.qty; t.stock[k.good] += k.qty; k.status = 'done'; turnIn(k); this.rerender(); this.side(); });
     q('[data-buy]').forEach(b => b.onclick = () => {
       const [g, n] = b.dataset.buy.split(':'); let bought = 0;
-      for (let i = 0; i < +n; i++) { const p = priceOf(t, g); if (G.crowns < p || cargoUsed() >= CARGO_CAP || t.stock[g] < 1) break; G.crowns -= p; t.stock[g]--; G.cargo[g]++; bought++; }
-      if (!bought) this.toast(cargoUsed() >= CARGO_CAP ? 'The wagon is full.' : G.crowns < priceOf(t, g) ? 'Not enough crowns.' : 'Sold out.');
+      for (let i = 0; i < +n; i++) { const p = priceOf(t, g); if (G.crowns < p || cargoUsed() >= cargoCap() || t.stock[g] < 1) break; G.crowns -= p; t.stock[g]--; G.cargo[g]++; bought++; }
+      if (!bought) this.toast(cargoUsed() >= cargoCap() ? 'The wagon is full.' : G.crowns < priceOf(t, g) ? 'Not enough crowns.' : 'Sold out.');
       this.rerender();
     });
     q('[data-sell]').forEach(b => b.onclick = () => {
@@ -415,7 +434,7 @@ const UI = {
     });
     q('[data-hire]').forEach(b => b.onclick = () => {
       const m = t.recruits[+b.dataset.hire], cost = hireCost(m);
-      if (G.crowns < cost || alive().length >= 8) return;
+      if (G.crowns < cost || alive().length >= 12) return;
       G.crowns -= cost; m.joined = G.day; addHistory(m, `Joined ${G.company} in ${t.name}`);
       G.roster.push(m); t.recruits = t.recruits.filter(x => x !== m);
       addLog(`${m.name} (${BACKGROUNDS[m.bg].name}) joined the company in ${t.name}.`, 'company');
@@ -424,6 +443,10 @@ const UI = {
     q('[data-inspect]').forEach(b => b.onclick = () => { const m = t.recruits[+b.dataset.inspect]; this.open(cc => this.mercSheet(cc, m, { hire: true })); });
     q('[data-ibuy]').forEach(b => b.onclick = () => { const it = t.shop.find(x => x.id === +b.dataset.ibuy), p = itemBuyPrice(t, it.base); if (G.crowns < p) return; G.crowns -= p; G.stash.push(it); t.shop = t.shop.filter(x => x !== it); this.toast(`${ITEMS[it.base].name} added to the stash. Equip it from a mercenary's sheet.`); this.rerender(); });
     q('[data-isell]').forEach(b => b.onclick = () => { const it = G.stash.find(x => x.id === +b.dataset.isell); G.crowns += itemSellPrice(t, it.base); G.stash = G.stash.filter(x => x !== it); this.rerender(); });
+    const wg = c.querySelector('#tWagon');
+    if (wg) wg.onclick = () => { if (G.crowns < WAGON_COST) return; G.crowns -= WAGON_COST; G.wagons = (G.wagons || 1) + 1; Sfx.play('coin'); addLog(`Bought a wagon. Cargo space is now ${cargoCap()}.`, 'company'); this.rerender(); };
+    const sk = c.querySelector('#tStake');
+    if (sk) sk.onclick = () => { const cost = stakeCost(t); if (G.crowns < cost) return; G.crowns -= cost; (G.stakes = G.stakes || []).push(t.id); Sfx.play('coin'); addLog(`Bought a workshop stake in ${t.name}.`, 'trade'); this.rerender(); };
     const rest = c.querySelector('#tRest');
     if (rest) rest.onclick = () => {
       const cost = alive().length * 4; if (G.crowns < cost) return;
@@ -451,8 +474,12 @@ const UI = {
         <div class="am-list">${rows}</div>
         ${loot.length ? `<div class="pbox"><h4>Spoils</h4><div>${loot.join(' · ')}</div>${rep.items.length ? '<div class="dim sm">Gear goes to the stash. Equip it from a mercenary\'s sheet or sell it in town.</div>' : ''}</div>` : ''}
         ${rep.lines.length ? `<div class="pbox"><h4>Consequences</h4>${rep.lines.map(l => `<p>${U.esc(l)}</p>`).join('')}</div>` : ''}
-        <div class="row end"><button class="btn primary" id="amOk">${G.over ? 'Read the last page' : 'Break camp'}</button></div>`;
+        ${(rep.captured || []).filter(r => r.captured).map(r => `<div class="warnbox"><b>${U.esc(r.name)}</b>, ${rivalTitle(r).toLowerCase()} (level ${r.level}), is your prisoner.
+          <div class="row end"><button class="btn danger tiny" data-hang="${r.id}">Hang them</button><button class="btn tiny" data-recruit="${r.id}" ${alive().length >= 12 ? 'disabled' : ''}>Make them swear to the company</button></div></div>`).join('')}
+        <div class="row end"><button class="btn primary" id="amOk" ${(rep.captured || []).some(r => r.captured) ? 'disabled title="Decide the prisoner\'s fate first"' : ''}>${G.over ? 'Read the last page' : 'Break camp'}</button></div>`;
       e$('amOk').onclick = () => { this.closeAll(); if (G.over) this.gameOver(); };
+      c.querySelectorAll('[data-hang]').forEach(b => b.onclick = () => { decideCaptive(rivalById(+b.dataset.hang), false); this.rerender(); this.side(); });
+      c.querySelectorAll('[data-recruit]').forEach(b => b.onclick = () => { const m = decideCaptive(rivalById(+b.dataset.recruit), true); if (m) this.toast(`${m.name} joins the company, sullen and dangerous.`, 'company'); this.rerender(); this.side(); });
     }, { cls: 'after', closable: false });
   },
 
@@ -473,20 +500,51 @@ const UI = {
         <p>Three powers fight over a broken frontier: the old nobility of <b style="color:${FACTIONS.valcrest.color}">House Valcrest</b>, the coin-fat <b style="color:${FACTIONS.guild.color}">Gilded Compact</b>, and the orc-kin of the <b style="color:${FACTIONS.blackmaw.color}">Blackmaw Clan</b>. They wage their wars whether you watch or not. Brigands bleed the roads, prices swing with every sacked mine, and every soldier you hire can die for good.</p>
         <p class="dim sm">Click the map to travel. Towns have contracts, trade, recruits and gear. Fights play out on a tactical grid: use terrain, flank, and know when to run.</p>
         <label class="field">Name your company <input id="coName" maxlength="32" value="The Ashen Company" autocomplete="off"></label>
-        <div class="row end">${hasSave ? '<button class="btn" id="inCont">Continue saved company</button>' : ''}<button class="btn primary" id="inNew">${hasSave ? 'Start over' : 'Ride out'}</button></div>`;
+        ${hasSave ? `<h4 style="margin-top:14px">Saved companies</h4>${this.slotList(true)}` : ''}
+        <div class="row end"><button class="btn primary" id="inNew">Ride out${hasSave ? ` (slot ${Game.firstFreeSlot()})` : ''}</button></div>`;
       drawIntro(e$('introCv'));
-      e$('inNew').onclick = () => { const n = e$('coName').value.trim() || 'The Ashen Company'; Game.begin(n); };
-      if (hasSave) e$('inCont').onclick = () => { if (Game.load()) this.closeAll(); else this.toast('That save could not be read.'); };
+      e$('inNew').onclick = () => { const n = e$('coName').value.trim() || 'The Ashen Company'; Sfx.ensure(); Game.begin(n); };
+      this.bindSlots(c);
     }, { cls: 'intro', closable: false });
   },
 
+  slotList(fromIntro) {
+    let h = '<div class="slots">';
+    for (let n = 1; n <= SLOTS; n++) {
+      const inf = Game.slotInfo(n), cur = G && Game.slot === n;
+      h += `<div class="slotrow"><span><b>Slot ${n}</b> ${inf ? `${U.esc(inf.company)} <span class="dim sm">day ${inf.day} · ${inf.size} swords · ${fmt(inf.crowns)} crowns</span>` : '<span class="dim">Empty</span>'}${cur ? ' <em class="badge">Playing</em>' : ''}</span>
+        <span class="acts">${inf && !cur ? `<button class="btn tiny" data-load="${n}">Load</button>` : ''}${!fromIntro && G && !cur ? `<button class="btn tiny" data-saveto="${n}">Save here</button>` : ''}${inf && !cur ? `<button class="btn tiny ghost" data-del="${n}">Delete</button>` : ''}</span></div>`;
+    }
+    return h + '</div>';
+  },
+  bindSlots(c) {
+    c.querySelectorAll('[data-load]').forEach(b => b.onclick = () => { Sfx.ensure(); if (Game.load(null, +b.dataset.load)) this.closeAll(); else this.toast('That save could not be read.'); });
+    c.querySelectorAll('[data-saveto]').forEach(b => b.onclick = () => { Game.slot = +b.dataset.saveto; Game.save(); this.toast(`Saved to slot ${Game.slot}.`); this.rerender(); });
+    c.querySelectorAll('[data-del]').forEach(b => b.onclick = () => this.confirm(`Delete slot ${b.dataset.del}?`, 'This saved company will be gone for good.', 'Delete', () => { Game.wipe(+b.dataset.del); this.rerender(); }));
+  },
   menu() {
     this.open(c => {
-      c.innerHTML = `<h2>Camp</h2><p class="dim">The game saves on its own whenever you leave a town or finish a battle.</p>
-        <div class="col"><button class="btn" id="mSave">Save now</button><button class="btn" id="mHelp">How to play</button><button class="btn danger ghost" id="mNew">Abandon this company</button><button class="btn primary" id="mBack">Back to the road</button></div>`;
+      c.innerHTML = `<h2>Camp</h2><p class="dim">The game saves on its own to slot ${Game.slot} whenever you leave a town or finish a battle.</p>
+        ${this.slotList(false)}
+        <div class="row wrap" style="margin-top:10px"><button class="btn" id="mSave">Save now</button><button class="btn" id="mIO">Export / import</button><button class="btn" id="mHelp">How to play</button></div>
+        <div class="row wrap" style="margin-top:8px"><button class="btn" id="m3d">Graphics: ${Prefs.three ? '3D' : '2D'}</button><button class="btn" id="mSnd">Sound: ${Prefs.sound ? 'on' : 'off'}</button><button class="btn danger ghost" id="mNew">Abandon this company</button></div>
+        <div class="row end"><button class="btn primary" id="mBack">Back to the road</button></div>`;
+      this.bindSlots(c);
       e$('mSave').onclick = () => { Game.save(); this.toast('Saved.'); this.back(); };
       e$('mHelp').onclick = () => this.replace(cc => { cc.innerHTML = HELP_HTML + '<div class="row end"><button class="btn primary" id="hOk">Got it</button></div>'; e$('hOk').onclick = () => this.back(); });
-      e$('mNew').onclick = () => this.confirm('Abandon this company?', 'Your save will be deleted and a new campaign begins.', 'Abandon', () => { Game.wipe(); this.closeAll(); this.intro(); });
+      e$('mIO').onclick = () => this.replace(cc => {
+        cc.innerHTML = `<h2>Export / import</h2><p class="dim sm">Copy this text somewhere safe to keep your company, or paste a saved text to load it into the current slot.</p>
+          <textarea class="io" id="ioTxt" spellcheck="false"></textarea><label class="field">Or load a .json file <input type="file" id="ioFile" accept=".json,.txt,application/json"></label>
+          <div class="row end"><button class="btn" id="ioBack">Back</button><button class="btn" id="ioSel">Select all</button><button class="btn primary" id="ioLoad">Load pasted text</button></div>`;
+        e$('ioTxt').value = Game.exportText();
+        e$('ioBack').onclick = () => this.back();
+        e$('ioSel').onclick = () => { e$('ioTxt').select(); try { navigator.clipboard.writeText(e$('ioTxt').value).then(() => this.toast('Copied.')).catch(() => {}); } catch (e) { /* clipboard blocked */ } };
+        e$('ioLoad').onclick = () => { const err = Game.importText(e$('ioTxt').value); if (err) this.toast(err); else { this.closeAll(); this.toast('Company loaded.'); } };
+        e$('ioFile').onchange = ev => { const f = ev.target.files[0]; if (!f) return; f.text().then(t => { e$('ioTxt').value = t; }); };
+      });
+      e$('m3d').onclick = () => { Prefs.three = !Prefs.three; Prefs.save(); this.toast(`Graphics set to ${Prefs.three ? '3D' : '2D'}. Reloading the view.`); Game.save(); setTimeout(() => location.reload(), 400); };
+      e$('mSnd').onclick = () => { Prefs.sound = !Prefs.sound; Prefs.save(); this.rerender(); };
+      e$('mNew').onclick = () => this.confirm('Abandon this company?', 'This slot will be deleted and a new campaign begins.', 'Abandon', () => { Game.wipe(); this.closeAll(); this.intro(); });
       e$('mBack').onclick = () => this.back();
     }, { cls: 'small' });
   },
@@ -497,6 +555,8 @@ const HELP_HTML = `<h2>How to play</h2>
 <h4>Upkeep</h4><p>Each mercenary eats one ration a day and draws a weekly wage. Hungry or unpaid companies sulk, and unhappy mercenaries desert.</p>
 <h4>The world</h4><p>Factions raise warbands, besiege and capture towns, and sign truces on their own. Brigands raid caravans and sack villages, which crashes that town's output and drives up prices nearby. Iron shortages make weapons and armour dearer.</p>
 <h4>Battle</h4><p>Select a soldier, click a highlighted tile to move, click a red-marked enemy to attack. Each soldier can move then act once per turn. High ground and flanking help; trees hide targets; mud bogs them down. Stepping away from an adjacent enemy gives them a free strike. Losses shake morale, and broken enemies flee. Downed mercenaries may die, or survive with an injury.</p>
+<h4>Fatigue and reach</h4><p>Every move and ability costs fatigue; heavy gear lowers the maximum. Soldiers recover 15 a turn. Halberds strike from two tiles away; greatswords split through to the enemy behind.</p>
+<h4>Camera</h4><p>Q and E (or the ⟲ ⟳ buttons) rotate the 3D view; drag to pan the map or turn the battle camera; scroll or pinch to zoom. Switch to 2D in Camp if your device struggles.</p>
 <h4>Rivals</h4><p>Named brigand captains who escape or beat you come back later, higher level and better equipped, hunting you.</p>`;
 
 function itemStats(base) {

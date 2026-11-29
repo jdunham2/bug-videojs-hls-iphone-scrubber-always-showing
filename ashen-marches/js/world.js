@@ -62,6 +62,11 @@ function mstat(m, stat) {
   if (stat === 'armor') return (m.armor ? ITEMS[m.armor.base].armor : 0) + (m.perks.includes('ironskin') ? 3 : 0);
   if (stat === 'helm') return (m.helmet ? ITEMS[m.helmet.base].armor : 0) + (m.perks.includes('ironskin') ? 3 : 0);
   if (stat === 'shield') return m.shield ? Math.round(ITEMS[m.shield.base].def * (m.perks.includes('shieldexp') ? 1.5 : 1)) : 0;
+  if (stat === 'mfat') {
+    const wt = (m.weapon ? GEAR_WEIGHT[m.weapon.base] || 0 : 0) + (m.armor ? GEAR_WEIGHT[m.armor.base] || 0 : 0) + (m.helmet ? GEAR_WEIGHT[m.helmet.base] || 0 : 0) + (m.shield ? GEAR_WEIGHT[m.shield.base] || 0 : 0);
+    let v = (m.base.mfat ?? 100) - wt; for (const md of modsOf(m)) v += md.mfat || 0;
+    return Math.max(40, v);
+  }
   let v = m.base[stat] || 0;
   for (const md of modsOf(m)) v += md[stat] || 0;
   if (stat === 'move') v = U.clamp(v, 2, 7);
@@ -71,7 +76,7 @@ function mstat(m, stat) {
 
 function levelUp(m, silent) {
   m.level++;
-  m.base.mhp += 4; m.base.melee += 2; m.base.ranged += 2; m.base.resolve += 2;
+  m.base.mhp += 4; m.base.melee += 2; m.base.ranged += 2; m.base.resolve += 2; m.base.mfat = (m.base.mfat ?? 100) + 2;
   if (m.level % 2 === 0) m.base.def += 1;
   m.perkPts++;
   if (!silent) addLog(`${m.name} reached level ${m.level}.`, 'company');
@@ -82,8 +87,44 @@ function gainXp(m, xp) {
   while (m.level < XP_LEVELS.length && m.xp >= XP_LEVELS[m.level]) { levelUp(m); ups++; }
   return ups;
 }
+/* A perk needs the level for its tier and, above tier 1, a perk one tier lower in the same branch. */
+function perkReq(m, k) {
+  const P = PERKS[k];
+  if (m.level < PERK_TIER_LEVEL[P.tier]) return `Needs level ${PERK_TIER_LEVEL[P.tier]}`;
+  if (P.tier > 1 && !m.perks.some(o => PERKS[o] && PERKS[o].br === P.br && PERKS[o].tier === P.tier - 1)) return `Needs a tier ${P.tier - 1} ${PERK_BRANCHES[P.br]} perk`;
+  return null;
+}
 function perkChoices(m) {
-  return Object.keys(PERKS).filter(k => !m.perks.includes(k) && m.level >= PERK_TIER_LEVEL[PERKS[k].tier]);
+  return Object.keys(PERKS).filter(k => !m.perks.includes(k) && !perkReq(m, k));
+}
+const respecCost = m => 60 + m.level * 40;
+function respec(m) {
+  m.perkPts += m.perks.length; m.perks = [];
+  m.hp = Math.min(m.hp, mstat(m, 'mhp'));
+}
+
+/* ---------- Bonds between mercs ---------- */
+function bond(a, b, amt) {
+  if (!a || !b || a === b) return;
+  a.bonds = a.bonds || {}; b.bonds = b.bonds || {};
+  const before = a.bonds[b.id] || 0;
+  const v = U.clamp(before + amt, -100, 100);
+  a.bonds[b.id] = v; b.bonds[a.id] = v;
+  if (before < 30 && v >= 30) { addLog(`${a.name} and ${b.name} have become friends.`, 'company'); addHistory(a, `Friends with ${b.name}`); addHistory(b, `Friends with ${a.name}`); }
+  if (before > -30 && v <= -30) { addLog(`${a.name} and ${b.name} can't stand each other.`, 'company'); }
+}
+const bondOf = (a, b) => (a.bonds && a.bonds[b.id]) || 0;
+function friendsOf(m) { return alive().filter(o => bondOf(m, o) >= 30); }
+function rivalsOf(m) { return alive().filter(o => bondOf(m, o) <= -30); }
+
+/* ---------- Renown ---------- */
+function renownRank(v) { let r = RENOWN_RANKS[0]; for (const x of RENOWN_RANKS) if ((v ?? G.renown) >= x[0]) r = x; return r[1]; }
+function renownTier() { let i = 0; RENOWN_RANKS.forEach((x, j) => { if (G.renown >= x[0]) i = j; }); return i; }
+function gainRenown(n, why) {
+  const before = renownRank(G.renown);
+  G.renown = Math.max(0, (G.renown || 0) + n);
+  const after = renownRank(G.renown);
+  if (after !== before && n > 0) addLog(`${G.company} is now ${after.toLowerCase()} across the Marches${why ? ' (' + why + ')' : ''}. Better work and better recruits will come.`, 'company', true);
 }
 
 function moodWord(v) { return v >= 80 ? 'Elated' : v >= 60 ? 'Content' : v >= 40 ? 'Uneasy' : v >= 20 ? 'Angry' : 'Mutinous'; }
@@ -99,11 +140,15 @@ function initTerrain() {
   W.noiseM = makeNoise(G.seed * 7 + 13);
   W.terrainCache = null;
 }
-function rawTerrain(x, y) {
+function elevAt(x, y) {
   let e = fbm(W.noiseE, x / 210, y / 210, 4) + (x / WORLD_W) * 0.16 - (y / WORLD_H) * 0.05;
-  const m = fbm(W.noiseM, x / 170 + 40, y / 170 + 40, 3);
   // flatten ground around towns so settlements sit on workable land
   for (const t of TOWNS) { const d = Math.hypot(t.x - x, t.y - y); if (d < 60) e = U.lerp(0.45, e, d / 60); }
+  return e;
+}
+const moistAt = (x, y) => fbm(W.noiseM, x / 170 + 40, y / 170 + 40, 3);
+function rawTerrain(x, y) {
+  const e = elevAt(x, y), m = moistAt(x, y);
   if (e > 0.72) return 'mountain';
   if (e > 0.62) return 'hills';
   if (m > 0.6 && e < 0.5) return 'swamp';
@@ -193,7 +238,9 @@ function gearFactor(town, base) {
 function itemBuyPrice(town, base) { return Math.round(ITEMS[base].value * gearFactor(town, base)); }
 function itemSellPrice(town, base) { return Math.max(1, Math.round(ITEMS[base].value * 0.42 * Math.min(1.6, gearFactor(town, base)))); }
 function cargoUsed() { return U.sum(GOOD_KEYS, g => G.cargo[g]) + U.sum(G.contracts.filter(c => c.type === 'delivery' && c.status === 'active'), c => c.qty); }
-const CARGO_CAP = 30;
+const cargoCap = () => 15 + 15 * (G.wagons || 1);
+const WAGON_COST = 350;
+const stakeCost = t => Math.round(380 + t.prosperity * 4);
 
 function townDaily(t) {
   const k = TOWN_KINDS[t.kind];
@@ -252,7 +299,8 @@ function genRecruits(t) {
   const n = U.ri(2, 4); t.recruits = [];
   for (let i = 0; i < n; i++) {
     const bg = U.chance(0.7) ? U.pick(RECRUIT_BIAS[t.kind]) : U.pick(Object.keys(BACKGROUNDS));
-    t.recruits.push(makeMerc(bg, U.chance(0.2) ? 2 : 1));
+    const tier = G.renown != null ? renownTier() : 0;
+    t.recruits.push(makeMerc(bg, U.chance(0.2 + tier * 0.15) ? Math.min(4, 2 + (U.chance(tier * 0.2) ? 1 : 0)) : 1));
   }
 }
 
@@ -314,6 +362,12 @@ function makeRival() {
   G.rivals.push(r);
   return r;
 }
+function newLeader(f) {
+  const used = Object.values(G.leaders || {}).map(l => l.name);
+  const name = U.pick(LEADER_NAMES[f].filter(n => !used.includes(n))) || U.pick(LEADER_NAMES[f]);
+  return { name, trait: U.pick(Object.keys(LEADER_TRAITS)), since: G.day };
+}
+const leaderOf = f => (G.leaders && G.leaders[f]) || { name: FACTIONS[f].name, trait: 'cautious' };
 const rivalTitle = r => RIVAL_TITLES[Math.min(RIVAL_TITLES.length - 1, r.level - 1)];
 
 function spawnCamp(withRival) {
@@ -341,6 +395,7 @@ function newGame(companyName) {
     factions: {}, diplo: {}, rel: {}, warSince: {}, rep: { valcrest: 5, guild: 5, blackmaw: -25 },
     nextPayday: 8, nextEventDay: 3, lastWarDay: 1,
     stats: { battles: 0, wins: 0, deaths: 0, kills: 0, earned: 0 }, fallen: [],
+    v2: true, renown: 0, wagons: 1, stakes: [], leaders: {}, tut: 0,
   };
   for (const g of GOOD_KEYS) G.cargo[g] = 0;
   initTerrain();
@@ -352,6 +407,7 @@ function newGame(companyName) {
   });
   G.roads = buildRoads();
   for (const f of MAJOR) G.factions[f] = { treasury: 300, warband: null, lostTowns: 0, wonTowns: 0 };
+  for (const f of MAJOR) G.leaders[f] = newLeader(f);
   G.factions.bandits = { treasury: 0 }; G.factions.beasts = { treasury: 0 };
   for (const a of MAJOR) for (const b of MAJOR) if (a < b) { G.rel[pairKey(a, b)] = 0; G.diplo[pairKey(a, b)] = 'peace'; }
   G.rel[pairKey('valcrest', 'blackmaw')] = -60; G.diplo[pairKey('valcrest', 'blackmaw')] = 'war'; G.warSince[pairKey('valcrest', 'blackmaw')] = 1;
@@ -362,8 +418,11 @@ function newGame(companyName) {
   addHistory(G.roster[0], 'Founded ' + G.company);
   G.stash.push(makeItem('gambeson'), makeItem('spear'), makeItem('buckler'));
 
-  spawnCamp(true); spawnCamp(false); spawnCamp(U.chance(0.5)); spawnDen();
+  for (const withRival of [true, false, U.chance(0.5)]) { const c = spawnCamp(withRival); c.strength = Math.min(c.strength, 7); if (U.dist(c, G.player) < 260) { const pt = randomLand(130); if (U.dist(pt, G.player) > 260) { c.x = pt.x; c.y = pt.y; } } }
+  spawnDen();
+  addParty({ kind: 'raiders', faction: 'bandits', x: 330, y: 330, strength: 3, state: 'roam', home: null });
   for (const f of MAJOR) { const t = U.pick(G.towns.filter(t => t.owner === f)); addParty({ kind: 'patrol', faction: f, x: t.x, y: t.y, strength: U.ri(6, 8), home: t.id }); }
+  for (const t of G.towns) t.loyalty = 70;
   for (const t of G.towns) { genBoard(t); genShop(t); genRecruits(t); t.boardDay = U.ri(5, 7); t.shopDay = U.ri(6, 9); t.recruitDay = U.ri(5, 8); }
   for (let i = 0; i < 3; i++) spawnCaravan(U.pick(G.towns));
   addLog(`${G.company} rides into the Ashen Marches with 4 swords and 750 crowns.`, 'company');
@@ -398,7 +457,12 @@ function genBoard(t) {
   for (const e of MAJOR) {
     if (e === f || diplo(f, e) !== 'war') continue;
     for (const p of G.parties) {
-      if (p.faction !== e || (p.kind !== 'warband' && p.kind !== 'patrol')) continue;
+      if (p.faction !== e || (p.kind !== 'warband' && p.kind !== 'patrol' && p.kind !== 'caravan')) continue;
+      if (p.kind === 'caravan') {
+        if (U.dist(p, t) > 420 || G.contracts.some(c => c.targetId === p.id && c.status === 'active')) continue;
+        offers.push({ type: 'war', targetId: p.id, enemy: e, title: `Raid the ${FACTIONS[e].short} supply caravan`, desc: `A ${FACTIONS[e].short} caravan is moving ${regionName(p)}. Starve their war: take it, keep the cargo. ${FACTIONS[e].short} will hate you for it.`, reward: Math.round(120 + p.strength * 15), danger: p, weight: 1 });
+        continue;
+      }
       if (U.dist(p, t) > 650 || G.contracts.some(c => c.targetId === p.id && c.status === 'active')) continue;
       const besieging = G.towns.find(tt => tt.siege && tt.siege.by === p.id);
       offers.push({ type: 'war', targetId: p.id, enemy: e,
@@ -431,7 +495,7 @@ function genBoard(t) {
 }
 
 function acceptContract(t, offer) {
-  if (offer.type === 'delivery' && cargoUsed() + offer.qty > CARGO_CAP) return 'Not enough cargo space for the crates.';
+  if (offer.type === 'delivery' && cargoUsed() + offer.qty > cargoCap()) return 'Not enough cargo space for the crates.';
   const c = Object.assign({}, offer, { status: 'active', deadline: G.day + offer.days });
   G.contracts.push(c);
   t.board = t.board.filter(o => o.id !== offer.id);
@@ -468,7 +532,10 @@ function turnIn(c) {
     // the town changed hands: the old masters still pay, but less
     c.reward = Math.round(c.reward * 0.6);
   }
+  if (leaderOf(c.issuer).trait === 'honourable') c.reward = Math.round(c.reward * 1.15);
+  c.reward = Math.round(c.reward * (1 + renownTier() * 0.06));
   G.crowns += c.reward; G.stats.earned += c.reward; c.status = 'paid';
+  gainRenown(c.type === 'war' ? 18 : 10, 'contract');
   changeRep(c.issuer, c.type === 'war' ? 12 : 7);
   for (const m of alive()) changeMood(m, m.traits.includes('greedy') ? 6 : 3);
   addLog(`Paid ${c.reward} crowns for "${c.title}".`, 'company');
@@ -758,6 +825,11 @@ function sieges() {
     if (t.garrison <= 0) {
       const old = t.owner;
       t.owner = p.faction; t.garrison = Math.max(3, Math.floor(p.strength * 0.6)); t.siege = null;
+      t.loyalty = t.founder === p.faction ? 80 : 25;
+      if ((t.kind === 'city' || t.kind === 'fort') && G.leaders[old] && U.chance(0.5)) {
+        const dead = G.leaders[old].name; G.leaders[old] = newLeader(old);
+        addLog(`${dead} died in the fall of ${t.name}. ${G.leaders[old].name} (${LEADER_TRAITS[G.leaders[old].trait].name}) now leads ${FACTIONS[old].name}.`, 'war', true);
+      }
       t.prosperity = Math.max(10, t.prosperity - 12); t.board = []; t.boardDay = G.day + 1;
       G.factions[old].lostTowns++; G.factions[p.faction].wonTowns++;
       addLog(`${t.name} has fallen to ${FACTIONS[p.faction].name}! ${FACTIONS[old].short} banners burn in the square.`, 'war', true);
@@ -775,10 +847,31 @@ function factionDaily(f) {
   const F = G.factions[f];
   const towns = G.towns.filter(t => t.owner === f);
   if (!towns.length) {
-    if (!F.dead) { F.dead = true; addLog(`${FACTIONS[f].name} has lost its last holding and is broken.`, 'war', true); }
+    if (!F.dead) { F.dead = true; F.exileDay = G.day + U.ri(10, 18); addLog(`${FACTIONS[f].name} has lost its last holding. Its survivors scatter into the hills, swearing to return.`, 'war', true); }
+    // a broken faction rallies an exiled host to retake its old seat
+    if (G.day >= (F.exileDay || 0) && !partyById(F.warband)) {
+      const seat = G.towns.find(t => t.founder === f) || U.pick(G.towns);
+      const pt = randomLand(140);
+      const p = addParty({ kind: 'warband', faction: f, x: pt.x, y: pt.y, strength: U.ri(14, 20), target: { type: 'town', id: seat.id }, exile: true, name: `${FACTIONS[f].short} exiles` });
+      F.warband = p.id; F.exileDay = G.day + U.ri(22, 30);
+      if (diplo(f, seat.owner) !== 'war' && MAJOR.includes(seat.owner)) setDiplo(f, seat.owner, 'war', 'to reclaim ' + seat.name);
+      addLog(`An exiled ${FACTIONS[f].short} host has emerged ${regionName(pt)}, marching to retake ${seat.name}!`, 'war', true);
+    }
     return;
   }
   F.dead = false;
+  // conquered towns grow loyal slowly, or rise up
+  for (const t of towns) {
+    if (t.loyalty == null) t.loyalty = 70;
+    t.loyalty = U.clamp(t.loyalty + (t.prosperity > 50 ? 0.6 : -0.3) + (t.founder === f ? 0.5 : 0), 0, 100);
+    if (t.founder !== f && t.loyalty < 25 && t.garrison < 7 && !t.siege && U.chance(0.04)) {
+      const to = G.factions[t.founder] && MAJOR.includes(t.founder) ? t.founder : f;
+      if (to !== f) {
+        t.owner = to; t.garrison = U.ri(4, 7); t.loyalty = 75; t.board = []; t.boardDay = G.day + 1;
+        addLog(`The people of ${t.name} have risen against ${FACTIONS[f].name} and thrown open the gates to ${FACTIONS[to].name}!`, 'war', true);
+      }
+    }
+  }
   F.treasury += U.sum(towns, t => t.prosperity * 0.22 + 4) * (f === 'guild' ? 1.35 : 1);
   // patrols
   const patrols = G.parties.filter(p => p.faction === f && p.kind === 'patrol').length;
@@ -809,6 +902,9 @@ function diplomacy() {
     let drift = 0;
     if (a === 'blackmaw' || b === 'blackmaw') drift -= 4;
     else drift += U.ri(-3, 2);
+    const la = leaderOf(a).trait, lb = leaderOf(b).trait;
+    if (la === 'ambitious' || lb === 'ambitious') drift -= 2;
+    if (la === 'cautious' && lb === 'cautious') drift += 2;
     // a common enemy draws factions together
     const third = MAJOR.find(x => x !== a && x !== b);
     if (diplo(a, third) === 'war' && diplo(b, third) === 'war') drift += 5;
@@ -819,12 +915,16 @@ function diplomacy() {
     if (st === 'war') {
       const len = G.day - (G.warSince[k] || 0);
       const exhausted = G.factions[a].treasury < 120 && G.factions[b].treasury < 120;
-      if (len > 14 && U.chance(exhausted ? 0.35 : 0.12)) setDiplo(a, b, 'peace');
+      const cautious = la === 'cautious' || lb === 'cautious';
+      if (len > 14 && U.chance((exhausted ? 0.35 : 0.12) * (cautious ? 1.8 : 1) * (la === 'ambitious' && lb === 'ambitious' ? 0.5 : 1))) setDiplo(a, b, 'peace');
     } else if (st === 'peace') {
-      if (G.rel[k] < -45 && U.chance(0.35)) setDiplo(a, b, 'war', G.rel[k] < -70 ? 'after years of grievances' : 'over a border dispute');
+      const thr = (la === 'ambitious' || lb === 'ambitious') ? -35 : (la === 'cautious' && lb === 'cautious') ? -60 : -45;
+      if (G.rel[k] < thr && U.chance(0.35)) setDiplo(a, b, 'war', G.rel[k] < -70 ? 'after years of grievances' : 'over a border dispute');
       else if (G.rel[k] > 35 && U.chance(0.25)) setDiplo(a, b, 'alliance');
     } else if (st === 'alliance') {
-      if (G.rel[k] < 0) setDiplo(a, b, 'peace');
+      const traitor = la === 'treacherous' ? a : lb === 'treacherous' ? b : null;
+      if (traitor && U.chance(0.06)) { const other = traitor === a ? b : a; setDiplo(traitor, other, 'war', `in a sudden betrayal ordered by ${leaderOf(traitor).name}`); }
+      else if (G.rel[k] < 0) setDiplo(a, b, 'peace');
     }
   }
   // the world should never stay quiet for long
@@ -894,7 +994,10 @@ function companyDaily() {
   // wages
   if (G.day >= G.nextPayday) {
     G.nextPayday = G.day + 7;
-    const total = U.sum(ms, m => m.wage);
+    let income = 0;
+    for (const id of G.stakes || []) { const t = townById(id); if (t && !hostile(t.owner, 'player') && !t.siege) income += Math.round(t.prosperity * 0.7); }
+    if (income) { G.crowns += income; G.stats.earned += income; addLog(`Your workshop stakes paid ${income} crowns.`, 'trade'); }
+    const total = U.sum(ms, m => m.wage) + ((G.wagons || 1) - 1) * 6;
     if (G.crowns >= total) { G.crowns -= total; addLog(`Paid ${total} crowns in wages.`, 'company'); }
     else {
       const paid = G.crowns; G.crowns = 0;
@@ -911,6 +1014,7 @@ function companyDaily() {
     // mood drifts toward its natural level
     const target = 58 + (m.traits.includes('loyal') ? 8 : 0) - (m.traits.includes('greedy') ? 4 : 0);
     if (m.mood < target) m.mood += 2; else if (m.mood > target) m.mood -= 1;
+    if (U.chance(0.12) && ms.length > 1) { const o = U.pick(ms.filter(x => x !== m)); bond(m, o, (m.traits.includes('greedy') && o.traits.includes('greedy')) || (m.traits.includes('pious') && o.traits.includes('drunkard')) ? -6 : 3); }
     if (m.mood < 14 && (!m.traits.includes('loyal') || m.mood < 5) && U.chance(0.3)) {
       m.alive = false; m.left = true;
       G.roster = G.roster.filter(x => x !== m);
@@ -923,7 +1027,7 @@ function companyDaily() {
 function applyBattleOutcome(res) {
   const p = partyById(res.partyId);
   G.stats.battles++;
-  if (res.victory) G.stats.wins++;
+  if (res.victory) { G.stats.wins++; gainRenown(p && (p.kind === 'warband' || p.kind === 'camp') ? 12 : 5, 'victory'); }
   G.stats.kills += res.kills;
   if (p) {
     if (res.victory) {
@@ -936,7 +1040,7 @@ function applyBattleOutcome(res) {
         const t = nearestTown(p); if (t) changeRep(t.owner, p.kind === 'camp' ? 6 : 3);
       }
       if (p.kind === 'caravan') {
-        for (const g in p.cargo) { const take = Math.min(p.cargo[g], CARGO_CAP - cargoUsed()); G.cargo[g] += Math.max(0, take); res.cargo = (res.cargo || []).concat(`${take} ${GOODS[g].name}`); }
+        for (const g in p.cargo) { const take = Math.min(p.cargo[g], cargoCap() - cargoUsed()); G.cargo[g] += Math.max(0, take); res.cargo = (res.cargo || []).concat(`${take} ${GOODS[g].name}`); }
         const home = townById(p.home); if (home) home.prosperity = Math.max(5, home.prosperity - 5);
       }
       if (p.state === 'siege') {
@@ -956,6 +1060,8 @@ function applyBattleOutcome(res) {
     const r = rivalById(rv.id);
     if (!r) continue;
     r.met = true;
+    if (rv.fate === 'slain' || rv.fate === 'captured') gainRenown(20 + r.level * 5, 'rival defeated');
+    if (rv.fate === 'captured') { r.partyId = null; r.captured = true; continue; }
     if (rv.fate === 'slain') {
       r.alive = false; r.fate = `Slain by ${rv.by || G.company}`;
       addLog(`${r.name} the ${rivalTitle(r).toLowerCase()} is dead, slain by ${rv.by || 'your company'}.`, 'battle', true);

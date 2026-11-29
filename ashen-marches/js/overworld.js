@@ -27,9 +27,11 @@ const OW = {
     });
     cv.addEventListener('pointerleave', () => { this.hover = null; document.getElementById('mapTip').hidden = true; });
     cv.addEventListener('wheel', e => { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? 1.18 : 1 / 1.18); }, { passive: false });
-    document.getElementById('zoomIn').onclick = () => this.zoomBy(1.4);
-    document.getElementById('zoomOut').onclick = () => this.zoomBy(1 / 1.4);
-    document.getElementById('zoomHome').onclick = () => { this.cam.follow = true; this.cam.x = G.player.x; this.cam.y = G.player.y; if (this.cam.zoom < 1.6) this.cam.zoom = 1.8; this.clampCam(); };
+    document.getElementById('zoomIn').onclick = () => OW3.on ? OW3.zoomBy(1.35) : this.zoomBy(1.4);
+    document.getElementById('zoomOut').onclick = () => OW3.on ? OW3.zoomBy(1 / 1.35) : this.zoomBy(1 / 1.4);
+    document.getElementById('rotL').onclick = () => OW3.rotate(-1);
+    document.getElementById('rotR').onclick = () => OW3.rotate(1);
+    document.getElementById('zoomHome').onclick = () => { if (OW3.on) { OW3.home(); return; } this.cam.follow = true; this.cam.x = G.player.x; this.cam.y = G.player.y; if (this.cam.zoom < 1.6) this.cam.zoom = 1.8; this.clampCam(); };
     new ResizeObserver(() => this.resize()).observe(document.getElementById('stage'));
     this.resize();
   },
@@ -108,6 +110,7 @@ const OW = {
   },
 
   draw() {
+    if (OW3.on) { if (G) OW3.render(); return; }
     if (!G || !this.terrain) return;
     const ctx = this.ctx, k = this.scale();
     if (this.cam.follow && this.cam.zoom > 1.01) { this.cam.x += (G.player.x - this.cam.x) * 0.15; this.cam.y += (G.player.y - this.cam.y) * 0.15; }
@@ -239,19 +242,22 @@ const OW = {
     for (const t of G.towns) if (U.dist(t, w) < rad * 1.4) return { town: t };
     return null;
   },
-  click(w) {
+  click(w, forced) {
     if (!G || G.over) return;
-    const hit = this.hitTest(w), P = G.player;
+    const hit = forced !== undefined ? forced : this.hitTest(w), P = G.player;
+    if (!hit && !w) return;
+    Sfx.play('click');
     if (hit && hit.town) { P.goal = { type: 'town', id: hit.town.id }; P.tx = hit.town.x; P.ty = hit.town.y; }
     else if (hit && hit.party) { P.goal = { type: 'party', id: hit.party.id }; P.tx = hit.party.x; P.ty = hit.party.y; hit.party.ignoreUntil = 0; }
     else { P.goal = { type: 'point' }; P.tx = U.clamp(w.x, 10, WORLD_W - 10); P.ty = U.clamp(w.y, 10, WORLD_H - 10); }
     G.running = true;
     if (this.cam.zoom > 1.01) this.cam.follow = true;
+    OW3.cam.follow = true;
     UI.hud();
   },
-  updateTip(p) {
+  updateTip(p, forced) {
     const tip = document.getElementById('mapTip');
-    const hit = this.hover && this.hitTest(this.hover);
+    const hit = forced !== undefined ? forced : this.hover && this.hitTest(this.hover);
     if (!hit) { tip.hidden = true; return; }
     let html;
     if (hit.town) {

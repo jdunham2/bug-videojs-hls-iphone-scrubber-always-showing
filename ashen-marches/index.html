@@ -211,6 +211,34 @@ table.mkt{width:100%;border-collapse:collapse;margin:8px 0}
 .res-card.loss{border-top-color:var(--blood)}
 .res-card h2{font-size:34px}
 /* responsive */
+/* 3D layers */
+#map3{position:absolute;inset:0;touch-action:none;cursor:pointer;display:block}
+#labels3{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.tl3{position:absolute;left:0;top:0;margin:-28px 0 0 0;translate:-50% 0;white-space:nowrap;font-weight:800;font-size:13px;color:#f3e8d0;text-shadow:0 1px 3px #000,0 0 6px #000;padding:1px 8px;border-radius:8px;border-bottom:2px solid var(--c)}
+.tl3.besieged{color:#ffb3a6}
+#bt3{position:absolute;inset:0;display:block;touch-action:none;cursor:pointer}
+#bt3hud{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.u3{position:absolute;left:0;top:0;width:46px;margin-left:-23px;margin-top:-10px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.u3hp,.u3fat{width:42px;height:5px;background:rgba(0,0,0,.65);border-radius:3px;overflow:hidden}
+.u3fat{height:3px}.u3fat i{background:#8fb3d9!important}
+.u3hp i,.u3fat i{display:block;height:100%;background:#7fc35a}
+.u3chips{display:flex;gap:2px;position:absolute;top:-16px}
+.u3chips b{font-size:10px;width:14px;height:14px;border-radius:50%;background:rgba(0,0,0,.8);display:grid;place-items:center}
+.c-g{color:#f2c94c}.c-b{color:#9ad0ff}.c-p{color:#c9a7ff}
+.u3hit{position:absolute;top:-36px;background:rgba(196,69,58,.95);color:#fff;font-weight:800;font-size:13px;padding:1px 7px;border-radius:7px}
+.u3hit.dim{background:rgba(30,24,18,.8)}
+.f3{position:absolute;left:0;top:0;translate:-50% -50%;font-weight:800;font-size:16px;white-space:nowrap;text-shadow:0 0 3px #000,0 1px 2px #000}
+.btcam{position:absolute;right:12px;top:12px;display:flex;gap:6px}
+.btcam button{width:38px;height:38px;border-radius:8px;background:rgba(33,27,21,.92);border:1px solid var(--line);font-size:18px;cursor:pointer}
+.hpbar.fat{height:10px}.hpbar.fat i{background:#5d86b3}.hpbar.fat span{font-size:9px;line-height:10px;display:block}
+.slots{display:flex;flex-direction:column;gap:6px}
+.slotrow{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea.io{width:100%;min-height:120px;font:12px ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+.perkcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.perkcol{display:flex;flex-direction:column;gap:5px}
+.perkcol h5{margin:0;font-size:12px;color:var(--gold)}
+.bondlist{display:flex;flex-wrap:wrap;gap:6px}
+.leader{font-size:13px;margin:3px 0}
 @media (max-width:860px){
   main{grid-template-columns:1fr;grid-template-rows:minmax(300px,58%) minmax(0,1fr)}
   aside{border-left:0;border-top:1px solid var(--line)}
@@ -246,6 +274,7 @@ table.mkt{width:100%;border-collapse:collapse;margin:8px 0}
       <span><label>Mood</label><b id="hMood">–</b></span>
       <span class="opt"><label>Company</label><b id="hSize">0</b></span>
       <span class="opt"><label>Payday</label><b id="hPay">–</b></span>
+      <span class="opt"><label>Renown</label><b id="hRenown">–</b></span>
     </div>
     <div class="hbtns">
       <button class="btn" id="btnRun" title="Space bar">Wait</button>
@@ -256,10 +285,12 @@ table.mkt{width:100%;border-collapse:collapse;margin:8px 0}
   <main>
     <div id="stage">
       <canvas id="map" aria-label="Overworld map"></canvas>
+      <canvas id="map3" aria-label="Overworld map in 3D" hidden></canvas>
+      <div id="labels3"></div>
       <div id="toasts" aria-live="polite"></div>
       <div id="mapTip" hidden></div>
       <div id="mapHint" hidden>Click the map to travel, or a town to enter it</div>
-      <div class="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomHome" aria-label="Centre on company">◎</button></div>
+      <div class="zoom"><button id="rotL" aria-label="Rotate left" title="Rotate (Q)" hidden>⟲</button><button id="rotR" aria-label="Rotate right" title="Rotate (E)" hidden>⟳</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomHome" aria-label="Centre on company">◎</button></div>
     </div>
     <aside>
       <nav id="tabs">
@@ -282,6 +313,9 @@ table.mkt{width:100%;border-collapse:collapse;margin:8px 0}
   </div>
   <div id="btStage">
     <canvas id="btCanvas"></canvas>
+    <canvas id="bt3" hidden></canvas>
+    <div id="bt3hud" hidden></div>
+    <div class="btcam"><button id="btRotL" aria-label="Rotate camera left" title="Rotate (Q)" hidden>⟲</button><button id="btRotR" aria-label="Rotate camera right" title="Rotate (E)" hidden>⟳</button></div>
     <div id="btTip" hidden></div>
     <div id="btBanner"></div>
     <div id="btLog"></div>
@@ -302,11 +336,16 @@ table.mkt{width:100%;border-collapse:collapse;margin:8px 0}
 
 <div id="modal" hidden><div id="modalCard" class="card" role="dialog" aria-modal="true"></div></div>
 
+<script src="vendor/three.min.js"></script>
 <script src="js/util.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/data.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/world.js"></script>
 <script src="js/battle.js"></script>
+<script src="js/models.js"></script>
+<script src="js/three-battle.js"></script>
+<script src="js/three-world.js"></script>
 <script src="js/battle-ui.js"></script>
 <script src="js/events.js"></script>
 <script src="js/overworld.js"></script>

@@ -63,6 +63,8 @@ const ITEMS = {
   cleaver: { slot: 'weapon', name: 'Orc Cleaver', dmg: [30, 44], hit: -5, value: 230, abil: ['strike', 'sweep'] },
   maul: { slot: 'weapon', name: 'Orc Maul', dmg: [36, 52], hit: -10, twoHand: true, value: 280, abil: ['strike', 'bash'] },
   lance: { slot: 'weapon', name: 'Knightly Sword', dmg: [26, 36], hit: 12, value: 420, abil: ['strike', 'riposte'] },
+  greatsword: { slot: 'weapon', name: 'Greatsword', dmg: [32, 46], hit: 5, twoHand: true, value: 540, abil: ['strike', 'split'] },
+  halberd: { slot: 'weapon', name: 'Halberd', dmg: [28, 40], hit: 5, twoHand: true, reach: 2, value: 440, abil: ['strike', 'hook'] },
   fangs: { slot: 'weapon', name: 'Fangs', dmg: [14, 24], hit: 5, value: 0, abil: ['strike'], natural: true },
   // body armour
   rags: { slot: 'armor', name: 'Rags', armor: 1, value: 5 },
@@ -82,7 +84,9 @@ const ITEMS = {
   buckler: { slot: 'shield', name: 'Buckler', def: 8, value: 60 },
   kite: { slot: 'shield', name: 'Kite Shield', def: 14, value: 160 },
 };
-const SHOP_POOL = ['club', 'dagger', 'pitchfork', 'sword', 'axe', 'spear', 'mace', 'bow', 'crossbow', 'gambeson', 'mail', 'scale', 'hood', 'cap', 'kettle', 'greathelm', 'buckler', 'kite'];
+const SHOP_POOL = ['club', 'dagger', 'pitchfork', 'sword', 'axe', 'spear', 'mace', 'bow', 'crossbow', 'greatsword', 'halberd', 'gambeson', 'mail', 'scale', 'hood', 'cap', 'kettle', 'greathelm', 'buckler', 'kite'];
+const WEAPON_FAM = { sword: 'blade', dagger: 'blade', lance: 'blade', greatsword: 'blade', axe: 'heavy', mace: 'heavy', club: 'heavy', cleaver: 'heavy', maul: 'heavy', spear: 'pole', pitchfork: 'pole', halberd: 'pole', bow: 'bow', crossbow: 'bow', fangs: 'beast' };
+const GEAR_WEIGHT = { rags: 0, gambeson: 4, mail: 10, scale: 16, scraps: 10, hide: 0, none: 0, hood: 0, cap: 2, kettle: 3, greathelm: 6, orchelm: 3, buckler: 2, kite: 6, greatsword: 6, halberd: 5, maul: 6, crossbow: 3 };
 const SLOT_NAMES = { weapon: 'Weapon', armor: 'Body', helmet: 'Head', shield: 'Off-hand' };
 
 /* ---------- Troops for battles ---------- */
@@ -90,9 +94,9 @@ const TROOPS = {
   bandit_thug: { name: 'Thug', kind: 'human', look: 'bandit', hp: [40, 50], melee: [45, 55], ranged: 30, def: [0, 4], resolve: 35, weapon: ['club', 'dagger', 'axe', 'pitchfork'], armor: ['rags', 'rags', 'gambeson'], helmet: ['none', 'hood'], shield: [null, null, 'buckler'] },
   bandit_archer: { name: 'Poacher', kind: 'human', look: 'bandit', hp: [38, 46], melee: [40, 46], ranged: [50, 58], def: [0, 4], resolve: 30, weapon: ['bow'], armor: ['rags', 'gambeson'], helmet: ['hood', 'none'], shield: [null] },
   bandit_raider: { name: 'Raider', kind: 'human', look: 'bandit', hp: [50, 60], melee: [55, 63], ranged: 35, def: [3, 8], resolve: 45, weapon: ['sword', 'axe', 'spear', 'mace'], armor: ['gambeson', 'mail'], helmet: ['cap', 'hood'], shield: [null, 'buckler', 'kite'] },
-  valcrest_footman: { name: 'Footman', kind: 'human', look: 'valcrest', hp: [54, 62], melee: [56, 63], ranged: 35, def: [4, 8], resolve: 50, weapon: ['spear', 'spear', 'sword'], armor: ['mail'], helmet: ['kettle', 'cap'], shield: ['kite'] },
+  valcrest_footman: { name: 'Footman', kind: 'human', look: 'valcrest', hp: [54, 62], melee: [56, 63], ranged: 35, def: [4, 8], resolve: 50, weapon: ['spear', 'spear', 'sword', 'halberd'], armor: ['mail'], helmet: ['kettle', 'cap'], shield: ['kite'] },
   valcrest_xbow: { name: 'Arbalist', kind: 'human', look: 'valcrest', hp: [48, 54], melee: [45, 50], ranged: [56, 62], def: [2, 5], resolve: 45, weapon: ['crossbow'], armor: ['gambeson'], helmet: ['cap'], shield: [null] },
-  valcrest_knight: { name: 'Knight', kind: 'human', look: 'valcrest', hp: [66, 74], melee: [64, 70], ranged: 30, def: [8, 12], resolve: 65, weapon: ['lance', 'mace'], armor: ['scale'], helmet: ['greathelm'], shield: ['kite'] },
+  valcrest_knight: { name: 'Knight', kind: 'human', look: 'valcrest', hp: [66, 74], melee: [64, 70], ranged: 30, def: [8, 12], resolve: 65, weapon: ['lance', 'mace', 'greatsword'], armor: ['scale'], helmet: ['greathelm'], shield: ['kite'] },
   guild_guard: { name: 'Compact Guard', kind: 'human', look: 'guild', hp: [50, 58], melee: [52, 60], ranged: 35, def: [3, 7], resolve: 40, weapon: ['sword', 'mace', 'spear'], armor: ['gambeson', 'mail'], helmet: ['cap'], shield: ['buckler', 'kite'] },
   guild_xbow: { name: 'Compact Crossbow', kind: 'human', look: 'guild', hp: [44, 52], melee: [42, 48], ranged: [54, 60], def: [2, 5], resolve: 38, weapon: ['crossbow'], armor: ['gambeson'], helmet: ['cap', 'hood'], shield: [null] },
   caravan_hand: { name: 'Caravan Hand', kind: 'human', look: 'guild', hp: [42, 50], melee: [42, 50], ranged: 35, def: [0, 4], resolve: 30, weapon: ['club', 'spear', 'dagger'], armor: ['gambeson', 'rags'], helmet: ['hood', 'none'], shield: [null, 'buckler'] },
@@ -151,21 +155,34 @@ const TRAITS = {
 };
 const STARTING_TRAITS = ['brave', 'cowardly', 'greedy', 'loyal', 'drunkard', 'pious', 'bloodthirsty', 'lucky', 'tough', 'quick', 'sharp', 'clumsy'];
 
+const PERK_BRANCHES = { gen: 'Soldier', blade: 'Blades', heavy: 'Axes & maces', pole: 'Spears & polearms', bow: 'Bows', shield: 'Shields', lead: 'Leadership' };
 const PERKS = {
-  brawny: { tier: 1, name: 'Brawny', desc: '+12 max hitpoints', mods: { mhp: 12 } },
-  steady: { tier: 1, name: 'Steady', desc: '+15 resolve', mods: { resolve: 15 } },
-  quickfeet: { tier: 1, name: 'Quick Feet', desc: '+1 movement', mods: { move: 1 } },
-  eagle: { tier: 1, name: 'Eagle Eye', desc: '+10 ranged skill', mods: { ranged: 10 } },
-  drill: { tier: 1, name: 'Weapon Drill', desc: '+6 melee skill', mods: { melee: 6 } },
-  survivor: { tier: 2, name: 'Survivor', desc: 'Death chance when struck down halved', mods: {} },
-  shieldexp: { tier: 2, name: 'Shield Expert', desc: 'Shield defence +50%', mods: {} },
-  pathfinder: { tier: 2, name: 'Pathfinder', desc: 'Forest, hills and mud cost 1 to cross', mods: {} },
-  executioner: { tier: 2, name: 'Executioner', desc: '+25% damage to enemies under half health', mods: {} },
-  ironskin: { tier: 2, name: 'Iron Skin', desc: '+3 armour on body and head', mods: {} },
-  bloodrush: { tier: 3, name: 'Bloodrush', desc: 'Once per turn, a kill grants another action', mods: {} },
-  rally: { tier: 3, name: 'Rally', desc: 'Ability: steady wavering allies nearby, +10 hit for them this round', mods: {}, abil: 'rally' },
-  indomitable: { tier: 3, name: 'Indomitable', desc: 'Ability: halve all damage taken until next turn', mods: {}, abil: 'indomitable' },
-  deadeye: { tier: 3, name: 'Deadeye', desc: 'No range penalty, +15% damage with bows and crossbows', mods: {} },
+  brawny: { br: 'gen', tier: 1, name: 'Brawny', desc: '+12 max hitpoints', mods: { mhp: 12 } },
+  steady: { br: 'gen', tier: 1, name: 'Steady', desc: '+15 resolve', mods: { resolve: 15 } },
+  quickfeet: { br: 'gen', tier: 1, name: 'Quick Feet', desc: '+1 movement', mods: { move: 1 } },
+  survivor: { br: 'gen', tier: 2, name: 'Survivor', desc: 'Death chance when struck down halved', mods: {} },
+  ironskin: { br: 'gen', tier: 2, name: 'Iron Skin', desc: '+3 armour on body and head', mods: {} },
+  pathfinder: { br: 'gen', tier: 2, name: 'Pathfinder', desc: 'Forest, hills and mud cost 1 to cross', mods: {} },
+  indomitable: { br: 'gen', tier: 3, name: 'Indomitable', desc: 'Ability: halve all damage taken until next turn', mods: {}, abil: 'indomitable' },
+  bloodrush: { br: 'gen', tier: 3, name: 'Bloodrush', desc: 'Once per turn, a kill grants another action', mods: {} },
+  bladedrill: { br: 'blade', tier: 1, name: 'Blade Drill', desc: '+8 melee with swords and daggers', mods: {} },
+  duelist: { br: 'blade', tier: 2, name: 'Duelist', desc: '+20% damage with blades when only one enemy is next to you', mods: {} },
+  whirlwind: { br: 'blade', tier: 3, name: 'Whirlwind', desc: 'Riposte costs no fatigue and gives +10 defence while it is up', mods: {} },
+  crusher: { br: 'heavy', tier: 1, name: 'Crusher', desc: 'Axes and maces ignore 3 armour', mods: {} },
+  executioner: { br: 'heavy', tier: 2, name: 'Executioner', desc: '+25% damage to enemies under half health', mods: {} },
+  headsman: { br: 'heavy', tier: 3, name: 'Headsman', desc: '+20% chance to hit the head with any weapon', mods: {} },
+  poledrill: { br: 'pole', tier: 1, name: 'Pole Drill', desc: '+8 melee with spears and polearms', mods: {} },
+  bracer: { br: 'pole', tier: 2, name: 'Braced', desc: 'Spearwall hits +20% more often', mods: {} },
+  longarm: { br: 'pole', tier: 3, name: 'Long Arm', desc: 'Spears reach 2 tiles', mods: {} },
+  eagle: { br: 'bow', tier: 1, name: 'Eagle Eye', desc: '+10 ranged skill', mods: { ranged: 10 } },
+  quickdraw: { br: 'bow', tier: 2, name: 'Quick Draw', desc: 'Aimed Shot allowed after moving; shooting costs less fatigue', mods: {} },
+  deadeye: { br: 'bow', tier: 3, name: 'Deadeye', desc: 'No range penalty, +15% damage with bows and crossbows', mods: {} },
+  bulwark: { br: 'shield', tier: 1, name: 'Bulwark', desc: '+4 defence while holding a shield', mods: {} },
+  shieldexp: { br: 'shield', tier: 2, name: 'Shield Expert', desc: 'Shield defence +50%', mods: {} },
+  shieldbash: { br: 'shield', tier: 3, name: 'Shield Bash', desc: 'Ability: bash with the shield, 50% stun', mods: {}, abil: 'shieldbash' },
+  inspiring: { br: 'lead', tier: 1, name: 'Inspiring', desc: 'The whole company gets +6 resolve in battle', mods: {} },
+  tactician: { br: 'lead', tier: 2, name: 'Tactician', desc: 'The company deploys one column further forward and gets +1 move on round 1', mods: {} },
+  rally: { br: 'lead', tier: 3, name: 'Rally', desc: 'Ability: steady wavering allies nearby, +10 hit for them this round', mods: {}, abil: 'rally' },
 };
 const XP_LEVELS = [0, 100, 240, 420, 650, 950, 1320, 1780, 2350];
 const PERK_TIER_LEVEL = { 1: 2, 2: 4, 3: 6 };
@@ -186,17 +203,28 @@ const SCARS = [
 
 /* ---------- Abilities ---------- */
 const ABILITIES = {
-  strike: { name: 'Strike', key: '1', desc: 'A plain melee attack.', target: 'enemy', range: 1 },
-  shoot: { name: 'Shoot', key: '1', desc: 'Loose at a target in range. -4% per tile past 2.', target: 'enemy', ranged: true },
-  aimed: { name: 'Aimed Shot', key: '2', desc: '+15% to hit, but only if you have not moved.', target: 'enemy', ranged: true, needStill: true },
-  riposte: { name: 'Riposte', key: '2', desc: 'Stance: counter-attack every melee attacker until your next turn.', target: 'self' },
-  sweep: { name: 'Sweep', key: '2', desc: 'Hit every adjacent enemy at -10% to hit.', target: 'self' },
-  spearwall: { name: 'Spearwall', key: '2', desc: 'Stance: strike the first enemy that steps next to you. A hit stops them.', target: 'self' },
-  bash: { name: 'Bash', key: '2', desc: '-15% damage, 45% chance to stun the target for a turn.', target: 'enemy', range: 1 },
-  backstab: { name: 'Backstab', key: '2', desc: '+60% damage if another ally is next to the target.', target: 'enemy', range: 1 },
-  shieldwall: { name: 'Shieldwall', key: '3', desc: 'Stance: double shield defence until your next turn.', target: 'self' },
-  rally: { name: 'Rally', key: '4', desc: 'Steady wavering allies within 3 tiles, +10 hit for them this round.', target: 'self' },
-  indomitable: { name: 'Indomitable', key: '4', desc: 'Halve damage taken until your next turn.', target: 'self' },
+  strike: { name: 'Strike', fat: 12, key: '1', desc: 'A plain melee attack.', target: 'enemy', range: 1 },
+  shoot: { name: 'Shoot', fat: 14, key: '1', desc: 'Loose at a target in range. -4% per tile past 2.', target: 'enemy', ranged: true },
+  aimed: { name: 'Aimed Shot', fat: 20, key: '2', desc: '+15% to hit, but only if you have not moved.', target: 'enemy', ranged: true, needStill: true },
+  riposte: { name: 'Riposte', fat: 18, key: '2', desc: 'Stance: counter-attack every melee attacker until your next turn.', target: 'self' },
+  sweep: { name: 'Sweep', fat: 28, key: '2', desc: 'Hit every adjacent enemy at -10% to hit.', target: 'self' },
+  spearwall: { name: 'Spearwall', fat: 16, key: '2', desc: 'Stance: strike the first enemy that steps next to you. A hit stops them.', target: 'self' },
+  bash: { name: 'Bash', fat: 18, key: '2', desc: '-15% damage, 45% chance to stun the target for a turn.', target: 'enemy', range: 1 },
+  backstab: { name: 'Backstab', fat: 15, key: '2', desc: '+60% damage if another ally is next to the target.', target: 'enemy', range: 1 },
+  shieldwall: { name: 'Shieldwall', fat: 14, key: '3', desc: 'Stance: double shield defence until your next turn.', target: 'self' },
+  split: { name: 'Split', key: '2', desc: 'Cleave the target and whoever stands behind it.', target: 'enemy', range: 1, fat: 25 },
+  hook: { name: 'Hook', key: '2', desc: '-10% to hit. A hit pins the target: it cannot move next turn.', target: 'enemy', range: 1, fat: 20 },
+  shieldbash: { name: 'Shield Bash', key: '4', desc: 'Low damage, 50% chance to stun.', target: 'enemy', range: 1, fat: 20 },
+  rally: { name: 'Rally', fat: 20, key: '4', desc: 'Steady wavering allies within 3 tiles, +10 hit for them this round.', target: 'self' },
+  indomitable: { name: 'Indomitable', fat: 22, key: '4', desc: 'Halve damage taken until your next turn.', target: 'self' },
 };
 
-const TERRAIN_NAMES = { plains: 'Open plains', forest: 'Woodland', hills: 'Hill country', swamp: 'Marsh', mountain: 'Crags', road: 'Road' };
+const LEADER_NAMES = { valcrest: ['Lord Aldous Valcrest', 'Lady Imogen Valcrest', 'Lord Cassius Valcrest', 'Lady Rowena Valcrest'], guild: ['Mistress Odile Marr', 'Master Fennick Gold', 'Speaker Hesper Vane', 'Master Quill Darrow'], blackmaw: ['Warchief Grukka', 'Warchief Ozzra Bonejaw', 'Warchief Thrag the Old', 'Warchief Mukk Ironhide'] };
+const LEADER_TRAITS = {
+  ambitious: { name: 'Ambitious', desc: 'Hungry for land. Quick to declare war.' },
+  cautious: { name: 'Cautious', desc: 'Prefers truces and strong garrisons.' },
+  treacherous: { name: 'Treacherous', desc: 'Alliances mean little. May turn on friends.' },
+  honourable: { name: 'Honourable', desc: 'Keeps treaties and pays contracts generously.' },
+};
+const RENOWN_RANKS = [[0, 'Unknown'], [60, 'Known'], [160, 'Respected'], [320, 'Famed'], [600, 'Legendary']];
+const TERRAIN_NAMES = { plains: 'Open plains', forest: 'Woodland', hills: 'Hill country', swamp: 'Marsh', mountain: 'Crags', road: 'Road', siege: 'Town walls' };

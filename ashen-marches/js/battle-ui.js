@@ -34,6 +34,12 @@ const BattleUI = {
     document.getElementById('battle').hidden = false;
     document.getElementById('app').classList.add('in-battle');
     const B = Battle.B;
+    this.three = BT3.init();
+    document.getElementById('btCanvas').hidden = this.three;
+    document.getElementById('bt3').hidden = !this.three;
+    document.getElementById('bt3hud').hidden = !this.three;
+    document.getElementById('btRotL').hidden = !this.three; document.getElementById('btRotR').hidden = !this.three;
+    if (this.three) { BT3.resize(); BT3.build(B); }
     document.getElementById('btTitle').textContent = partyLabel(B.party);
     document.getElementById('btTerrain').textContent = TERRAIN_NAMES[B.terrain];
     document.getElementById('btResult').hidden = true;
@@ -44,11 +50,13 @@ const BattleUI = {
   },
   close() {
     cancelAnimationFrame(this.raf);
+    if (this.three) BT3.clear();
     document.getElementById('battle').hidden = true;
     document.getElementById('app').classList.remove('in-battle');
   },
   resize() {
     const B = Battle.B; if (!B) return;
+    if (this.three) { BT3.resize(); return; }
     const st = document.getElementById('btStage');
     const T = Math.max(22, Math.floor(Math.min(st.clientWidth / B.w, st.clientHeight / B.h)));
     this.T = T;
@@ -60,6 +68,7 @@ const BattleUI = {
 
   draw() {
     const B = Battle.B; if (!B) return;
+    if (this.three) { BT3.render(); return; }
     const cv = document.getElementById('btCanvas'), ctx = cv.getContext('2d'), T = this.T;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, B.w * T, B.h * T);
@@ -72,6 +81,8 @@ const BattleUI = {
     const now = performance.now();
     for (const f of B.fx) if (f.type === 'blood') { ctx.fillStyle = 'rgba(110,20,15,.45)'; ctx.beginPath(); ctx.ellipse((f.x + .5) * T, (f.y + .7) * T, T * .3, T * .12, 0, 0, Math.PI * 2); ctx.fill(); }
     const u = B.sel;
+    if (B.phase === 'D') { ctx.fillStyle = 'rgba(95,196,166,.2)'; for (let y = 0; y < B.h; y++) for (let x = 0; x <= B.deployMax; x++) if (passable(x, y)) ctx.fillRect(x * T + 1, y * T + 1, T - 2, T - 2); }
+    if (u && B.phase === 'D') { ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 2.5; ctx.strokeRect(u.x * T + 2, u.y * T + 2, T - 4, T - 4); }
     if (u && B.phase === 'P' && !B.busy) {
       if (!u.moved && B.reach) for (const [, n] of B.reach) {
         if (n.blocked || (n.x === u.x && n.y === u.y)) continue;
@@ -170,7 +181,7 @@ const BattleUI = {
     const B = Battle.B, tip = document.getElementById('btTip');
     const o = unitAt(t.x, t.y);
     if (!o) { tip.hidden = true; return; }
-    let html = `<b>${U.esc(o.full)}</b> <span class="dim">${o.hp}/${o.mhp} hp</span><br><span class="dim">${ITEMS[o.weapon].name} · armour ${o.armor}/${o.helm}${o.shieldDef ? ' · shield ' + o.shieldDef : ''}</span>`;
+    let html = `<b>${U.esc(o.full)}</b> <span class="dim">${o.hp}/${o.mhp} hp · fatigue ${o.fat}/${o.mfat}</span><br><span class="dim">${ITEMS[o.weapon].name} · armour ${o.armor}/${o.helm}${o.shieldDef ? ' · shield ' + o.shieldDef : ''}</span>`;
     const u = B.sel;
     if (u && isFoe(u, o) && B.phase === 'P') {
       const primary = u.abil.find(a => ABILITIES[a].target === 'enemy' && !ABILITIES[a].needStill);
@@ -186,7 +197,7 @@ const BattleUI = {
       }
     }
     tip.innerHTML = html; tip.hidden = false;
-    const st = document.getElementById('btStage').getBoundingClientRect(), cv = document.getElementById('btCanvas').getBoundingClientRect();
+    const st = document.getElementById('btStage').getBoundingClientRect(), cv = document.getElementById(this.three ? 'bt3' : 'btCanvas').getBoundingClientRect();
     let left = cv.left - st.left + t.cx + 14, top = cv.top - st.top + t.cy + 14;
     if (left + 240 > st.width) left -= 260;
     if (top + 120 > st.height) top -= 130;
@@ -198,9 +209,18 @@ const BattleUI = {
     document.getElementById('btRound').textContent = `Round ${B.round}`;
     document.getElementById('btCount').textContent = `${live('P').length + live('A').length} vs ${live('E').length}`;
     const u = B.sel, card = document.getElementById('btUnit'), ab = document.getElementById('btAbils');
-    const myTurn = B.phase === 'P' && !B.busy && !B.over;
+    const deploy = B.phase === 'D';
+    const myTurn = (B.phase === 'P' || deploy) && !B.busy && !B.over;
     document.getElementById('btEnd').disabled = !myTurn;
+    document.getElementById('btEnd').textContent = deploy ? 'Begin battle' : 'End turn';
     document.getElementById('btRetreat').disabled = !myTurn;
+    document.getElementById('btRound').textContent = deploy ? 'Deployment' : `Round ${B.round}`;
+    if (deploy) {
+      document.getElementById('btNext').disabled = true; document.getElementById('btSkip').disabled = true;
+      card.innerHTML = `<div class="bt-idle">Deployment: click a soldier, then a highlighted tile (or another soldier to swap). ${u ? '<b>' + U.esc(u.full) + '</b> selected.' : ''}</div>`;
+      ab.innerHTML = '';
+      return;
+    }
     document.getElementById('btNext').disabled = !myTurn;
     document.getElementById('btSkip').disabled = !myTurn || !u;
     if (!u) {
@@ -211,11 +231,12 @@ const BattleUI = {
     const W = ITEMS[u.weapon];
     card.innerHTML = `${portraitImg(u.doll, 52, 'pt bt-pt')}<div class="bt-info"><b>${U.esc(u.full)}</b>
       <div class="hpbar"><i style="width:${Math.round(100 * u.hp / u.mhp)}%"></i><span>${u.hp}/${u.mhp}</span></div>
+      <div class="hpbar fat"><i style="width:${Math.round(100 * u.fat / u.mfat)}%"></i><span>Fatigue ${u.fat}/${u.mfat}</span></div>
       <div class="bt-stats"><span>${W.range ? 'Rng ' + u.ranged : 'Mel ' + u.melee}</span><span>Def ${u.def + u.shieldDef}</span><span>Arm ${u.armor}/${u.helm}</span><span>Mv ${u.moved ? 0 : u.move}</span></div></div>`;
     ab.innerHTML = u.abil.map((a, i) => {
       const A = ABILITIES[a];
-      const dis = !myTurn || (A.needStill && u.moved) || (a === 'sweep' && !adjFoes(u).length);
-      return `<button class="abil${B.abil === a ? ' on' : ''}" data-a="${a}" ${dis ? 'disabled' : ''} title="${U.esc(A.desc)}"><kbd>${i + 1}</kbd>${A.name}<small>${U.esc(A.desc)}</small></button>`;
+      const dis = !myTurn || u.acted || (A.needStill && u.moved && !u.perks.includes('quickdraw')) || (a === 'sweep' && !adjFoes(u).length) || !canAfford(u, a);
+      return `<button class="abil${B.abil === a ? ' on' : ''}" data-a="${a}" ${dis ? 'disabled' : ''} title="${U.esc(A.desc)}"><kbd>${i + 1} · ${abilCost(u, a)} fat</kbd>${A.name}<small>${U.esc(A.desc)}</small></button>`;
     }).join('');
     ab.querySelectorAll('button').forEach(b => b.onclick = () => playerAbility(b.dataset.a));
   },
@@ -275,6 +296,13 @@ function drawTile(ctx, tile, x, y, T) {
     case 'water':
       ctx.strokeStyle = 'rgba(200,230,255,.35)'; ctx.lineWidth = 1.2;
       for (let i = 0; i < 2; i++) { const wy = Y + T * (.35 + i * .3); ctx.beginPath(); ctx.moveTo(X + T * .2, wy); ctx.quadraticCurveTo(X + T * .35, wy - 3, X + T * .5, wy); ctx.quadraticCurveTo(X + T * .65, wy + 3, X + T * .8, wy); ctx.stroke(); }
+      break;
+    case 'wall':
+      ctx.fillStyle = '#9b9385'; ctx.fillRect(X + 2, Y + 2, T - 4, T - 4);
+      ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 1; for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(X, Y + i * T / 4); ctx.lineTo(X + T, Y + i * T / 4); ctx.stroke(); }
+      break;
+    case 'gate':
+      ctx.fillStyle = '#4a3420'; ctx.fillRect(X + T * .15, Y, T * .7, T);
       break;
     case 'rock':
       ctx.fillStyle = '#6e6a63'; ctx.beginPath(); ctx.moveTo(X + T * .18, Y + T * .78); ctx.lineTo(X + T * .3, Y + T * .35); ctx.lineTo(X + T * .58, Y + T * .22); ctx.lineTo(X + T * .82, Y + T * .48); ctx.lineTo(X + T * .8, Y + T * .8); ctx.closePath(); ctx.fill();

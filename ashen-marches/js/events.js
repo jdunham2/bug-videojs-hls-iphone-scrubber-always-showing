@@ -201,6 +201,93 @@ const EVENTS = [
       { label: 'They will sweat it out', ok: c => { injure(c.m, 'Fever', 4, { melee: -8, ranged: -8, resolve: -5 }); return `${c.m.name} has a fever for 4 days.`; } },
     ],
   },
+  /* ----- bonds between mercs ----- */
+  {
+    id: 'friends_share', title: 'Shared rations', scene: 'night', w: 3,
+    cond: () => { const a = pickM(m => friendsOf(m).length); return a ? { m: a, b: U.pick(friendsOf(a)) } : null; },
+    text: c => `${c.m.name} and ${c.b.name} sit apart from the fire, splitting a stolen honeycake and laughing about something only they find funny.`,
+    choices: [
+      { label: 'Leave them be', ok: c => { changeMood(c.m, 6); changeMood(c.b, 6); return 'Some things hold a company together better than coin.'; } },
+      { label: 'Pair them on watch from now on', ok: c => { bond(c.m, c.b, 15); return 'They grumble, but they are glad of it. Their bond deepens.'; } },
+    ],
+  },
+  {
+    id: 'rivals_clash', title: 'Bad blood', scene: 'grey', w: 4,
+    cond: () => { const a = pickM(m => rivalsOf(m).length); return a ? { m: a, b: U.pick(rivalsOf(a)) } : null; },
+    text: c => `${c.m.name} and ${c.b.name} have been sniping at each other for days. This morning ${c.m.name.split(' ')[0]} "accidentally" kicked ${c.b.name.split(' ')[0]}'s bowl into the fire.`,
+    choices: [
+      { label: 'Make them fight it out in a circle', ok: c => { const l = U.chance(0.5) ? c.m : c.b; l.hp = Math.max(1, l.hp - 14); bond(c.m, c.b, 25); return `${l.name} loses, badly. Strangely, the air clears afterwards.`; } },
+      { label: 'Split them into different watches', ok: c => { bond(c.m, c.b, 5); changeMood(c.m, -3); changeMood(c.b, -3); return 'It doesn\'t fix anything, but nobody bleeds.'; } },
+      { label: 'Talk sense into them', check: c => chk(bestBy('resolve'), 'resolve', -10),
+        ok: c => { bond(c.m, c.b, 40); return 'Hours of shouting, then a handshake. Not friends, but no longer enemies.'; },
+        fail: c => { bond(c.m, c.b, -15); changeMood(c.m, -6); changeMood(c.b, -6); return 'Both now hate you a little too.'; } },
+    ],
+  },
+  {
+    id: 'saved_life', title: 'A debt of blood', scene: 'dawn', w: 3,
+    cond: () => { if (!G.lastWin || G.day - G.lastWin > 2 || alive().length < 2) return null; const a = U.pick(alive()); return { m: a, b: U.pick(others(a)) }; },
+    text: c => `${c.b.name} won't stop telling everyone how ${c.m.name} pulled them out from under a brigand's axe in the last fight.`,
+    choices: [{ label: 'Raise a cup to them', ok: c => { bond(c.m, c.b, 30); addHistory(c.b, `Saved by ${c.m.name}`); changeMood(c.m, 8); return `${c.m.name} goes red. The two are inseparable now.`; } }],
+  },
+  /* ----- chains that pay off later ----- */
+  {
+    id: 'map_seller', title: 'A map of buried coin', scene: 'night', w: 2,
+    cond: () => !G.treasureDay && G.crowns >= 40 ? {} : null,
+    text: () => 'A one-eyed drifter offers a stained map: "Brigand loot, buried before the hangman got them. Forty crowns, and it\'s yours."',
+    choices: [
+      { label: 'Pay 40 crowns', ok: () => { G.crowns -= 40; G.treasureDay = G.day + U.ri(3, 6); return 'The map is mostly squiggles. You\'ll need a few days to make sense of it.'; } },
+      { label: 'Laugh him off', ok: () => 'He shrugs and limps away.' },
+    ],
+  },
+  {
+    id: 'map_payoff', title: 'X marks the spot', scene: 'dawn', w: 50,
+    cond: () => G.treasureDay && G.day >= G.treasureDay ? { m: bestBy('resolve') } : null,
+    text: c => `${c.m.name} has finally worked out the drifter's map. The spot is close: an old oak with an iron nail driven into it.`,
+    choices: [{ label: 'Dig', ok: () => { G.treasureDay = null; if (U.chance(0.6)) { const g = U.ri(120, 260); G.crowns += g; return `A rotten chest full of coin: ${g} crowns!`; } G.food = Math.max(0, G.food - 2); return 'Nothing but roots and a very old boot. The drifter is long gone.'; } }],
+  },
+  {
+    id: 'sick_villager', title: 'Plague cart', scene: 'grey', w: 2,
+    cond: () => !G.plagueDay ? { m: U.pick(alive()) } : null,
+    text: c => `A cart of feverish villagers blocks the road. ${c.m.name} wants to help carry them to the next town.`,
+    choices: [
+      { label: 'Help them (a day lost)', ok: c => { G.hour = Math.min(23, G.hour + 8); const t = nearestTown(G.player); changeRep(t.owner, 6); G.plagueDay = G.day + U.ri(3, 5); G.plagueM = c.m.id; return `${t.name} will remember this. You hope nobody caught anything.`; } },
+      { label: 'Go around', ok: () => 'You give them a wide berth.' },
+    ],
+  },
+  {
+    id: 'plague_payoff', title: 'The fever spreads', scene: 'storm', w: 50,
+    cond: () => { if (!G.plagueDay || G.day < G.plagueDay) return null; const m = mercById(G.plagueM) || U.pick(alive()); return m ? { m } : null; },
+    text: c => `${c.m.name} wakes up burning with the same fever as the villagers.`,
+    choices: [{ label: 'Nurse them', check: c => chk(c.m, 'resolve', 0), ok: c => { G.plagueDay = null; return `${c.m.name} sweats it out in a day. Tough as old boots.`; }, fail: c => { G.plagueDay = null; injure(c.m, 'Fever', 6, { melee: -10, ranged: -10, mhp: -10 }); return `${c.m.name} is laid low for 6 days.`; } }],
+  },
+  /* ----- rivals and the world ----- */
+  {
+    id: 'rival_lieutenant', title: 'A turncoat', scene: 'night', w: 3,
+    cond: () => { const r = G.rivals.find(r => r.alive && r.met && r.level >= 2 && r.partyId); return r ? { r } : null; },
+    text: c => `A scarred brigand creeps up to your fire with empty hands. "I rode with ${c.r.name}. I've had enough of them. I can tell you where they sleep."`,
+    choices: [
+      { label: 'Pay him 30 crowns', ok: c => { G.crowns = Math.max(0, G.crowns - 30); const p = partyById(c.r.partyId); if (p) { p.revealed = true; return `He points to a spot ${regionName(p)}. ${c.r.name}'s band is marked on your map.`; } return 'His information is stale.'; } },
+      { label: 'Hang him as a brigand', ok: () => { for (const m of alive()) changeMood(m, m.traits.includes('bloodthirsty') ? 6 : 0); return 'Justice, of a sort.'; } },
+    ],
+  },
+  {
+    id: 'bard', title: 'A song about you', scene: 'night', w: 3,
+    cond: () => (G.renown || 0) >= 60 ? {} : null,
+    text: () => `In a roadside tavern a bard is singing about ${G.company}. The lyrics are wildly inaccurate and very flattering.`,
+    choices: [
+      { label: 'Tip the bard (20 crowns)', ok: () => { G.crowns = Math.max(0, G.crowns - 20); gainRenown(15, 'a song'); for (const m of alive()) changeMood(m, 6); return 'The song spreads. Your fame grows.'; } },
+      { label: 'Correct the lyrics', ok: () => { for (const m of alive()) changeMood(m, 2); return 'The bard ignores you completely.'; } },
+    ],
+  },
+  {
+    id: 'refugees', title: 'Refugees on the road', scene: 'grey', w: 3,
+    cond: () => { const t = G.towns.find(t => t.siege || t.raidedUntil > G.day); return t ? { t } : null; },
+    text: c => `A column of families trudges past with everything they own on their backs. They fled ${c.t.name}. A boy asks if you are going to fight the people who did it.`,
+    choices: [
+      { label: 'Share some food (-5)', ok: c => { G.food = Math.max(0, G.food - 5); changeRep(c.t.owner, 5); for (const m of alive()) changeMood(m, m.traits.includes('pious') ? 8 : 2); return 'Small kindnesses, remembered.'; } },
+      { label: 'Hire any who can fight', ok: () => { if (alive().length >= 12) return 'You have no room for more mouths.'; const m = makeMerc('farmhand'); m.wage = 6; m.joined = G.day; addHistory(m, 'A refugee who took up a spear'); G.roster.push(m); return `${m.name} steps forward, gripping a pitchfork. They join for 6 crowns a week.`; } },
+    ],
+  },
 ];
 
 const Events = {
