@@ -337,5 +337,35 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - More people and quests: 8 new characters (Folklorist Wren, Spelunker Dee, Librarian Opal, Mail carrier Rosie, Sculptor Hugo, Twins Ada & Ida, Ghost-tour guide Vesper, Old miner Abe) and 8 new quests: The Glimmerstag, Deep Down, Behind the Books, Special Delivery, Crystal Vision, Kite Chase, Ghost Light and Spooky Stories.
 - 5 new den items, 6 badges. Save format v29.
 
-## Possible next prompt (Slice 30, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 30: Grand finale tour**. 1) A "world tour" quest chain that visits every region with a special task in each. 2) A museum hall of fame showing your biggest achievements. 3) Rare golden variants of fish, gems and animals to find. 4) A town festival where every friend you've made comes to Pinewick at once. 5) An epilogue credits sequence with stats from your whole adventure. Keep everything working, save format v30 with migration, and test in a headless browser.
+## Done — Slice 30: Grand finale tour + every building enterable + more fun
+- Every building can be entered:
+  - **Automated audit:** checked every building in the game against the doors; every door is reachable on foot, and Moss can reach the counter and exit in all 26 rooms.
+  - **New ways in:**
+    - The valley construction trailer now has a front door into the site office (locked at night when the story needs the side window).
+    - The Port Aurora lighthouse has an interior where Keeper Ingo lets you climb to the lamp room for a photo.
+    - The beached shipwreck on Sunfall has Pete's old cabin with a sea chest.
+    - The Space Observatory, both gondola stations and the sled-dog kennels open into rooms.
+- The Grand World Tour: Tour guide Marigold in Pinewick hands you a passport with one task in each of 9 regions:
+  - Pinewick: stand in the town square.
+  - Big City: ride the subway.
+  - Port Aurora: climb the lighthouse.
+  - The islands: visit Turtle Isle.
+  - Frostpine: ride the gondola.
+  - Sandy Springs: bring a prickly pear.
+  - The jungle: visit Canopy Hollow.
+  - Sunfall Isle: soak in the hot spring.
+  - The Cloudtop Isles: cross a cloud bridge.
+
+  Completing it gives 10,000 coins and a golden globe trophy.
+- Hall of Fame: a plaque in the Big City museum lists your biggest achievements (badges, quests, places, friends, biggest catch, cups, golden pinecones, golden treasures, legends, all-time coins, days).
+- Golden variants:
+  - Deep-sea catches can be golden (7%, worth 5×).
+  - Digging, canyon rocks and cave crystals can turn up golden geodes (6%, 1,500 coins).
+  - 4 golden animals (rabbit, fox, toucan and turtle) appear in the valley, Frostpine, the jungle and Sunfall at dawn and dusk, for an ultra-rare photo and 300 coins each.
+- The Friendship Festival on day 7 of every week in Pinewick (10 AM to 9 PM): friends you've met from all over the world gather in the town square under bunting. There's a free festival feast for the guest of honour (plus a 500-coin gift the first time) and a ring-toss game (3 rings wins a giant plush moose).
+- Bowling at Lucky Strike Lanes in Big City: aim, set power and knock down pins over 5 balls, with physics-y pin chains.
+- Epilogue credits: a scrolling credits sequence with your adventure stats, every friend you've made and every place you explored (map → 🎬, or from the Hall of Fame).
+- 3 new den items, 8 badges. Save format v30.
+
+## Possible next prompt (Slice 31, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 31: Seasons of fun**. 1) A summer water park with slides and a lazy river. 2) Autumn apple orchard with picking and cider pressing. 3) Winter ice-skating rink with figure-skating moves. 4) Spring kite festival with kite designing and flying. 5) A season pass card that tracks seasonal activities and gives rewards. Keep everything working, save format v31 with migration, and test in a headless browser.
