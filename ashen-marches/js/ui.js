@@ -1,0 +1,531 @@
+'use strict';
+/* DOM side of the game: HUD, side panel tabs, modal screens (towns, events, encounters,
+   mercenary sheets, aftermath), toasts. */
+
+const e$ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const chip = (txt, col) => `<span class="chip" style="--c:${col}">${U.esc(txt)}</span>`;
+const fchip = f => chip(FACTIONS[f].short, FACTIONS[f].color);
+const bar = (v, max, cls) => `<span class="mbar ${cls || ''}"><i style="width:${U.clamp(100 * v / max, 0, 100)}%"></i></span>`;
+const SCENES = { night: ['#1d2238', '#3b2f46'], dawn: ['#5a4632', '#b07a4a'], grey: ['#3a3a36', '#6a6458'], storm: ['#1f2a2e', '#4a5a5e'] };
+
+const UI = {
+  tab: 'company', townTab: 'board', stack: [], lastHud: 0,
+
+  init() {
+    document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { this.tab = b.dataset.tab; this.side(); });
+    e$('btnRun').onclick = () => { if (!G || G.over) return; G.running = !G.running; this.hud(); };
+    e$('btnSpeed').onclick = () => { Game.speed = Game.speed === 1 ? 2 : Game.speed === 2 ? 4 : 1; this.hud(); };
+    e$('btnMenu').onclick = () => this.menu();
+    e$('modal').addEventListener('click', ev => { if (ev.target.id === 'modal' && this.stack.length && this.top().closable) this.back(); });
+    window.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape' && this.isOpen() && this.top().closable) this.back();
+      if (ev.key === ' ' && !this.isOpen() && e$('battle').hidden && G && document.activeElement.tagName !== 'INPUT') { ev.preventDefault(); G.running = !G.running; this.hud(); }
+    });
+  },
+
+  /* ----- modal stack ----- */
+  isOpen() { return !e$('modal').hidden; },
+  top() { return this.stack[this.stack.length - 1]; },
+  open(render, opts) { this.stack.push(Object.assign({ render, closable: true }, opts || {})); this.renderModal(); },
+  replace(render, opts) { this.stack.pop(); this.open(render, opts); },
+  back() { const s = this.stack.pop(); if (s && s.onClose) s.onClose(); if (this.stack.length) this.renderModal(); else this.hideModal(); },
+  closeAll() { this.stack = []; this.hideModal(); },
+  hideModal() { e$('modal').hidden = true; e$('modalCard').className = 'card'; this.side(); this.hud(); },
+  renderModal() {
+    const s = this.top(), card = e$('modalCard');
+    card.className = 'card ' + (s.cls || '');
+    s.render(card);
+    e$('modal').hidden = false;
+    this.hud();
+  },
+  rerender() { if (this.isOpen()) this.renderModal(); },
+
+  confirm(title, text, ok, fn) {
+    this.open(c => {
+      c.innerHTML = `<h2>${U.esc(title)}</h2><p>${U.esc(text)}</p><div class="row end"><button class="btn" id="cfNo">Cancel</button><button class="btn danger" id="cfYes">${U.esc(ok)}</button></div>`;
+      e$('cfNo').onclick = () => this.back();
+      e$('cfYes').onclick = () => { this.back(); fn(); };
+    }, { cls: 'small' });
+  },
+
+  toast(text, kind) {
+    const box = e$('toasts');
+    const el = document.createElement('div');
+    el.className = 'toast k-' + (kind || 'world');
+    el.textContent = text;
+    box.prepend(el);
+    while (box.children.length > 4) box.lastChild.remove();
+    setTimeout(() => el.classList.add('out'), 6500);
+    setTimeout(() => el.remove(), 7200);
+  },
+
+  /* ----- HUD ----- */
+  hud() {
+    if (!G) return;
+    const ms = alive();
+    const mood = ms.length ? U.sum(ms, m => m.mood) / ms.length : 0;
+    const days = ms.length ? Math.floor(G.food / ms.length) : 0;
+    e$('hDay').innerHTML = `Day ${G.day} <span class="dim">${String(G.hour).padStart(2, '0')}:00</span>`;
+    e$('hCrowns').textContent = fmt(G.crowns);
+    e$('hFood').innerHTML = `${G.food} <span class="dim">${days}d</span>`;
+    e$('hFood').classList.toggle('warn', days < 3);
+    e$('hMood').textContent = moodWord(mood);
+    e$('hMood').className = mood < 35 ? 'neg' : mood >= 65 ? 'pos' : '';
+    e$('hSize').textContent = `${ms.length}/8`;
+    e$('hPay').textContent = `in ${Math.max(0, G.nextPayday - G.day)}d`;
+    const run = e$('btnRun');
+    run.textContent = G.running ? 'Pause' : (G.player.tx != null ? 'Travel' : 'Wait');
+    run.classList.toggle('on', G.running);
+    e$('btnSpeed').textContent = Game.speed + '×';
+    e$('mapHint').hidden = G.day > 2 || G.player.tx != null || this.isOpen();
+  },
+
+  /* ----- side panel ----- */
+  side() {
+    if (!G) return;
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === this.tab));
+    const el = e$('panel');
+    const active = G.contracts.filter(c => c.status === 'active' || c.status === 'done').length;
+    e$('tabContractsN').textContent = active ? active : '';
+    const perk = alive().some(m => m.perkPts > 0);
+    e$('tabCompanyN').textContent = perk ? '!' : '';
+    if (this.tab === 'company') el.innerHTML = this.companyPanel();
+    else if (this.tab === 'contracts') el.innerHTML = this.contractsPanel();
+    else if (this.tab === 'world') el.innerHTML = this.worldPanel();
+    else el.innerHTML = this.chroniclePanel();
+    el.querySelectorAll('[data-merc]').forEach(b => b.onclick = () => this.open(c => this.mercSheet(c, mercById(+b.dataset.merc))));
+    el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
+      const [type, id] = b.dataset.goto.split(':'); const P = G.player;
+      if (type === 'town') { const t = townById(+id); P.goal = { type: 'town', id: t.id }; P.tx = t.x; P.ty = t.y; }
+      else { const p = partyById(+id); if (!p) return; P.goal = { type: 'party', id: p.id }; P.tx = p.x; P.ty = p.y; }
+      G.running = true; OW.cam.follow = true; this.hud();
+    });
+  },
+
+  companyPanel() {
+    const ms = alive();
+    let h = `<div class="ph"><h3>${U.esc(G.company)}</h3><span class="dim">wages ${U.sum(ms, m => m.wage)}/wk</span></div><div class="mlist">`;
+    for (const m of ms) {
+      const mhp = mstat(m, 'mhp');
+      h += `<button class="mrow" data-merc="${m.id}">${portraitImg(mercDoll(m), 44)}
+        <span class="mmain"><b>${U.esc(m.name)}</b>${m.perkPts ? '<em class="badge">Perk</em>' : ''}<span class="dim">L${m.level} ${BACKGROUNDS[m.bg].name}${m.injuries.length ? ' · <span class="neg">' + U.esc(m.injuries[0].name) + '</span>' : ''}</span>
+        <span class="mbars">${bar(m.hp, mhp, 'hp')}<span class="dim sm">${moodWord(m.mood)}</span></span></span></button>`;
+    }
+    h += '</div>';
+    const cargo = GOOD_KEYS.filter(g => G.cargo[g] > 0).map(g => `${G.cargo[g]} ${GOODS[g].name}`).join(', ');
+    h += `<div class="pbox"><div class="kv"><span>Cargo</span><b>${cargoUsed()}/${CARGO_CAP}</b></div><div class="dim sm">${cargo || 'Empty wagon'}</div>
+      <div class="kv"><span>Stash</span><b>${G.stash.length} items</b></div><div class="dim sm">${G.stash.map(i => ITEMS[i.base].name).join(', ') || 'Nothing spare'}</div></div>`;
+    if (G.fallen.length) {
+      h += `<details class="pbox"><summary>The fallen (${G.fallen.length})</summary>${G.fallen.map(f => `<div class="fallen"><b>${U.esc(f.name)}</b><span class="dim sm">L${f.level} ${U.esc(f.bg)}, ${f.battles} battles, ${f.kills} kills. Fell day ${f.day} ${U.esc(f.where)}.</span></div>`).join('')}</details>`;
+    }
+    return h;
+  },
+
+  contractsPanel() {
+    const cs = G.contracts.filter(c => ['active', 'done'].includes(c.status));
+    let h = '<div class="ph"><h3>Contracts</h3><span class="dim">from town notice boards</span></div>';
+    if (!cs.length) h += '<p class="dim">No contracts. Visit a town and read its notice board.</p>';
+    for (const c of cs) {
+      const t = townById(c.townId);
+      const left = c.deadline - G.day;
+      let where = '';
+      if (c.status === 'done') where = `<button class="lnk" data-goto="town:${t.id}">Collect in ${U.esc(t.name)}</button>`;
+      else if (c.targetId && partyById(c.targetId)) where = `<button class="lnk" data-goto="party:${c.targetId}">Ride to target</button>`;
+      else if (c.type === 'delivery') where = `<button class="lnk" data-goto="town:${c.destId}">Ride to ${U.esc(townById(c.destId).name)}</button>`;
+      else if (c.type === 'supply') where = `<span class="dim sm">Have ${G.cargo[c.good]}/${c.qty} ${GOODS[c.good].name}</span> <button class="lnk" data-goto="town:${t.id}">${U.esc(t.name)}</button>`;
+      h += `<div class="contract ${c.status}"><div class="row sb"><b>${U.esc(c.title)}</b><span class="gold">${c.reward}</span></div>
+        <div class="dim sm">${fchip(c.issuer)} ${c.status === 'done' ? '<span class="pos">Complete</span>' : `${left} day${left === 1 ? '' : 's'} left`}</div>${where}</div>`;
+    }
+    const old = G.contracts.filter(c => ['failed', 'void', 'paid'].includes(c.status)).slice(-4);
+    if (old.length) h += '<div class="dim sm hist">' + old.map(c => `${c.status === 'paid' ? 'Paid' : c.status === 'failed' ? 'Failed' : 'Void'}: ${U.esc(c.title)}`).join('<br>') + '</div>';
+    return h;
+  },
+
+  worldPanel() {
+    let h = '<div class="ph"><h3>The Ashen Marches</h3></div>';
+    for (const f of MAJOR) {
+      const F = FACTIONS[f], towns = G.towns.filter(t => t.owner === f);
+      const troops = U.sum(towns, t => t.garrison) + U.sum(G.parties.filter(p => p.faction === f && p.kind !== 'caravan'), p => p.strength);
+      const rels = MAJOR.filter(o => o !== f).map(o => { const d = diplo(f, o); return `<span class="rel ${d}">${d === 'war' ? 'War' : d === 'alliance' ? 'Allied' : 'Peace'}: ${FACTIONS[o].short}</span>`; }).join('');
+      const rep = G.rep[f];
+      h += `<div class="fac" style="--c:${F.color}"><div class="row sb"><b>${F.name}</b><span class="dim sm">${towns.length} towns · ~${Math.round(troops)} troops</span></div>
+        <div class="rels">${rels}</div>
+        <div class="kv sm"><span>Your standing</span><b class="${rep <= -40 ? 'neg' : rep >= 30 ? 'pos' : ''}">${rep <= -40 ? 'Enemy' : rep < -10 ? 'Distrusted' : rep < 30 ? 'Neutral' : rep < 60 ? 'Trusted' : 'Honoured'} (${rep})</b></div>
+        <div class="dim sm">${towns.map(t => U.esc(t.name)).join(', ') || 'No holdings'}</div></div>`;
+    }
+    const rv = G.rivals.filter(r => r.met || !r.alive);
+    if (rv.length) {
+      h += '<div class="ph"><h3>Rivals</h3></div>';
+      for (const r of rv) h += `<div class="rival">${portraitImg(Object.assign({}, r.look, { weapon: 'sword', armor: r.level >= 4 ? 'scale' : r.level >= 2 ? 'mail' : 'gambeson', helmet: r.level >= 5 ? 'greathelm' : r.level >= 3 ? 'kettle' : 'cap', shield: null, tabard: '#3a2f28' }), 40)}
+        <span><b>${U.esc(r.name)}</b><span class="dim sm">${r.alive ? `${rivalTitle(r)}, level ${r.level} · escaped you ${r.escapes}×${r.wins ? ', beat you ' + r.wins + '×' : ''}` : U.esc(r.fate)}</span>${r.scars.length ? `<span class="dim sm">${U.esc(r.scars.join(', '))}</span>` : ''}</span></div>`;
+    }
+    h += '<div class="ph"><h3>Towns</h3></div><div class="towns">';
+    for (const t of G.towns) {
+      const st = t.siege ? '<span class="neg">Besieged</span>' : t.raidedUntil > G.day ? '<span class="neg">Sacked</span>' : '';
+      h += `<button class="trow" data-goto="town:${t.id}"><span class="dot" style="--c:${FACTIONS[t.owner].color}"></span><b>${U.esc(t.name)}</b><span class="dim sm">${TOWN_KINDS[t.kind].label}</span>${st}${bar(t.prosperity, 100, 'pros')}</button>`;
+    }
+    return h + '</div>';
+  },
+
+  chroniclePanel() {
+    return '<div class="ph"><h3>Chronicle</h3></div><div class="chron">' + G.log.slice(0, 80).map(l => `<div class="ln k-${l.k}"><span class="dim sm">D${l.d}</span> ${U.esc(l.t)}</div>`).join('') + '</div>';
+  },
+
+  /* ----- mercenary sheet ----- */
+  mercSheet(c, m, opts) {
+    opts = opts || {};
+    if (!m) { this.back(); return; }
+    const hiring = opts.hire;
+    const st = k => mstat(m, k);
+    const next = XP_LEVELS[m.level] || null;
+    const stats = [['Hitpoints', `${m.hp}/${st('mhp')}`], ['Melee', st('melee')], ['Ranged', st('ranged')], ['Defence', st('def')], ['Resolve', st('resolve')], ['Movement', st('move')], ['Armour', `${st('armor')} body / ${st('helm')} head`], ['Shield', st('shield') || '–']];
+    let h = `<div class="sheet-head">${portraitImg(mercDoll(m), 96, 'pt big')}<div><h2>${U.esc(m.name)}</h2>
+      <div class="dim">Level ${m.level} ${BACKGROUNDS[m.bg].name} · ${m.wage} crowns/week${hiring ? '' : ` · ${moodWord(m.mood)} (${m.mood})`}</div>
+      <p class="blurb">${U.esc(BACKGROUNDS[m.bg].blurb)}</p>
+      ${next ? `<div class="xp">${bar(m.xp - XP_LEVELS[m.level - 1], next - XP_LEVELS[m.level - 1], 'xpb')}<span class="dim sm">${m.xp}/${next} xp</span></div>` : ''}
+      ${hiring ? '' : `<div class="dim sm">${m.battles} battles · ${m.kills} kills · with the company ${G.day - m.joined} days</div>`}</div></div>`;
+    h += `<div class="stats">${stats.map(s => `<div><span class="dim">${s[0]}</span><b>${s[1]}</b></div>`).join('')}</div>`;
+    h += `<div class="sect"><h4>Traits</h4><div class="chips">${m.traits.map(t => `<span class="trait" title="${U.esc(TRAITS[t].desc)}"><b>${TRAITS[t].name}</b> ${U.esc(TRAITS[t].desc)}</span>`).join('') || '<span class="dim">Unremarkable</span>'}</div></div>`;
+    if (m.injuries.length || m.scars.length) h += `<div class="sect"><h4>Wounds</h4><div class="chips">${m.injuries.map(i => `<span class="trait neg"><b>${U.esc(i.name)}</b> ${i.until - G.day} days</span>`).join('')}${m.scars.map(s => `<span class="trait neg"><b>${U.esc(s.name)}</b> permanent</span>`).join('')}</div></div>`;
+    if (m.perks.length) h += `<div class="sect"><h4>Perks</h4><div class="chips">${m.perks.map(p => `<span class="trait pos"><b>${PERKS[p].name}</b> ${U.esc(PERKS[p].desc)}</span>`).join('')}</div></div>`;
+    if (m.perkPts > 0 && !hiring) {
+      const ch = perkChoices(m);
+      h += `<div class="sect perkpick"><h4>Choose a perk <span class="badge">${m.perkPts}</span></h4><div class="perks">${[1, 2, 3].map(tier => {
+        const all = Object.keys(PERKS).filter(k => PERKS[k].tier === tier);
+        return `<div class="tier"><span class="dim sm">Tier ${tier} · level ${PERK_TIER_LEVEL[tier]}+</span>${all.map(k => {
+          const has = m.perks.includes(k), ok = ch.includes(k);
+          return `<button class="perk${has ? ' has' : ''}" data-perk="${k}" ${ok ? '' : 'disabled'}><b>${PERKS[k].name}</b><small>${U.esc(PERKS[k].desc)}</small></button>`;
+        }).join('')}</div>`;
+      }).join('')}</div></div>`;
+    }
+    if (m.history.length) h += `<div class="sect"><h4>History</h4><ul class="hist">${m.history.map(x => `<li>${U.esc(x)}</li>`).join('')}</ul></div>`;
+    h += `<div class="sect"><h4>Gear</h4><div class="gear">${['weapon', 'armor', 'helmet', 'shield'].map(slot => {
+      const it = m[slot], d = idef(it);
+      const alts = hiring ? [] : G.stash.filter(s => ITEMS[s.base].slot === slot);
+      return `<div class="slot"><span class="dim sm">${SLOT_NAMES[slot]}</span><b>${d ? d.name : '—'}</b><span class="dim sm">${d ? itemStats(it.base) : ''}</span>
+        ${hiring ? '' : `<div class="slot-acts">${alts.map(a => `<button class="btn tiny" data-equip="${a.id}">${ITEMS[a.base].name}</button>`).join('')}${it ? `<button class="btn tiny ghost" data-unequip="${slot}">Unequip</button>` : ''}</div>`}</div>`;
+    }).join('')}</div></div>`;
+    h += `<div class="row end">${hiring ? `<button class="btn" id="msBack">Back</button>` : `<button class="btn danger ghost" id="msDismiss">Dismiss</button><button class="btn primary" id="msBack">Done</button>`}</div>`;
+    c.innerHTML = h;
+    e$('msBack').onclick = () => this.back();
+    if (!hiring) {
+      e$('msDismiss').onclick = () => this.confirm(`Dismiss ${m.name}?`, 'They leave the company for good and take their equipped gear.', 'Dismiss', () => { removeMerc(m, 'was dismissed from the company'); this.back(); });
+      c.querySelectorAll('[data-perk]').forEach(b => b.onclick = () => {
+        const k = b.dataset.perk; m.perks.push(k); m.perkPts--; if (k === 'brawny') m.hp += 12;
+        addLog(`${m.name} learned ${PERKS[k].name}.`, 'company'); this.rerender();
+      });
+      c.querySelectorAll('[data-equip]').forEach(b => b.onclick = () => { const msg = equip(m, +b.dataset.equip); if (msg) this.toast(msg); this.rerender(); });
+      c.querySelectorAll('[data-unequip]').forEach(b => b.onclick = () => { const s = b.dataset.unequip; G.stash.push(m[s]); m[s] = null; this.rerender(); });
+    }
+  },
+
+  /* ----- events ----- */
+  showEvent(e, c) {
+    G.running = false;
+    this.open(card => {
+      const sc = SCENES[e.scene] || SCENES.grey;
+      const star = c.m ? portraitImg(mercDoll(c.m), 128, 'pt ev-pt') : '';
+      const co = c.b ? portraitImg(mercDoll(c.b), 96, 'pt ev-pt2') : '';
+      card.innerHTML = `<div class="ev-art" style="--a:${sc[0]};--b:${sc[1]}"><div class="ev-moon"></div><div class="ev-ground"></div>${co}${star}<h2>${U.esc(e.title)}</h2></div>
+        <div class="ev-body"><p>${U.esc(e.text(c))}</p><div class="choices">${e.choices.map((ch, i) => {
+          const k = ch.check && ch.check(c);
+          const label = typeof ch.label === 'function' ? ch.label(c) : ch.label;
+          return `<button class="choice" data-i="${i}">${U.esc(label)}${k ? `<span class="check">${U.esc(k.m.name.split(' ')[0])} · ${STAT_LABEL[k.stat]} ${k.p}%</span>` : ''}</button>`;
+        }).join('')}</div></div>`;
+      card.querySelectorAll('.choice').forEach(b => b.onclick = () => {
+        const r = Events.resolveChoice(e, c, e.choices[+b.dataset.i]);
+        card.querySelector('.ev-body').innerHTML = `${r.check ? `<div class="roll ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'Success' : 'Failure'} · ${U.esc(r.check.m.name)} (${r.check.p}%)</div>` : ''}<p>${U.esc(r.text)}</p><div class="row end"><button class="btn primary" id="evOk">Continue</button></div>`;
+        e$('evOk').onclick = () => { this.closeAll(); if (G.player.tx != null) G.running = true; };
+        this.side();
+      });
+    }, { cls: 'event', closable: false });
+  },
+
+  /* ----- encounters ----- */
+  openEncounter(enc) {
+    const p = enc.party;
+    G.running = false;
+    const hostileP = hostile(p.faction, 'player');
+    const r = p.rivalId && rivalById(p.rivalId);
+    const sample = r ? unitFromRival(r) : enemyUnitsFor(Object.assign({}, p, { rivalId: null, strength: 1 }))[0];
+    const est = U.clamp(Math.round(p.strength * (p.kind === 'camp' ? 0.7 : 0.85)), 2, 11);
+    const terrain = onRoad(p.x, p.y) ? 'road' : terrainAt(p.x, p.y);
+    const retreatP = Math.round(100 * U.clamp(0.6 + (9 - p.speed) * 0.06 - (p.kind === 'rival' ? 0.2 : 0), 0.15, 0.9));
+    this.open(c => {
+      let desc;
+      if (r) desc = r.met ? `${r.name} again. ${r.escapes ? 'They wear the scars you gave them' + (r.scars.length ? ' (' + r.scars[r.scars.length - 1].toLowerCase() + ')' : '') + '.' : ''} ${rivalTitle(r)} now, with a bigger band and better steel.` : `The band is led by ${r.name}, a ${rivalTitle(r).toLowerCase()} with a reputation along these roads.`;
+      else if (p.kind === 'camp') desc = 'A palisade of sharpened stakes, smoke from cookfires, and lookouts already shouting.';
+      else if (p.kind === 'den') desc = 'Bones litter the mouth of a cave. Yellow eyes in the dark.';
+      else if (p.kind === 'wolves') desc = 'The pack spreads out through the grass, circling.';
+      else if (p.kind === 'caravan') desc = `Wagons heavy with ${Object.keys(p.cargo || {}).map(g => GOODS[g].name.toLowerCase()).join(', ') || 'goods'}, and hired guards watching you.`;
+      else if (p.kind === 'warband') desc = `A ${FACTIONS[p.faction].short} army on the march, banners high.${p.state === 'siege' ? ' They are besieging the town. Its garrison would sally out to help you.' : ''}`;
+      else if (p.kind === 'rival') desc = 'They have been following your trail for days.';
+      else if (p.kind === 'raiders') desc = 'A ragged band of brigands fanning out through the brush to cut you off. They look hungry.';
+      else desc = `A ${PARTY_KINDS[p.kind].label.toLowerCase()} flying ${FACTIONS[p.faction].name} colours.`;
+      const warn = MAJOR.includes(p.faction) && !hostileP ? `<div class="warnbox">${FACTIONS[p.faction].name} is not at war with you. Attacking will cost you standing with them (−30) and may make them hunt you.${p.kind === 'caravan' ? ' The town that sent it will suffer.' : ''}</div>` : '';
+      c.innerHTML = `<div class="enc-head">${portraitImg(sample.doll, 104, 'pt big')}<div><h2>${U.esc(partyLabel(p))}</h2>
+        <div class="row wrap">${chip(FACTIONS[p.faction].name, FACTIONS[p.faction].color)}${hostileP ? '<span class="neg">Hostile</span>' : '<span class="pos">Not hostile</span>'}</div>
+        <p>${U.esc(desc)}</p></div></div>
+        <div class="stats three"><div><span class="dim">Strength</span><b>${strengthWord(p)}</b></div><div><span class="dim">Fighters</span><b>about ${est}</b></div><div><span class="dim">Ground</span><b>${TERRAIN_NAMES[terrain]}</b></div></div>
+        ${warn}
+        <div class="row end">${hostileP && !enc.initiated ? `<button class="btn" id="enLeave">Try to slip away (${retreatP}%)</button>` : '<button class="btn" id="enLeave">Leave them be</button>'}
+        <button class="btn primary" id="enFight">${hostileP ? 'Attack' : 'Attack anyway'}</button></div>`;
+      e$('enFight').onclick = () => { this.closeAll(); Game.fight(p); };
+      e$('enLeave').onclick = () => {
+        G.player.goal = null; G.player.tx = G.player.ty = null;
+        if (hostileP && !enc.initiated && !U.chance(retreatP / 100)) { this.closeAll(); this.toast('They cut off your escape. To arms!', 'battle'); Game.fight(p); return; }
+        p.ignoreUntil = hourAbs() + 8;
+        this.closeAll();
+      };
+    }, { cls: 'enc', closable: false });
+  },
+
+  /* ----- towns ----- */
+  openTown(t, msgs) {
+    G.running = false;
+    if (hostile(t.owner, 'player')) {
+      this.open(c => {
+        c.innerHTML = `<h2>${U.esc(t.name)}</h2><p>The gates are barred. Crossbows track you from the walls. ${FACTIONS[t.owner].name} considers your company an enemy.</p><div class="row end"><button class="btn primary" id="tLeave">Ride on</button></div>`;
+        e$('tLeave').onclick = () => { G.player.goal = null; this.closeAll(); };
+      }, { cls: 'small' });
+      return;
+    }
+    this.townMsgs = msgs || [];
+    this.open(c => this.townScreen(c, t), { cls: 'town', onClose: () => { G.player.goal = { type: 'town', id: t.id, arrived: true }; Game.save(); } });
+  },
+
+  townScreen(c, t) {
+    const tabs = [['board', 'Notice board'], ['market', 'Market'], ['recruit', 'Recruits'], ['armory', 'Armoury'], ['tavern', 'Tavern']];
+    const st = [];
+    if (t.siege) st.push('<span class="neg">Under siege</span>');
+    if (t.raidedUntil > G.day) st.push(`<span class="neg">Sacked, recovering for ${t.raidedUntil - G.day} days</span>`);
+    const due = G.contracts.filter(k => k.status === 'done' && k.townId === t.id);
+    let h = `<div class="town-head" style="--c:${FACTIONS[t.owner].color}"><div><h2>${U.esc(t.name)}</h2><div class="row wrap">${fchip(t.owner)}<span class="dim">${TOWN_KINDS[t.kind].label}</span><span class="dim">Garrison ${t.garrison}</span><span class="dim">Prosperity ${Math.round(t.prosperity)}</span>${st.join('')}</div></div><button class="btn" id="tClose">Leave town</button></div>`;
+    if (this.townMsgs.length) h += `<div class="okbox">${this.townMsgs.map(U.esc).join('<br>')}</div>`;
+    if (due.length) h += `<div class="okbox">${due.map(k => `<div class="row sb"><span>${U.esc(k.title)}: complete</span><button class="btn primary tiny" data-collect="${k.id}">Collect ${k.reward} crowns</button></div>`).join('')}</div>`;
+    h += `<div class="ttabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" class="${this.townTab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tbody">`;
+    h += this['town_' + this.townTab](t);
+    h += '</div>';
+    c.innerHTML = h;
+    e$('tClose').onclick = () => this.back();
+    c.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { this.townTab = b.dataset.ttab; this.townMsgs = []; this.rerender(); });
+    c.querySelectorAll('[data-collect]').forEach(b => b.onclick = () => { turnIn(G.contracts.find(k => k.id === +b.dataset.collect)); this.rerender(); });
+    this.bindTown(c, t);
+  },
+
+  town_board(t) {
+    let h = '';
+    const supply = G.contracts.filter(k => k.status === 'active' && k.type === 'supply' && k.townId === t.id);
+    for (const k of supply) h += `<div class="offer"><div class="row sb"><b>${U.esc(k.title)}</b><span class="gold">${k.reward}</span></div><div class="dim sm">You carry ${G.cargo[k.good]}/${k.qty} ${GOODS[k.good].name}</div><button class="btn primary tiny" data-deliver="${k.id}" ${G.cargo[k.good] >= k.qty ? '' : 'disabled'}>Hand over</button></div>`;
+    if (!t.board.length) h += `<p class="dim">The board is bare${t.siege ? ': nobody posts work in a town under siege' : ''}. New notices go up in ${Math.max(1, t.boardDay - G.day)} days.</p>`;
+    const activeN = G.contracts.filter(k => k.status === 'active').length;
+    for (const o of t.board) {
+      const typ = { lair: 'Lair', bounty: 'Bounty', war: 'War', supply: 'Supply', delivery: 'Courier' }[o.type];
+      const tp = o.targetId && partyById(o.targetId);
+      const dist = tp ? Math.round(U.dist(tp, t)) : o.destId != null ? Math.round(U.dist(townById(o.destId), t)) : 0;
+      h += `<div class="offer ${o.type}"><div class="row sb"><b>${U.esc(o.title)}</b><span class="gold">${o.reward} crowns</span></div>
+        <div class="row wrap sm"><span class="tag t-${o.type}">${typ}</span>${fchip(o.issuer)}<span class="dim">${o.days} days</span>${dist ? `<span class="dim">${Math.round(dist / 9 / 24 * 10) / 10} days' ride</span>` : ''}${tp ? `<span class="dim">${strengthWord(tp)}</span>` : ''}</div>
+        <p>${U.esc(o.desc)}</p><button class="btn primary tiny" data-accept="${o.id}" ${activeN >= 4 ? 'disabled title="At most 4 active contracts"' : ''}>Accept</button></div>`;
+    }
+    return h;
+  },
+  town_market(t) {
+    let h = `<div class="row sb"><span class="dim">Cargo ${cargoUsed()}/${CARGO_CAP} · Crowns <b class="gold">${fmt(G.crowns)}</b></span><span class="dim sm">Prices move with supply. Arrows compare to the region.</span></div>
+      <div class="scroll"><table class="mkt"><thead><tr><th>Good</th><th>Stock</th><th>Buy</th><th>Sell</th><th>Have</th><th></th></tr></thead><tbody>`;
+    for (const g of GOOD_KEYS) {
+      const p = priceOf(t, g), s = sellPriceOf(t, g), avg = avgPrice(g);
+      const tr = p > avg * 1.15 ? '<span class="neg">▲</span>' : p < avg * 0.85 ? '<span class="pos">▼</span>' : '';
+      h += `<tr><td><b>${GOODS[g].name}</b></td><td>${Math.round(t.stock[g])}</td><td>${p} ${tr}</td><td>${s}</td><td>${G.cargo[g]}</td>
+        <td class="acts"><button class="btn tiny" data-buy="${g}:1">+1</button><button class="btn tiny" data-buy="${g}:5">+5</button><button class="btn tiny" data-sell="${g}:1" ${G.cargo[g] ? '' : 'disabled'}>−1</button><button class="btn tiny" data-sell="${g}:99" ${G.cargo[g] ? '' : 'disabled'}>Sell all</button></td></tr>`;
+    }
+    const fp = foodPrice(t), ms = alive().length;
+    h += `</tbody></table></div><div class="pbox row sb wrap"><span><b>Provisions</b> <span class="dim">${fp} crowns each · you have ${G.food} (${ms ? Math.floor(G.food / ms) : 0} days)</span></span>
+      <span class="acts"><button class="btn tiny" data-food="5">+5</button><button class="btn tiny" data-food="10">+10</button><button class="btn tiny" data-food="25">+25</button></span></div>`;
+    return h;
+  },
+  town_recruit(t) {
+    if (!t.recruits.length) return '<p class="dim">Nobody here is looking for work. Check back in a few days.</p>';
+    const full = alive().length >= 8;
+    return `<p class="dim sm">${full ? 'Your company is full (8).' : 'Hire cost is paid now; wages weekly.'}</p><div class="recruits">` + t.recruits.map((m, i) => {
+      const cost = hireCost(m);
+      return `<div class="recruit">${portraitImg(mercDoll(m), 64)}<div><b>${U.esc(m.name)}</b><div class="dim sm">L${m.level} ${BACKGROUNDS[m.bg].name} · ${m.traits.map(x => TRAITS[x].name).join(', ')}</div>
+        <div class="dim sm">Mel ${mstat(m, 'melee')} · Rng ${mstat(m, 'ranged')} · HP ${mstat(m, 'mhp')} · Res ${mstat(m, 'resolve')} · ${ITEMS[m.weapon.base].name}</div>
+        <div class="row wrap"><span class="gold">${cost} crowns</span><span class="dim sm">${m.wage}/week</span><button class="btn tiny" data-inspect="${i}">Inspect</button><button class="btn primary tiny" data-hire="${i}" ${full || G.crowns < cost ? 'disabled' : ''}>Hire</button></div></div></div>`;
+    }).join('') + '</div>';
+  },
+  town_armory(t) {
+    const g = gearFactor(t, 'sword');
+    let h = `<p class="dim sm">${g > 1.25 ? `<span class="neg">Iron is scarce around here: metal gear costs ×${g.toFixed(1)}.</span>` : g < 0.9 ? `<span class="pos">Iron is cheap around here: metal gear costs ×${g.toFixed(1)}.</span>` : 'Prices are about normal.'} ${TOWN_KINDS[t.kind].smith ? '' : 'No proper smithy; only basic gear.'}</p><div class="items">`;
+    if (!t.shop.length) h += '<p class="dim">Sold out.</p>';
+    for (const it of t.shop) {
+      const p = itemBuyPrice(t, it.base);
+      h += `<div class="item"><b>${ITEMS[it.base].name}</b><span class="dim sm">${SLOT_NAMES[ITEMS[it.base].slot]} · ${itemStats(it.base)}</span><button class="btn tiny" data-ibuy="${it.id}" ${G.crowns < p ? 'disabled' : ''}>Buy ${p}</button></div>`;
+    }
+    h += '</div><h4>Your stash</h4><div class="items">';
+    if (!G.stash.length) h += '<p class="dim">Empty. Spare gear from battles ends up here; equip it from a mercenary\'s sheet.</p>';
+    for (const it of G.stash) h += `<div class="item"><b>${ITEMS[it.base].name}</b><span class="dim sm">${SLOT_NAMES[ITEMS[it.base].slot]} · ${itemStats(it.base)}</span><button class="btn tiny" data-isell="${it.id}">Sell ${itemSellPrice(t, it.base)}</button></div>`;
+    return h + '</div>';
+  },
+  town_tavern(t) {
+    const ms = alive(), cost = ms.length * 4;
+    const hurt = ms.filter(m => m.hp < mstat(m, 'mhp') || m.injuries.length).length;
+    const rumours = this.rumours(t);
+    return `<div class="pbox"><b>Rest a day</b><p class="dim sm">Beds, hot food and a surgeon. Wounded heal twice as fast. ${hurt} of ${ms.length} need it. The world keeps turning while you rest.</p>
+      <button class="btn primary tiny" id="tRest" ${G.crowns < cost ? 'disabled' : ''}>Rest for ${cost} crowns</button></div>
+      <div class="pbox"><b>Talk at the bar</b>${rumours.map(r => `<p class="rumour">“${U.esc(r)}”</p>`).join('')}</div>`;
+  },
+  rumours(t) {
+    const out = [];
+    const seed = G.day * 31 + t.id;
+    const wars = MAJOR.flatMap((a, i) => MAJOR.slice(i + 1).filter(b => diplo(a, b) === 'war').map(b => [a, b]));
+    if (wars.length) { const [a, b] = wars[seed % wars.length]; out.push(`${FACTIONS[a].name} and ${FACTIONS[b].name} are still at each other's throats. Good time to be a sword for hire.`); }
+    for (const f of MAJOR) { const wb = partyById(G.factions[f].warband); if (wb && wb.target) { out.push(`They say the ${FACTIONS[f].short} warband is heading for ${townById(wb.target.id).name}.`); break; } }
+    const rv = G.rivals.find(r => r.alive && r.partyId);
+    if (rv) { const p = partyById(rv.partyId); if (p) out.push(`${rv.name} was seen ${regionName(p)}. Nasty piece of work.`); }
+    let best = null; for (const g of GOOD_KEYS) for (const o of G.towns) { const pr = priceOf(o, g) / GOODS[g].base; if (!best || pr > best.pr) best = { g, o, pr }; }
+    if (best && best.pr > 1.4) out.push(`${best.o.name} would pay through the nose for ${GOODS[best.g].name.toLowerCase()} right now.`);
+    const camp = G.parties.find(p => p.kind === 'camp' && !p.revealed && U.dist(p, t) < 400);
+    if (camp && seed % 2 === 0) { camp.revealed = true; out.push(`There's a brigand camp ${regionName(camp)}. I've marked it on your map, free of charge.`); }
+    if (!out.length) out.push('Quiet times. Too quiet, if you ask me.');
+    return out.slice(0, 3);
+  },
+
+  bindTown(c, t) {
+    const q = s => c.querySelectorAll(s);
+    q('[data-accept]').forEach(b => b.onclick = () => { const o = t.board.find(x => x.id === +b.dataset.accept); const err = acceptContract(t, o); if (err) this.toast(err); this.rerender(); this.side(); });
+    q('[data-deliver]').forEach(b => b.onclick = () => { const k = G.contracts.find(x => x.id === +b.dataset.deliver); G.cargo[k.good] -= k.qty; t.stock[k.good] += k.qty; k.status = 'done'; turnIn(k); this.rerender(); this.side(); });
+    q('[data-buy]').forEach(b => b.onclick = () => {
+      const [g, n] = b.dataset.buy.split(':'); let bought = 0;
+      for (let i = 0; i < +n; i++) { const p = priceOf(t, g); if (G.crowns < p || cargoUsed() >= CARGO_CAP || t.stock[g] < 1) break; G.crowns -= p; t.stock[g]--; G.cargo[g]++; bought++; }
+      if (!bought) this.toast(cargoUsed() >= CARGO_CAP ? 'The wagon is full.' : G.crowns < priceOf(t, g) ? 'Not enough crowns.' : 'Sold out.');
+      this.rerender();
+    });
+    q('[data-sell]').forEach(b => b.onclick = () => {
+      const [g, n] = b.dataset.sell.split(':'); let got = 0;
+      for (let i = 0; i < +n && G.cargo[g] > 0; i++) { const p = sellPriceOf(t, g); G.crowns += p; got += p; t.stock[g]++; G.cargo[g]--; }
+      if (got) { G.stats.earned += got; }
+      this.rerender();
+    });
+    q('[data-food]').forEach(b => b.onclick = () => {
+      const n = +b.dataset.food, p = foodPrice(t);
+      const can = Math.min(n, Math.floor(G.crowns / p));
+      if (!can) { this.toast('Not enough crowns.'); return; }
+      G.crowns -= can * p; G.food += can; t.stock.grain = Math.max(0, t.stock.grain - can / 4); this.rerender();
+    });
+    q('[data-hire]').forEach(b => b.onclick = () => {
+      const m = t.recruits[+b.dataset.hire], cost = hireCost(m);
+      if (G.crowns < cost || alive().length >= 8) return;
+      G.crowns -= cost; m.joined = G.day; addHistory(m, `Joined ${G.company} in ${t.name}`);
+      G.roster.push(m); t.recruits = t.recruits.filter(x => x !== m);
+      addLog(`${m.name} (${BACKGROUNDS[m.bg].name}) joined the company in ${t.name}.`, 'company');
+      this.rerender();
+    });
+    q('[data-inspect]').forEach(b => b.onclick = () => { const m = t.recruits[+b.dataset.inspect]; this.open(cc => this.mercSheet(cc, m, { hire: true })); });
+    q('[data-ibuy]').forEach(b => b.onclick = () => { const it = t.shop.find(x => x.id === +b.dataset.ibuy), p = itemBuyPrice(t, it.base); if (G.crowns < p) return; G.crowns -= p; G.stash.push(it); t.shop = t.shop.filter(x => x !== it); this.toast(`${ITEMS[it.base].name} added to the stash. Equip it from a mercenary's sheet.`); this.rerender(); });
+    q('[data-isell]').forEach(b => b.onclick = () => { const it = G.stash.find(x => x.id === +b.dataset.isell); G.crowns += itemSellPrice(t, it.base); G.stash = G.stash.filter(x => x !== it); this.rerender(); });
+    const rest = c.querySelector('#tRest');
+    if (rest) rest.onclick = () => {
+      const cost = alive().length * 4; if (G.crowns < cost) return;
+      G.crowns -= cost;
+      G.player.goal = { type: 'town', id: t.id, arrived: true };
+      for (let i = 0; i < 24; i++) { const d = G.day; tickHour(); if (G.day !== d) for (const m of alive()) { m.hp = Math.min(mstat(m, 'mhp'), m.hp + 12); for (const inj of m.injuries) inj.until -= 1; } }
+      this.townMsgs = ['The company rests. Wounds are dressed and bellies filled.'];
+      this.rerender(); this.side();
+    };
+  },
+
+  /* ----- aftermath ----- */
+  showAftermath(rep) {
+    this.open(c => {
+      const rows = rep.mercs.map(r => {
+        const m = r.m;
+        const status = r.died ? `<span class="neg">Killed${r.killer ? '' : ''}</span>` : r.injury ? `<span class="neg">${U.esc(r.injury)}</span>` : `<span class="dim">${m.hp}/${mstat(m, 'mhp')} hp</span>`;
+        return `<div class="am-row ${r.died ? 'dead' : ''}">${portraitImg(mercDoll(m), 44)}<span><b>${U.esc(m.name)}</b>${status}</span><span class="dim sm">${r.died ? '' : `+${r.xp} xp${r.kills ? ` · ${r.kills} kill${r.kills > 1 ? 's' : ''}` : ''}`}</span>${r.levels ? '<em class="badge">Level up</em>' : ''}${r.scar ? `<span class="neg sm">${U.esc(r.scar)}</span>` : ''}</div>`;
+      }).join('');
+      const loot = [];
+      if (rep.crowns) loot.push(`<b class="gold">${rep.crowns} crowns</b>`);
+      for (const it of rep.items) loot.push(ITEMS[it.base].name);
+      for (const cg of rep.cargo || []) loot.push(cg);
+      c.innerHTML = `<div class="am-head ${rep.victory ? 'win' : 'loss'}"><h2>${rep.victory ? 'Victory' : rep.retreated ? 'Retreat' : 'Defeat'}</h2><span class="dim">${U.esc(rep.partyName)} · ${U.esc(rep.place)}</span></div>
+        <div class="am-list">${rows}</div>
+        ${loot.length ? `<div class="pbox"><h4>Spoils</h4><div>${loot.join(' · ')}</div>${rep.items.length ? '<div class="dim sm">Gear goes to the stash. Equip it from a mercenary\'s sheet or sell it in town.</div>' : ''}</div>` : ''}
+        ${rep.lines.length ? `<div class="pbox"><h4>Consequences</h4>${rep.lines.map(l => `<p>${U.esc(l)}</p>`).join('')}</div>` : ''}
+        <div class="row end"><button class="btn primary" id="amOk">${G.over ? 'Read the last page' : 'Break camp'}</button></div>`;
+      e$('amOk').onclick = () => { this.closeAll(); if (G.over) this.gameOver(); };
+    }, { cls: 'after', closable: false });
+  },
+
+  gameOver() {
+    this.open(c => {
+      c.innerHTML = `<h2>${U.esc(G.company)} is no more</h2><p>The last of your company lies in the mud ${U.esc(G.fallen.length ? G.fallen[G.fallen.length - 1].where : '')}. The Marches go on without you: banners rise and fall, caravans roll, and somewhere a brigand tells the story of how they broke you.</p>
+        <div class="stats three"><div><span class="dim">Days</span><b>${G.day}</b></div><div><span class="dim">Battles won</span><b>${G.stats.wins}/${G.stats.battles}</b></div><div><span class="dim">Crowns earned</span><b>${fmt(G.stats.earned)}</b></div></div>
+        <div class="pbox"><h4>The fallen</h4>${G.fallen.map(f => `<div class="fallen"><b>${U.esc(f.name)}</b> <span class="dim sm">L${f.level} ${U.esc(f.bg)} · ${f.kills} kills · day ${f.day}</span></div>`).join('')}</div>
+        <div class="row end"><button class="btn primary" id="goNew">Raise a new company</button></div>`;
+      e$('goNew').onclick = () => { Game.wipe(); this.closeAll(); this.intro(); };
+    }, { closable: false });
+  },
+
+  intro() {
+    const hasSave = Game.hasSave();
+    this.open(c => {
+      c.innerHTML = `<div class="intro-art"><canvas id="introCv" width="640" height="220"></canvas><h1>Ashen Marches</h1></div>
+        <p>Three powers fight over a broken frontier: the old nobility of <b style="color:${FACTIONS.valcrest.color}">House Valcrest</b>, the coin-fat <b style="color:${FACTIONS.guild.color}">Gilded Compact</b>, and the orc-kin of the <b style="color:${FACTIONS.blackmaw.color}">Blackmaw Clan</b>. They wage their wars whether you watch or not. Brigands bleed the roads, prices swing with every sacked mine, and every soldier you hire can die for good.</p>
+        <p class="dim sm">Click the map to travel. Towns have contracts, trade, recruits and gear. Fights play out on a tactical grid: use terrain, flank, and know when to run.</p>
+        <label class="field">Name your company <input id="coName" maxlength="32" value="The Ashen Company" autocomplete="off"></label>
+        <div class="row end">${hasSave ? '<button class="btn" id="inCont">Continue saved company</button>' : ''}<button class="btn primary" id="inNew">${hasSave ? 'Start over' : 'Ride out'}</button></div>`;
+      drawIntro(e$('introCv'));
+      e$('inNew').onclick = () => { const n = e$('coName').value.trim() || 'The Ashen Company'; Game.begin(n); };
+      if (hasSave) e$('inCont').onclick = () => { if (Game.load()) this.closeAll(); else this.toast('That save could not be read.'); };
+    }, { cls: 'intro', closable: false });
+  },
+
+  menu() {
+    this.open(c => {
+      c.innerHTML = `<h2>Camp</h2><p class="dim">The game saves on its own whenever you leave a town or finish a battle.</p>
+        <div class="col"><button class="btn" id="mSave">Save now</button><button class="btn" id="mHelp">How to play</button><button class="btn danger ghost" id="mNew">Abandon this company</button><button class="btn primary" id="mBack">Back to the road</button></div>`;
+      e$('mSave').onclick = () => { Game.save(); this.toast('Saved.'); this.back(); };
+      e$('mHelp').onclick = () => this.replace(cc => { cc.innerHTML = HELP_HTML + '<div class="row end"><button class="btn primary" id="hOk">Got it</button></div>'; e$('hOk').onclick = () => this.back(); });
+      e$('mNew').onclick = () => this.confirm('Abandon this company?', 'Your save will be deleted and a new campaign begins.', 'Abandon', () => { Game.wipe(); this.closeAll(); this.intro(); });
+      e$('mBack').onclick = () => this.back();
+    }, { cls: 'small' });
+  },
+};
+
+const HELP_HTML = `<h2>How to play</h2>
+<h4>On the map</h4><p>Click anywhere to travel; click a town to enter it; click a party to approach it. Time only passes while you travel or wait (space bar). Drag and scroll to look around when zoomed in.</p>
+<h4>Upkeep</h4><p>Each mercenary eats one ration a day and draws a weekly wage. Hungry or unpaid companies sulk, and unhappy mercenaries desert.</p>
+<h4>The world</h4><p>Factions raise warbands, besiege and capture towns, and sign truces on their own. Brigands raid caravans and sack villages, which crashes that town's output and drives up prices nearby. Iron shortages make weapons and armour dearer.</p>
+<h4>Battle</h4><p>Select a soldier, click a highlighted tile to move, click a red-marked enemy to attack. Each soldier can move then act once per turn. High ground and flanking help; trees hide targets; mud bogs them down. Stepping away from an adjacent enemy gives them a free strike. Losses shake morale, and broken enemies flee. Downed mercenaries may die, or survive with an injury.</p>
+<h4>Rivals</h4><p>Named brigand captains who escape or beat you come back later, higher level and better equipped, hunting you.</p>`;
+
+function itemStats(base) {
+  const d = ITEMS[base];
+  if (d.slot === 'weapon') return `${d.dmg[0]}–${d.dmg[1]} dmg${d.hit ? (d.hit > 0 ? ' +' : ' ') + d.hit + '% hit' : ''}${d.range ? ' · range ' + d.range : ''}${d.twoHand ? ' · two-handed' : ''}`;
+  if (d.slot === 'shield') return `+${d.def} defence`;
+  return `armour ${d.armor}`;
+}
+
+function equip(m, itemId) {
+  const it = G.stash.find(x => x.id === itemId); if (!it) return;
+  const d = ITEMS[it.base];
+  if (d.slot === 'shield' && m.weapon && ITEMS[m.weapon.base].twoHand) return 'Cannot use a shield with a two-handed weapon.';
+  G.stash = G.stash.filter(x => x !== it);
+  const old = m[d.slot];
+  if (old) G.stash.push(old);
+  m[d.slot] = it;
+  if (d.slot === 'weapon' && d.twoHand && m.shield) { G.stash.push(m.shield); m.shield = null; }
+  return null;
+}
+
+function drawIntro(cv) {
+  const ctx = cv.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 220); g.addColorStop(0, '#3b2a22'); g.addColorStop(0.6, '#a5653c'); g.addColorStop(1, '#2a1f18');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 640, 220);
+  ctx.fillStyle = '#f0c27a'; ctx.beginPath(); ctx.arc(470, 120, 42, 0, 7); ctx.fill();
+  ctx.fillStyle = '#4a3428'; ctx.beginPath(); ctx.moveTo(0, 170); for (let x = 0; x <= 640; x += 40) ctx.lineTo(x, 150 - Math.sin(x / 70) * 22 - (x % 80 ? 6 : 0)); ctx.lineTo(640, 220); ctx.lineTo(0, 220); ctx.fill();
+  ctx.fillStyle = '#241a14'; ctx.fillRect(0, 182, 640, 40);
+  const crew = [['sellsword', 'sword', 'mail', 'cap', 'kite'], ['hunter', 'bow', 'gambeson', 'hood', null], ['deserter', 'spear', 'gambeson', 'kettle', 'buckler'], ['farmhand', 'pitchfork', 'rags', 'none', null], ['noble', 'mace', 'scale', 'greathelm', 'kite']];
+  crew.forEach((c, i) => drawFigure(ctx, 120 + i * 62, 172, 72, Object.assign(newLook('human', 'player'), { weapon: c[1], armor: c[2], helmet: c[3], shield: c[4] }), { facing: 1 }));
+  drawFigure(ctx, 560, 176, 84, Object.assign(newLook('orc', 'blackmaw'), { weapon: 'cleaver', armor: 'scraps', helmet: 'orchelm' }), { facing: -1 });
+}

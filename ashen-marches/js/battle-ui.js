@@ -1,0 +1,284 @@
+'use strict';
+/* Rendering and input for the tactical battle screen. */
+
+const BattleUI = {
+  raf: 0, T: 48, inited: false,
+
+  init() {
+    if (this.inited) return; this.inited = true;
+    const cv = document.getElementById('btCanvas');
+    const tileFromEvent = e => {
+      const r = cv.getBoundingClientRect();
+      return { x: Math.floor((e.clientX - r.left) / this.T), y: Math.floor((e.clientY - r.top) / this.T), cx: e.clientX - r.left, cy: e.clientY - r.top };
+    };
+    cv.addEventListener('click', e => { const t = tileFromEvent(e); if (Battle.B && t.x >= 0 && t.y >= 0 && t.x < Battle.B.w && t.y < Battle.B.h) playerClick(t.x, t.y); });
+    cv.addEventListener('mousemove', e => { const t = tileFromEvent(e); if (Battle.B) { Battle.B.hover = t; this.tooltip(t); } });
+    cv.addEventListener('mouseleave', () => { if (Battle.B) Battle.B.hover = null; document.getElementById('btTip').hidden = true; });
+    document.getElementById('btEnd').onclick = () => endPlayerTurn();
+    document.getElementById('btNext').onclick = () => { if (!Battle.B.busy) selectNext(); };
+    document.getElementById('btSkip').onclick = () => { const B = Battle.B; if (B.sel && !B.busy && B.phase === 'P') finishUnit(B.sel); };
+    document.getElementById('btRetreat').onclick = () => UI.confirm('Retreat from the field?', 'Every soldier next to an enemy takes a parting blow, and anyone already down is left behind.', 'Retreat', () => retreat());
+    document.getElementById('btFast').onclick = e => { Battle.fast = !Battle.fast; e.currentTarget.setAttribute('aria-pressed', Battle.fast); };
+    window.addEventListener('keydown', e => {
+      if (!Battle.B || Battle.B.over || document.getElementById('battle').hidden || !document.getElementById('modal').hidden) return;
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); endPlayerTurn(); }
+      else if (e.key === 'Tab') { e.preventDefault(); if (!Battle.B.busy) selectNext(); }
+      else if (e.key === 'Escape') { Battle.B.abil = null; this.refresh(); }
+      else if (/^[1-5]$/.test(e.key) && Battle.B.sel) { const a = Battle.B.sel.abil[+e.key - 1]; if (a) playerAbility(a); }
+    });
+    new ResizeObserver(() => this.resize()).observe(document.getElementById('btStage'));
+  },
+
+  open() {
+    this.init();
+    document.getElementById('battle').hidden = false;
+    document.getElementById('app').classList.add('in-battle');
+    const B = Battle.B;
+    document.getElementById('btTitle').textContent = partyLabel(B.party);
+    document.getElementById('btTerrain').textContent = TERRAIN_NAMES[B.terrain];
+    document.getElementById('btResult').hidden = true;
+    this.resize();
+    cancelAnimationFrame(this.raf);
+    const loop = () => { this.draw(); this.raf = requestAnimationFrame(loop); };
+    loop();
+  },
+  close() {
+    cancelAnimationFrame(this.raf);
+    document.getElementById('battle').hidden = true;
+    document.getElementById('app').classList.remove('in-battle');
+  },
+  resize() {
+    const B = Battle.B; if (!B) return;
+    const st = document.getElementById('btStage');
+    const T = Math.max(22, Math.floor(Math.min(st.clientWidth / B.w, st.clientHeight / B.h)));
+    this.T = T;
+    const cv = document.getElementById('btCanvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = B.w * T * dpr; cv.height = B.h * T * dpr;
+    cv.style.width = B.w * T + 'px'; cv.style.height = B.h * T + 'px';
+    this.dpr = dpr;
+  },
+
+  draw() {
+    const B = Battle.B; if (!B) return;
+    const cv = document.getElementById('btCanvas'), ctx = cv.getContext('2d'), T = this.T;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, B.w * T, B.h * T);
+    for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) drawTile(ctx, B.tiles[y][x], x, y, T);
+    // grid
+    ctx.strokeStyle = 'rgba(0,0,0,.14)'; ctx.lineWidth = 1;
+    for (let x = 0; x <= B.w; x++) { ctx.beginPath(); ctx.moveTo(x * T + .5, 0); ctx.lineTo(x * T + .5, B.h * T); ctx.stroke(); }
+    for (let y = 0; y <= B.h; y++) { ctx.beginPath(); ctx.moveTo(0, y * T + .5); ctx.lineTo(B.w * T, y * T + .5); ctx.stroke(); }
+    // blood
+    const now = performance.now();
+    for (const f of B.fx) if (f.type === 'blood') { ctx.fillStyle = 'rgba(110,20,15,.45)'; ctx.beginPath(); ctx.ellipse((f.x + .5) * T, (f.y + .7) * T, T * .3, T * .12, 0, 0, Math.PI * 2); ctx.fill(); }
+    const u = B.sel;
+    if (u && B.phase === 'P' && !B.busy) {
+      if (!u.moved && B.reach) for (const [, n] of B.reach) {
+        if (n.blocked || (n.x === u.x && n.y === u.y)) continue;
+        ctx.fillStyle = adjFoes(u, n.x, n.y).length ? 'rgba(242,201,76,.22)' : 'rgba(95,196,166,.24)';
+        ctx.fillRect(n.x * T + 1, n.y * T + 1, T - 2, T - 2);
+      }
+      // path preview
+      const h = B.hover;
+      if (h && B.reach && !u.moved) {
+        const n = B.reach.get(h.x + ',' + h.y);
+        if (n && !n.blocked) {
+          const path = pathTo(B.reach, h.x, h.y);
+          ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2.5; ctx.setLineDash([5, 5]); ctx.beginPath();
+          path.forEach((p, i) => { const X = (p.x + .5) * T, Y = (p.y + .5) * T; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+          ctx.stroke(); ctx.setLineDash([]);
+        }
+      }
+      ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 2.5; ctx.strokeRect(u.x * T + 2, u.y * T + 2, T - 4, T - 4);
+    }
+    // units
+    const us = B.units.filter(x => !x.gone).sort((a, b) => a.py - b.py);
+    for (const o of us) this.drawUnit(ctx, o, T, now);
+    // arrows
+    for (const f of B.fx) if (f.type === 'arrow') {
+      const t = Math.min(1, (now - f.t0) / f.dur);
+      const x = U.lerp(f.x0, f.x1, t), y = U.lerp(f.y0, f.y1, t) - Math.sin(t * Math.PI) * 0.6;
+      const ang = Math.atan2(f.y1 - f.y0, f.x1 - f.x0);
+      ctx.save(); ctx.translate((x + .5) * T, (y + .4) * T); ctx.rotate(ang);
+      ctx.strokeStyle = '#efe6cf'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-T * .25, 0); ctx.lineTo(T * .2, 0); ctx.stroke();
+      ctx.restore();
+    }
+    // hit chances over targets
+    if (u && B.phase === 'P' && !B.busy && !u.acted) {
+      const primary = u.abil.find(a => ABILITIES[a].target === 'enemy' && !ABILITIES[a].needStill);
+      const abil = B.abil && ABILITIES[B.abil].target === 'enemy' ? B.abil : primary;
+      if (abil) for (const f of foesOf(u)) {
+        let hc = null, dim = false;
+        if (canTarget(u, f, abil)) hc = hitChance(u, f, abil).v;
+        else if (!u.moved && !isRanged(u) && B.reach) {
+          let best = null; for (const [, n] of B.reach) if (!n.blocked && cheb(n, f) === 1 && (!best || n.cost < best.cost)) best = n;
+          if (best) { hc = hitChance(u, f, abil, best).v; dim = true; }
+        }
+        if (hc == null) continue;
+        const X = (f.px + .5) * T, Y = f.py * T + 2;
+        ctx.font = `800 ${Math.max(11, T * .26)}px Alegreya Sans, sans-serif`;
+        const txt = hc + '%', w = ctx.measureText(txt).width + 10;
+        ctx.fillStyle = dim ? 'rgba(30,24,18,.75)' : 'rgba(196,69,58,.95)';
+        ctx.beginPath(); ctx.roundRect(X - w / 2, Y - 1, w, T * .3 + 4, 6); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(txt, X, Y + 1);
+      }
+    }
+    // floaters
+    B.floaters = B.floaters.filter(f => now - f.t0 < 1100);
+    for (const f of B.floaters) {
+      const t = (now - f.t0) / 1100;
+      ctx.globalAlpha = 1 - t * t;
+      ctx.font = `800 ${Math.max(12, T * .3)}px Alegreya Sans, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)';
+      const X = (f.x + .5) * T, Y = (f.y + .1) * T - t * T * .7;
+      ctx.strokeText(f.text, X, Y); ctx.fillStyle = f.color; ctx.fillText(f.text, X, Y);
+      ctx.globalAlpha = 1;
+    }
+  },
+
+  drawUnit(ctx, o, T, now) {
+    const B = Battle.B;
+    const X = (o.px + .5) * T, Y = (o.py + .5) * T;
+    const ring = o.team === 'P' ? PLAYER_COLOR : o.team === 'A' ? '#6fa8ff' : '#e0554a';
+    ctx.globalAlpha = o.team === 'P' && o.acted && B.phase === 'P' ? 0.55 : 1;
+    ctx.strokeStyle = ring; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(X, Y + T * .34, T * .34, T * .12, 0, 0, Math.PI * 2); ctx.stroke();
+    if (o.leader) { ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(X, Y + T * .34, T * .42, T * .16, 0, 0, Math.PI * 2); ctx.stroke(); }
+    const facing = o.facing || (o.team === 'E' ? -1 : 1);
+    drawFigure(ctx, X, Y - T * .04, T * .92, o.doll, { facing });
+    if (o.flash && now - o.flash < 180) { ctx.fillStyle = 'rgba(255,80,60,.35)'; ctx.beginPath(); ctx.arc(X, Y - T * .1, T * .35, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    // hp bar
+    const bw = T * .7, bx = X - bw / 2, by = Y - T * .5;
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+    const r = U.clamp(o.hp / o.mhp, 0, 1);
+    ctx.fillStyle = r > .5 ? '#7fc35a' : r > .25 ? '#e2b04a' : '#e0554a';
+    ctx.fillRect(bx, by, bw * r, 4);
+    // status chips
+    const chips = [];
+    if (o.st.riposte) chips.push(['R', '#f2c94c']); if (o.st.spearwall) chips.push(['S', '#f2c94c']); if (o.st.shieldwall) chips.push(['W', '#8fb3d9']);
+    if (o.st.indomitable) chips.push(['I', '#f2c94c']); if (o.st.wavering) chips.push(['!', '#c9a7ff']); if (o.st.stunned) chips.push(['Z', '#9ad0ff']); if (o.fleeing) chips.push(['F', '#c9a7ff']);
+    ctx.font = `800 ${Math.max(9, T * .2)}px Alegreya Sans, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    chips.forEach((c, i) => {
+      const cx = bx + bw + 2 - i * (T * .24), cy = by - T * .12;
+      ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.beginPath(); ctx.arc(cx, cy, T * .11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c[1]; ctx.fillText(c[0], cx, cy + 1);
+    });
+  },
+
+  tooltip(t) {
+    const B = Battle.B, tip = document.getElementById('btTip');
+    const o = unitAt(t.x, t.y);
+    if (!o) { tip.hidden = true; return; }
+    let html = `<b>${U.esc(o.full)}</b> <span class="dim">${o.hp}/${o.mhp} hp</span><br><span class="dim">${ITEMS[o.weapon].name} · armour ${o.armor}/${o.helm}${o.shieldDef ? ' · shield ' + o.shieldDef : ''}</span>`;
+    const u = B.sel;
+    if (u && isFoe(u, o) && B.phase === 'P') {
+      const primary = u.abil.find(a => ABILITIES[a].target === 'enemy' && !ABILITIES[a].needStill);
+      const abil = B.abil && ABILITIES[B.abil].target === 'enemy' ? B.abil : primary;
+      if (abil) {
+        let from = null;
+        if (!canTarget(u, o, abil) && !u.moved && !isRanged(u) && B.reach) { for (const [, n] of B.reach) if (!n.blocked && cheb(n, o) === 1 && (!from || n.cost < from.cost)) from = n; }
+        if (canTarget(u, o, abil) || from) {
+          const hc = hitChance(u, o, abil, from), dr = dmgRange(u, o, abil);
+          html += `<div class="tip-hit">${ABILITIES[abil].name}: <b>${hc.v}%</b> to hit, ${dr.lo}–${dr.hi} dmg</div>`;
+          if (hc.parts.length) html += '<div class="tip-parts">' + hc.parts.map(p => `<span>${U.esc(p[0])} <b class="${p[1] >= 0 ? 'pos' : 'neg'}">${p[1] >= 0 ? '+' : ''}${p[1]}</b></span>`).join('') + '</div>';
+        }
+      }
+    }
+    tip.innerHTML = html; tip.hidden = false;
+    const st = document.getElementById('btStage').getBoundingClientRect(), cv = document.getElementById('btCanvas').getBoundingClientRect();
+    let left = cv.left - st.left + t.cx + 14, top = cv.top - st.top + t.cy + 14;
+    if (left + 240 > st.width) left -= 260;
+    if (top + 120 > st.height) top -= 130;
+    tip.style.left = Math.max(4, left) + 'px'; tip.style.top = Math.max(4, top) + 'px';
+  },
+
+  refresh() {
+    const B = Battle.B; if (!B) return;
+    document.getElementById('btRound').textContent = `Round ${B.round}`;
+    document.getElementById('btCount').textContent = `${live('P').length + live('A').length} vs ${live('E').length}`;
+    const u = B.sel, card = document.getElementById('btUnit'), ab = document.getElementById('btAbils');
+    const myTurn = B.phase === 'P' && !B.busy && !B.over;
+    document.getElementById('btEnd').disabled = !myTurn;
+    document.getElementById('btRetreat').disabled = !myTurn;
+    document.getElementById('btNext').disabled = !myTurn;
+    document.getElementById('btSkip').disabled = !myTurn || !u;
+    if (!u) {
+      card.innerHTML = B.phase === 'P' ? '<div class="bt-idle">All soldiers have acted. End the turn.</div>' : '<div class="bt-idle">The enemy is moving…</div>';
+      ab.innerHTML = '';
+      return;
+    }
+    const W = ITEMS[u.weapon];
+    card.innerHTML = `${portraitImg(u.doll, 52, 'pt bt-pt')}<div class="bt-info"><b>${U.esc(u.full)}</b>
+      <div class="hpbar"><i style="width:${Math.round(100 * u.hp / u.mhp)}%"></i><span>${u.hp}/${u.mhp}</span></div>
+      <div class="bt-stats"><span>${W.range ? 'Rng ' + u.ranged : 'Mel ' + u.melee}</span><span>Def ${u.def + u.shieldDef}</span><span>Arm ${u.armor}/${u.helm}</span><span>Mv ${u.moved ? 0 : u.move}</span></div></div>`;
+    ab.innerHTML = u.abil.map((a, i) => {
+      const A = ABILITIES[a];
+      const dis = !myTurn || (A.needStill && u.moved) || (a === 'sweep' && !adjFoes(u).length);
+      return `<button class="abil${B.abil === a ? ' on' : ''}" data-a="${a}" ${dis ? 'disabled' : ''} title="${U.esc(A.desc)}"><kbd>${i + 1}</kbd>${A.name}<small>${U.esc(A.desc)}</small></button>`;
+    }).join('');
+    ab.querySelectorAll('button').forEach(b => b.onclick = () => playerAbility(b.dataset.a));
+  },
+
+  renderLog() {
+    const B = Battle.B;
+    document.getElementById('btLog').innerHTML = B.log.slice(0, 6).map((l, i) => `<div style="opacity:${1 - i * 0.14}">${U.esc(l)}</div>`).join('');
+  },
+  banner(text) {
+    const el = document.getElementById('btBanner');
+    el.textContent = text; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  },
+  flashTip(text) { this.banner(text); },
+  showEnd(victory, retreated, cb) {
+    const el = document.getElementById('btResult');
+    el.hidden = false;
+    el.innerHTML = `<div class="res-card ${victory ? 'win' : 'loss'}"><h2>${victory ? 'Victory' : retreated ? 'Retreat' : 'Defeat'}</h2>
+      <p>${victory ? 'The field is yours.' : retreated ? 'You fall back and count who made it out.' : 'The company is broken on the field.'}</p>
+      <button class="btn primary" id="btContinue">Count the cost</button></div>`;
+    document.getElementById('btContinue').onclick = cb;
+  },
+};
+
+function drawTile(ctx, tile, x, y, T) {
+  const X = x * T, Y = y * T, v = tile.v;
+  const base = BT[tile.t].col;
+  ctx.fillStyle = base; ctx.fillRect(X, Y, T, T);
+  ctx.fillStyle = `rgba(255,255,255,${0.03 + v * 0.04})`; ctx.fillRect(X, Y, T, T);
+  const r = (k) => ((Math.sin((x * 12.9898 + y * 78.233 + k * 3.7)) * 43758.5453) % 1 + 1) % 1;
+  switch (tile.t) {
+    case 'grass':
+      ctx.strokeStyle = 'rgba(160,200,100,.35)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 4; i++) { const gx = X + r(i) * T, gy = Y + r(i + 9) * T; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + 2, gy - 4); ctx.stroke(); }
+      break;
+    case 'road':
+      ctx.fillStyle = 'rgba(60,45,25,.25)'; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(X + r(i) * T, Y + r(i + 4) * T, 1.5, 0, 7); ctx.fill(); }
+      break;
+    case 'forest':
+      for (let i = 0; i < 2; i++) {
+        const tx = X + T * (0.3 + i * 0.4 + (r(i) - .5) * .15), ty = Y + T * (0.55 + (r(i + 3) - .5) * .3), s = T * (0.22 + r(i + 5) * .06);
+        ctx.fillStyle = '#3b2a1a'; ctx.fillRect(tx - 2, ty, 4, s * .9);
+        ctx.fillStyle = '#25401c'; ctx.beginPath(); ctx.arc(tx, ty - s * .2, s, 0, 7); ctx.fill();
+        ctx.fillStyle = '#3d6a2c'; ctx.beginPath(); ctx.arc(tx - s * .3, ty - s * .5, s * .55, 0, 7); ctx.fill();
+      }
+      break;
+    case 'hill': {
+      const g = ctx.createLinearGradient(X, Y, X, Y + T); g.addColorStop(0, 'rgba(255,240,180,.22)'); g.addColorStop(1, 'rgba(0,0,0,.12)');
+      ctx.fillStyle = g; ctx.fillRect(X, Y, T, T);
+      ctx.strokeStyle = 'rgba(60,60,20,.35)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(X + T / 2, Y + T * .95, T * .45, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      ctx.beginPath(); ctx.arc(X + T / 2, Y + T * .95, T * .25, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      break;
+    }
+    case 'mud':
+      ctx.fillStyle = 'rgba(70,90,90,.5)'; ctx.beginPath(); ctx.ellipse(X + T * (.3 + r(1) * .4), Y + T * (.4 + r(2) * .3), T * .18, T * .08, 0, 0, 7); ctx.fill();
+      break;
+    case 'water':
+      ctx.strokeStyle = 'rgba(200,230,255,.35)'; ctx.lineWidth = 1.2;
+      for (let i = 0; i < 2; i++) { const wy = Y + T * (.35 + i * .3); ctx.beginPath(); ctx.moveTo(X + T * .2, wy); ctx.quadraticCurveTo(X + T * .35, wy - 3, X + T * .5, wy); ctx.quadraticCurveTo(X + T * .65, wy + 3, X + T * .8, wy); ctx.stroke(); }
+      break;
+    case 'rock':
+      ctx.fillStyle = '#6e6a63'; ctx.beginPath(); ctx.moveTo(X + T * .18, Y + T * .78); ctx.lineTo(X + T * .3, Y + T * .35); ctx.lineTo(X + T * .58, Y + T * .22); ctx.lineTo(X + T * .82, Y + T * .48); ctx.lineTo(X + T * .8, Y + T * .8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8d877d'; ctx.beginPath(); ctx.moveTo(X + T * .3, Y + T * .35); ctx.lineTo(X + T * .58, Y + T * .22); ctx.lineTo(X + T * .55, Y + T * .5); ctx.closePath(); ctx.fill();
+      break;
+  }
+}
