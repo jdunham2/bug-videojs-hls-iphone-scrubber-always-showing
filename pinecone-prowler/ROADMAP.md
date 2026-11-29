@@ -387,5 +387,55 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - **Season pass** (map → 🎟): 10 stamps across the four seasons, also counting the lantern festival, night market and Winter Games. Each finished season pays 500 coins, and the whole year earns a trophy plus 2,000 coins. A new pass starts every year.
 - 3 new den items, 6 badges, 3 new places. Save format v31.
 
-## Possible next prompt (Slice 32, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 32: Moss's road trip**. 1) A drivable camper van you can park anywhere as a mobile den (sleep, cook, stash). 2) Roadside diners and gas stations along every highway with their own snacks to raid. 3) A road-trip scrapbook that collects postcards from each region. 4) Hitchhiking NPCs you can give rides to for coins and stories. 5) A motel chain with rooms to rent in each region. Keep everything working, save format v32 with migration, and test in a headless browser.
+## Done — Slice 32: Moss's road trip
+- **Sharper humans:**
+  - Everyone notices Moss about 60% faster and sees 15% farther. Suspicion fades more slowly.
+  - A glimpse makes guards and cops turn around to investigate, and they sense Moss when he's right behind them.
+- **Faster, smarter chasers:**
+  - Chase speed goes from 185 to 215, still a little slower than Moss's sprint.
+  - They aim where Moss is heading, not where he is.
+  - They radio nearby officers, who converge.
+  - When they lose him, they sweep the area around his last-known spot.
+  - They sometimes check the hiding spot he dived into.
+  - They hold on to the chase longer (9.5 s).
+  - If Moss is driving, they jump in cruisers or trucks (cops ×2.7 speed, rangers ×1.7).
+- **Log cabin den:** the rocky den clearing is now a log cabin in the forest:
+  - Plank floor, log walls and a stone hearth with a crackling fire (where the old cave rock was).
+  - A carved "MOSS'S CABIN" sign over the door.
+  - A shingle roof with a smoking chimney that fades away when you step inside.
+  - Glowing windows at night.
+  - The back room is still behind the hearth.
+- **City police and jail:**
+  - Five officers patrol Big City and Port Aurora.
+  - Getting caught in either city (or by any cop) means **Big City Jail**: snacks confiscated, any stolen car impounded, sentence 2–14 hours based on your wanted level.
+  - In the cell, call Officer Dana at the bars to serve your time, post bail, or try to bend the loose bars (a mash game, 2 tries; failing adds 2 hours).
+  - A successful break-out sets wanted to 3 with a cop on your tail.
+  - Cellmate Lou keeps you company.
+- **Car theft:**
+  - About 25 parked vehicles: sedans, taxis, pickups, muscle cars, scooters, an ice cream truck (free cones!) and a police cruiser outside HQ.
+  - They're parked around Big City, Port Aurora and every roadside stop.
+  - Hotwire them with a 3-wire timing game. Miss and the alarm goes off.
+  - Witnesses call the cops. Stealing the cruiser raises your wanted level.
+  - Cops always chase a stolen car, disguise or not.
+  - Sell cars at Vinnie's Garage (a chop shop just east of Big City), or get them resprayed at a gas station car wash (wanted −2).
+  - Abandoned stolen cars get towed overnight.
+- **Roadside diners, gas stations and motels** on every highway, 10 walk-in buildings in all:
+  - Moonbeam Diner, The Rusty Spoon, Cactus Cafe.
+  - Gas 'n' Go, Seagull Fuel, Summit Fuel Stop.
+  - A Sleepy Pine Motel on each road: rent a room for 80 coins and sleep till morning.
+  - New road snacks: jerky, donuts, milkshakes, nachos, pie, ice cream.
+  - Each stop has a cooler and a dumpster outside to raid (with the grabby arm).
+- **Road-trip scrapbook:** get it at any roadside stop. 14 postcards, one per region, collect themselves as you visit. Each has hand-drawn art. Rewards at 5, 10 and all 14 (postcard wall for the den). Map → 📮.
+- **Hitchhikers:** 7 travellers thumb rides along the highways (8 AM–7 PM). Pull over in any car and they hop in. An arrow points to their destination, and on arrival they tell their story and pay 150–480 coins. Passengers ride beside Moss.
+- **Camper van den:** a parked camper van has a menu to drive, sleep (after 6 PM), cook on the camp stove, and use a 10-slot stash.
+- 7 badges, 3 places, a postcard wall den item. Save format v32.
+- **Play together (online):** when the game is opened from its claude.ai link, everyone who has it open shares the same world in real time. This uses the artifact's `room` presence, so nothing is stored on a server.
+  - Other players appear as their own Mosses in the colour they pick, with name tags, walking animation, swimming, and whatever vehicle (or stolen car) they're driving.
+  - Players are only shown when you're in the same area or the same building.
+  - Press **O** (or map → 🌐) to pick a nickname and fur colour, send emotes (👋 😂 ❤️ 💃 😱 👍 🍔 💤) and preset quick-chat lines ("Follow me!", "Hide!", "Let's raid!"…), see who's online and where, and **Go to** a friend.
+  - A 🌐 badge shows how many players are online.
+  - Chat is preset-only, and names are cleaned and drawn as plain text.
+  - Offline (opened as a file) the game plays solo exactly as before.
+
+## Possible next prompt (Slice 33, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 33: Better together**. 1) A shared "community cooler" in Pinewick where online players leave snacks for each other. 2) Co-op heists: two players near the same cooler raid it twice as fast and split the loot. 3) Tag and hide-and-seek mini-games for online players. 4) Matching friend outfits and a group photo mode. 5) A "visit my cabin" invite that shows a friend's den decorations. Keep everything working, save format v33 with migration, and test in a headless browser.
