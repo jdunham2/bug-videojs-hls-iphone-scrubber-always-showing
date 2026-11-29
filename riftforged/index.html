@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>Riftforged</title>
+<link rel="artifact-thumbnail" href="thumb.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Cinzel:wght@700;900&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -194,9 +195,21 @@ function load(){try{const s=localStorage.getItem(SAVE_KEY);if(!s)return null;con
 let S=newSave();
 const depth=()=>Math.min(3,1+S.rifts.filter(Boolean).length);
 const powerCap=()=>3+S.rig.power*2;
-const maxHp=()=>100+S.rig.hp*25;
+const maxHp=()=>Math.round((100+S.rig.hp*25)*DIFF[SET.diff].php);
 const canAfford=c=>Object.entries(c).every(([k,v])=>(S.bank[k]||0)>=v);
 const pay=c=>{for(const[k,v]of Object.entries(c))S.bank[k]-=v};
+// ---------- settings: difficulty, comfort, key bindings (persisted per device)
+const SET_KEY='riftforged-settings';
+const DEFAULT_KEYS={jump:'Space',blink:'ShiftLeft',tether:'KeyG',sidearm:'KeyF',vent:'KeyQ',interact:'KeyE',recall:'KeyR',mute:'KeyM'};
+const ACT_N={jump:'Jump',blink:'Blink-dash',tether:'Grapple-tether',sidearm:'Sidearm',vent:'Vent heat',interact:'Interact',recall:'Chrono-recall',mute:'Mute'};
+const DIFF={story:{n:'Story',d:'Enemies hit for half and you have 50% more HP',edmg:.5,ehp:1,php:1.5,score:.5},normal:{n:'Normal',d:'The intended balance',edmg:1,ehp:1,php:1,score:1},hard:{n:'Hard',d:'Enemies hit 40% harder and have 25% more HP',edmg:1.4,ehp:1.25,php:1,score:1.25}};
+const SET=(()=>{const d={diff:'normal',shake:1,flash:true,reduce:false,contrast:false,keys:{}};try{const o=JSON.parse(localStorage.getItem(SET_KEY)||'{}');const r=Object.assign(d,o,{keys:Object.assign({},o&&o.keys||{})});if(!DIFF[r.diff])r.diff='normal';r.shake=clamp(+r.shake||0,0,1);return r}catch(e){return d}})();
+function saveSet(){try{localStorage.setItem(SET_KEY,JSON.stringify(SET))}catch(e){}}
+const KB=a=>SET.keys[a]||DEFAULT_KEYS[a];
+function keyLabel(c){if(!c)return '?';if(c.startsWith('Key'))return c.slice(3);if(c.startsWith('Digit'))return c.slice(5);if(c.startsWith('Numpad'))return 'Num '+c.slice(6);return({Space:'Space',ShiftLeft:'Shift',ShiftRight:'R-Shift',ControlLeft:'Ctrl',ControlRight:'R-Ctrl',AltLeft:'Alt',AltRight:'R-Alt',Enter:'Enter',Tab:'Tab',Backquote:'`',CapsLock:'Caps',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'}[c])||c.replace(/(Left|Right)$/,'')}
+const fillKeys=t=>t.replace(/\{(\w+)\}/g,(m,a)=>keyLabel(KB(a)));
+const padTip=t=>t.replace(/\bJUMP\b/g,'A').replace(/\bTETHER\b/g,'Y').replace(/\bBLINK\b/g,'B').replace(/\bRECALL\b/g,'Back').replace(/\bATTACK\b/g,'X').replace('Pull the stick down','Push the stick down');
+
 
 function weaponStats(){
   const w=S.weapons[S.equipped]||S.weapons[0];const b=BASES[w.base];
@@ -338,16 +351,17 @@ function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=inne
 addEventListener('resize',resize);resize();
 const keys={};const mouse={x:0,y:0,down:false,rdown:false};
 const GAMEKEYS=['Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
-addEventListener('keydown',e=>{const tg=e.target;if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA')&&tg.type!=='range'&&tg.type!=='checkbox'){if(e.key==='Enter'&&tg.id==='lbName'){setName(tg.value);renderShared()}return}if((G.mode==='play'&&GAMEKEYS.includes(e.code))||(G.scene&&(e.code==='Space'||e.code==='Enter')))e.preventDefault();if(e.repeat)return;keys[e.code]=true;onKey(e.code)});
+addEventListener('keydown',e=>{if(G.rebinding){e.preventDefault();const a=G.rebinding;G.rebinding=null;if(e.code!=='Escape'){const old=KB(a);for(const o of Object.keys(DEFAULT_KEYS))if(o!==a&&KB(o)===e.code)SET.keys[o]=old;SET.keys[a]=e.code;saveSet()}refreshSettings();return}
+  const tg=e.target;if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA')&&tg.type!=='range'&&tg.type!=='checkbox'){if(e.key==='Enter'&&tg.id==='lbName'){setName(tg.value);renderShared()}return}if((G.mode==='play'&&GAMEKEYS.includes(e.code))||(G.scene&&(e.code==='Space'||e.code==='Enter')))e.preventDefault();if(e.repeat)return;keys[e.code]=true;onKey(e.code)});
 addEventListener('keyup',e=>{keys[e.code]=false;onKeyUp(e.code)});
-cv.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(G.touch&&(Math.abs(e.movementX||0)+Math.abs(e.movementY||0))>2)G.touch=false});
+cv.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if((G.touch||G.pad)&&(Math.abs(e.movementX||0)+Math.abs(e.movementY||0))>2){G.touch=false;G.pad=false}});
 cv.addEventListener('mousedown',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(e.button===0){mouse.down=true;beginCharge()}if(e.button===2)mouse.rdown=true;if(e.button===1){e.preventDefault();if(G.mode==='play'&&!G.paused)fireGrapple()}});
 addEventListener('mouseup',e=>{if(e.button===0&&mouse.down){mouse.down=false;releaseCharge()}if(e.button===2)mouse.rdown=false});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;mouse.down=false;mouse.rdown=false;if(P)P.charging=false});
 
 // ================= game state
-const G={mode:'title',paused:false,time:0,hitstop:0,shake:0,banner:null,prompt:null,tab:'jump',intelShow:null,zoomP:0,warnT:0,touch:false,radio:null,radioQ:[],scene:null,allyT:0};
+const G={mode:'title',paused:false,time:0,hitstop:0,shake:0,banner:null,prompt:null,tab:'jump',intelShow:null,zoomP:0,warnT:0,touch:false,radio:null,radioQ:[],scene:null,allyT:0,pad:false,cover:false,rebinding:null};
 let M=null,P=null,run=null,cam={x:0,y:0};
 
 // ---------- tiles & physics
@@ -494,19 +508,19 @@ function genTutorial(){
   for(const c of[76,79,82])m.brk.push({x:c*T+20,y:G0*T-16,r:16,hp:10,kind:'crate',drops:{salvage:[1,1],steel:[1,1]}}); // 6 loot + recall
   m.inter.push({x:88*T,y:G0*T-12,r:26,kind:'pad',label:'Recall pad: press R to chrono-recall'});
   m.tips=[
-    {c0:0,c1:12,n:1,t:'A / D to run · Space to jump (hold it to jump higher)',t2:'Left stick to run · JUMP to jump (hold for higher)'},
+    {c0:0,c1:12,n:1,t:'A / D to run · {jump} to jump (hold it to jump higher)',t2:'Left stick to run · JUMP to jump (hold for higher)'},
     {c0:13,c1:28,n:2,t:'A wall blocks the bridge. Press S to drop through the thin platform',t2:'A wall blocks the bridge. Pull the stick down to drop through'},
-    {c0:29,c1:47,n:3,t:'Aim at the beam, press G (or middle mouse) to tether. W/S reel, A/D pump, Space lets go',t2:'Tap TETHER: it auto-aims at the beam. Stick pumps and reels, JUMP lets go'},
-    {c0:48,c1:59,n:4,t:'Laser gate. Press Shift to blink-dash straight through it',t2:'Laser gate. Tap BLINK to dash straight through it'},
+    {c0:29,c1:47,n:3,t:'Aim at the beam, press {tether} (or middle mouse) to tether. W/S reel, A/D pump, {jump} lets go',t2:'Tap TETHER: it auto-aims at the beam. Stick pumps and reels, JUMP lets go'},
+    {c0:48,c1:59,n:4,t:'Laser gate. Press {blink} to blink-dash straight through it',t2:'Laser gate. Tap BLINK to dash straight through it'},
     {c0:60,c1:72,n:5,t:'Reinforced dummy. Hold left mouse to charge, release for a heavy swing',t2:'Reinforced dummy. Hold ATTACK to charge, release for a heavy swing'},
-    {c0:73,c1:95,n:6,t:'Smash the crates, then press R to chrono-recall. Recalling banks what you carry',t2:'Smash the crates, then tap RECALL to bank what you carry'},
+    {c0:73,c1:95,n:6,t:'Smash the crates, then press {recall} to chrono-recall. Recalling banks what you carry',t2:'Smash the crates, then tap RECALL to bank what you carry'},
   ];
   m.spawn={x:3*T,y:G0*T-20};
   finishMap(m);return m;
 }
 function mkNPC(kind,x,y){return{kind,x,y:y-18,hw:9,hh:18,vx:0,vy:0,home:x,dir:Math.random()<.5?-1:1,wt:rand(1,4),alert:0,onGround:false,hue:Math.random()}}
-function mkEnemy(type,x,y){const t=ETYPES[type],dm=1+(depth()-1)*.35;const e=Object.assign({},t,{type,x,y,vx:0,vy:0,hp:t.hp*dm,atkCd:rand(.6,1.6),wind:0,stun:0,air:false,airT:0,aggro:false,home:{x,y},dir:Math.random()<.5?-1:1,pinned:0,face:0,flash:0,burstLeft:0,burstT:0,lunge:0,seed:Math.random()*10,onGround:false});e.maxHp=e.hp;e.dmg=t.dmg*(1+(depth()-1)*.25);return e}
-function mkBoss(tier,x,floorY){const b=BOSSES[tier];return Object.assign({},b,{boss:true,tier,x,y:floorY-b.hh-(b.fly?200:0),vx:0,vy:0,hp:b.hp,maxHp:b.hp,kin:0,state:'chase',st:2,sumCd:8,ascCd:12,asc:0,stun:0,air:false,aggro:false,poise:b.hp*.15,maxPoise:b.hp*.15,flash:0,face:Math.PI,dir:-1,biteCd:0,cdir:-1,hitP:false,wave:0,dead:false,fall:false,onGround:false})}
+function mkEnemy(type,x,y){const t=ETYPES[type],dm=1+(depth()-1)*.35;const e=Object.assign({},t,{type,x,y,vx:0,vy:0,hp:t.hp*dm*DIFF[SET.diff].ehp,atkCd:rand(.6,1.6),wind:0,stun:0,air:false,airT:0,aggro:false,home:{x,y},dir:Math.random()<.5?-1:1,pinned:0,face:0,flash:0,burstLeft:0,burstT:0,lunge:0,seed:Math.random()*10,onGround:false});e.maxHp=e.hp;e.dmg=t.dmg*(1+(depth()-1)*.25);return e}
+function mkBoss(tier,x,floorY){const b=BOSSES[tier];return Object.assign({},b,{boss:true,tier,x,y:floorY-b.hh-(b.fly?200:0),vx:0,vy:0,hp:b.hp*DIFF[SET.diff].ehp,maxHp:b.hp*DIFF[SET.diff].ehp,kin:0,state:'chase',st:2,sumCd:8,ascCd:12,asc:0,stun:0,air:false,aggro:false,poise:b.hp*.15,maxPoise:b.hp*.15,flash:0,face:Math.PI,dir:-1,biteCd:0,cdir:-1,hitP:false,wave:0,dead:false,fall:false,onGround:false})}
 
 // ================= run lifecycle
 function startRun(era,echo){
@@ -533,7 +547,7 @@ function endRun(kind){
   save();G.mode='hub';P.charging=false;mouse.down=false;
   if(kind==='rift'&&run.sealedTier===2&&S.rifts.every(Boolean)){$('hub').classList.add('hidden');playScene('finale',showVictory);return}
   G.tab=kind==='rift'?'jump':kind==='echo'?'echo':G.tab;showHub();
-  const sid=hubSceneFor(kind);if(sid)setTimeout(()=>playScene(sid),350);
+  const sid=hubSceneFor(kind);if(sid)setTimeout(()=>{if(G.mode==='hub'&&!G.scene)playScene(sid)},350);
 }
 function bagSummary(bag){return RES_ORDER.filter(k=>bag[k]).map(k=>bag[k]+' '+RES[k].n).join(', ')}
 
@@ -542,7 +556,7 @@ function banner(t,sub,dur=2.6){G.banner={t,sub,life:dur,max:dur}}
 function ftext(x,y,txt,col='#fff',size=14){M.texts.push({x,y,txt,col,size,life:.9,vy:-50})}
 function burst(x,y,col,n=10,spd=180,life=.5,size=3,grav=0){for(let i=0;i<n;i++){const a=rand(0,TAU),s=rand(.3,1)*spd;M.fx.push({type:'p',x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,col,life:rand(.5,1)*life,max:life,size,grav})}}
 function ring(x,y,r,col,life=.4,w=4){M.fx.push({type:'ring',x,y,r,col,life,max:life,w})}
-function shake(a){G.shake=Math.max(G.shake,a)}
+function shake(a){if(SET.reduce)return;G.shake=Math.max(G.shake,a*SET.shake)}
 function addHeat(h){if(h<=0||P.over>0)return;P.heat+=h;if(P.heat>=100){P.heat=100;P.over=G.ws.overT;ftext(P.x,P.y-30,'OVERHEAT — modules offline','#ff5a3a',15);sfx('over')}}
 function activeMods(){return P.over>0?[]:G.ws.mods}
 function paradox(amount,what){
@@ -581,7 +595,7 @@ function hitEnemy(e,dmg,o){
     if(wallX!==null){const tc=Math.floor(wallX/T);e.x=dir>0?tc*T-e.hw-.5:(tc+1)*T+e.hw+.5;e.pinned=2.6;e.stun=2.6;e.vx=e.vy=0;ftext(e.x,e.y-e.hh-28,'PINNED TO WALL','#ffd08a',14)}
     else{e.stun=Math.max(e.stun,1.3);ftext(e.x,e.y-e.hh-28,'PINNED','#ffd08a',14)}}
   burst(e.x,e.y,o.plasma?'#ff7a3c':pen>=1?'#3ad6ff':e.color,o.charged?16:8,220,.4);
-  G.hitstop=Math.max(G.hitstop,o.charged?.08:.04);if(o.charged)G.zoomP=Math.max(G.zoomP,.07);shake(o.charged?7:3);sfx(o.charged||o.hammer?'heavy':'hit');
+  G.hitstop=Math.max(G.hitstop,o.charged?.08:.04);if(o.charged&&!SET.reduce)G.zoomP=Math.max(G.zoomP,.07);shake(o.charged?7:3);sfx(o.charged||o.hammer?'heavy':'hit');
   if(e.rival&&e.hp<=0){e.hp=1;if(!e.defeated)rivalDefeated(e);return}
   if(e.hp<=0){if(!e.boss&&e.ai!=='none'&&P&&activeMods().includes('amber')&&(o.amberN||0)<4){const n=(o.amberN||0)+1,x=e.x,y=e.y;setTimeoutGame(.12,()=>amberPulse(x,y,n))}killEnemy(e)}
 }
@@ -605,6 +619,7 @@ function hitBreak(b,dmg){if(b.dead)return;b.hp-=dmg;b.flash=.1;burst(b.x,b.y,b.k
 
 function hurtPlayer(dmg,srcAng,kind){
   if(P.inv>0||P.dead)return;
+  if(kind!=='pit'&&kind!=='rad')dmg*=DIFF[SET.diff].edmg;
   if(P.blocking){const facing=Math.abs(angDiff(P.face,srcAng))<1.25;if(facing){
     if(kind==='energy'||kind==='laser'){P.buck=Math.min(100,P.buck+dmg*3.2);ftext(P.x,P.y-30,'ABSORBED +'+Math.round(dmg*3.2)+' heat','#ff9a3c',13);burst(P.x+Math.cos(P.face)*18,P.y+Math.sin(P.face)*18,'#ff9a3c',8,120,.3);sfx('absorb');return}
     dmg*=.4;P.buck=Math.min(100,P.buck+5);ftext(P.x,P.y-30,'BLOCKED','#ffd08a',12)}}
@@ -641,7 +656,7 @@ function resolveAttack(){
     sfx('bolt');if(rail){shake(4);burst(P.x+Math.cos(a.face)*20,P.y+Math.sin(a.face)*20,'#ffd08a',10,300,.25)}
   }
 }
-function inputDir(){return{x:(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),y:(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)}}
+function inputDir(){return{x:(keys.KeyD||keys.ArrowRight||keys.PadR?1:0)-(keys.KeyA||keys.ArrowLeft||keys.PadL?1:0),y:(keys.KeyS||keys.ArrowDown||keys.PadD?1:0)-(keys.KeyW||keys.ArrowUp||keys.PadU?1:0)}}
 function blink(){
   if(run.echo&&run.echo.mods.includes('noblink')){if(P.blinkCd<=0){ftext(P.x,P.y-30,'BLINK OFFLINE','#ff6070',12);P.blinkCd=.5}return}
   if(P.blinkCd>0||P.dead)return;
@@ -717,22 +732,15 @@ function vent(){
   ftext(P.x,P.y-36,'PLASMA VENT','#ff9a3c',16);P.buck=0;addHeat(15);shake(8);sfx('boom');paradox(15,'plasma vent');
 }
 function onKey(code){
-  if(code==='KeyM'){toggleMute();return}
+  if(code===KB('mute')){toggleMute();return}
   if(G.scene){if(code==='Space'||code==='Enter'||code==='KeyE')advanceScene();else if(code==='Escape')skipScene();else if(code==='Digit1'||code==='Digit2')chooseScene(code==='Digit1'?0:1);return}
   if(G.mode==='play'){
     if(code==='Escape'){togglePause();return}
     if(G.paused||!P||P.dead)return;
-    if(code==='Space'||((code==='KeyW'||code==='ArrowUp')&&!(P.grap&&P.grap.ph==='swing'))){if(P.grap&&P.grap.ph==='swing'){releaseGrapple(true);return}P.jbuf=.13}
-    else if(code==='ShiftLeft'||code==='ShiftRight')blink();
-    else if(code==='KeyG')fireGrapple();
-    else if(code==='KeyF')shootSidearm();
-    else if(code==='KeyQ')vent();
-    else if(code==='KeyE'&&G.prompt)interact(G.prompt);
-    else if((code==='KeyS'||code==='ArrowDown')&&P.onGround&&standingOnOneWay(P)){P.dropT=.25;P.y+=2}
-    else if(code==='KeyR'){if(run.closing)return;if(run.recall>0){run.recall=0;ftext(P.x,P.y-40,'Recall cancelled','#93a0b4',12)}else{run.recall=.001;sfx('ui')}}
+    onAction(codeAction(code));
   }
 }
-function onKeyUp(code){if(G.mode!=='play'||!P)return;if((code==='Space'||code==='KeyW'||code==='ArrowUp')&&P.vy<-250&&!P.grap)P.vy*=.5}
+function onKeyUp(code){if(G.mode!=='play'||!P)return;if((code===KB('jump')||code==='KeyW'||code==='ArrowUp')&&P.vy<-250&&!P.grap)P.vy*=.5}
 
 // ================= interactions
 function interact(it){
@@ -790,7 +798,7 @@ function togglePause(){
   if(!$('dlg').classList.contains('hidden')&&!G.pauseMenu){closeDlg();return}
   if(G.paused){closeDlg();G.pauseMenu=false;return}
   G.pauseMenu=true;
-  openDlg(`<h2>Paused</h2>${audioHtml()}${controlsHtml()}<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button class="btn chrono" data-resume>Resume</button><button class="btn" data-abort>${run&&run.era==='tutorial'?'Skip training':'Abort run (lose carried loot)'}</button></div>`);
+  openDlg(`<h2>Paused</h2>${audioHtml()}<h3 style="margin-top:6px">Settings</h3>${settingsHtml()}${controlsHtml()}<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button class="btn chrono" data-resume>Resume</button><button class="btn" data-abort>${run&&run.era==='tutorial'?'Skip training':'Abort run (lose carried loot)'}</button></div>`);
 }
 
 // ================= update
@@ -837,14 +845,14 @@ function updPlayer(dt){
   P.blocking=!!(mouse.rdown&&S.buckler&&S.bucklerOn&&!P.atk&&P.over<=0);
   if(P.blocking)P.charging=false;
   const zz=1+G.zoomP,wx=(mouse.x-W/2)/zz+cam.x,wy=(mouse.y-H/2)/zz+cam.y;
-  if(!P.atk||!P.atk.hit)P.face=G.touch?touchAim():Math.atan2(wy-(P.y-4),wx-P.x);
+  if(!P.atk||!P.atk.hit)P.face=G.pad?padAim():G.touch?touchAim():Math.atan2(wy-(P.y-4),wx-P.x);
   P.dir=Math.cos(P.face)>=0?1:-1;
   const mode=updGrapple(dt);
   if(mode==='pull'){}
   else if(mode==='swing'){
     const g=P.grap;P.vx+=id.x*560*dt;P.vy+=GRAV*dt;
-    if(keys.KeyW||keys.ArrowUp)g.len=Math.max(50,g.len-340*dt);
-    if(keys.KeyS||keys.ArrowDown)g.len=Math.min(520,g.len+340*dt);
+    if(keys.KeyW||keys.ArrowUp||keys.PadU)g.len=Math.max(50,g.len-340*dt);
+    if(keys.KeyS||keys.ArrowDown||keys.PadD)g.len=Math.min(520,g.len+340*dt);
     moveBody(P,dt);swingConstraint();
   }else{
     let spd=ws.moveSpd*(P.slowT>0?.6:1);if(P.charging)spd*=.65;if(P.atk&&P.onGround)spd*=.5;if(P.blocking)spd*=.5;if(P.dig)spd*=.2;
@@ -1040,13 +1048,13 @@ function render(){
   for(const k of M.pick)if(vis(k.x,k.y)){const c=k.k==='med'?'#6dffa8':k.k==='ammo'?'#cfd8e3':RES[k.k].c;ctx.save();ctx.translate(k.x,k.y+Math.sin(G.time*6+k.x)*2);ctx.rotate(G.time*2);ctx.shadowColor=c;ctx.shadowBlur=10;ctx.fillStyle=c;if(k.k==='med'){ctx.fillRect(-6,-2,12,4);ctx.fillRect(-2,-6,4,12)}else ctx.fillRect(-4,-4,8,8);ctx.restore()}
   const b=M.boss;
   if(b&&!b.dead&&b.aggro){
-    if(b.state==='chargeWind'){ctx.fillStyle='rgba(255,60,90,'+(.15+.15*Math.sin(G.time*20))+')';const x0=b.cdir>0?b.x:M.arena.x0,x1=b.cdir>0?M.arena.x1:b.x;ctx.fillRect(x0,b.y-b.hh,x1-x0,b.hh*2)}
-    if(b.state==='slamWind'||b.state==='leapWind'){ctx.fillStyle='rgba(176,124,255,'+(.15+.25*Math.abs(Math.sin(G.time*12)))+')';const fy=b.state==='leapWind'?M.arena.floor:b.y+b.hh;ctx.fillRect(b.state==='leapWind'?P.x-190:M.arena.x0,fy-8,b.state==='leapWind'?380:M.arena.x1-M.arena.x0,8)}}
+    if(b.state==='chargeWind'){ctx.fillStyle=(SET.contrast?'rgba(255,225,77,':'rgba(255,60,90,')+(.15+.15*Math.sin(G.time*20)+(SET.contrast?.12:0))+')';const x0=b.cdir>0?b.x:M.arena.x0,x1=b.cdir>0?M.arena.x1:b.x;ctx.fillRect(x0,b.y-b.hh,x1-x0,b.hh*2)}
+    if(b.state==='slamWind'||b.state==='leapWind'){ctx.fillStyle=(SET.contrast?'rgba(255,225,77,':'rgba(176,124,255,')+(.15+.25*Math.abs(Math.sin(G.time*12)))+')';const fy=b.state==='leapWind'?M.arena.floor:b.y+b.hh;ctx.fillRect(b.state==='leapWind'?P.x-190:M.arena.x0,fy-8,b.state==='leapWind'?380:M.arena.x1-M.arena.x0,8)}}
   for(const n of M.npcs)if(vis(n.x,n.y,30))drawNPC(n);
   for(const e of M.enemies)if(vis(e.x,e.y,60))drawEnemy(e);
   if(b&&!b.dead&&vis(b.x,b.y,140))drawBossEnt(b);
   if(allyActive()){const px=M.arena.x0+5*T,py=M.arena.floor-6*T-19;drawHumanoid(px,py,1,{body:'#2e2a3a',head:'#5a3d30',legs:'#1a1620',hh:19,hood:'#ff8a3d'});ctx.fillStyle='#ff8a3d';ctx.font="700 11px 'Chakra Petch'";ctx.textAlign='center';ctx.fillText('KESTREL',px,py-32)}
-  for(const w of M.waves){ctx.fillStyle='#b07cff';ctx.beginPath();ctx.moveTo(w.x-18,w.y);ctx.quadraticCurveTo(w.x,w.y-34,w.x+18,w.y);ctx.fill()}
+  for(const w of M.waves){ctx.fillStyle=SET.contrast?'#ffe14d':'#b07cff';ctx.beginPath();ctx.moveTo(w.x-18,w.y);ctx.quadraticCurveTo(w.x,w.y-34,w.x+18,w.y);ctx.fill()}
   drawTether();drawPlayer();
   for(const p of M.proj)if(vis(p.x,p.y))drawProj(p);
   for(const f of M.fx)drawFx(f);
@@ -1054,11 +1062,11 @@ function render(){
   for(const t of M.texts){ctx.globalAlpha=Math.min(1,t.life*2);ctx.font=`700 ${t.size}px 'Chakra Petch',sans-serif`;ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.7)';ctx.strokeText(t.txt,t.x,t.y);ctx.fillStyle=t.col;ctx.fillText(t.txt,t.x,t.y)}
   ctx.globalAlpha=1;ctx.restore();
   const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.4,W/2,H/2,Math.max(W,H)*.8);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.45)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  if(P.hurt>0){ctx.fillStyle=`rgba(255,40,70,${P.hurt*.6})`;ctx.fillRect(0,0,W,H)}
+  if(P.hurt>0&&SET.flash){ctx.fillStyle=`rgba(255,40,70,${P.hurt*.6})`;ctx.fillRect(0,0,W,H)}
   if(G.radT>0){ctx.fillStyle='rgba(80,255,80,.08)';ctx.fillRect(0,0,W,H)}
   if(run.era==='medieval'&&run.paradox>50){ctx.fillStyle=`rgba(242,193,78,${(run.paradox-50)/50*.15})`;ctx.fillRect(0,0,W,H)}
   if(G.warnT>0){ctx.strokeStyle=`rgba(255,40,60,${.35+.3*Math.sin(G.time*14)})`;ctx.lineWidth=18;ctx.strokeRect(0,0,W,H)}
-  drawHUD();if(G.touch)drawTouch();
+  if(!G.cover){drawHUD();if(G.touch)drawTouch()}
 }
 function drawSky(){
   const E=ERA[M.era],gr=ctx.createLinearGradient(0,0,0,H);gr.addColorStop(0,E.sky[0]);gr.addColorStop(.6,E.sky[1]);gr.addColorStop(1,E.sky[2]);ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
@@ -1131,7 +1139,7 @@ function drawInter(it){
   if(it.kind==='shrine'){ctx.fillStyle='#5a6a80';ctx.fillRect(-16,6,32,10);ctx.shadowColor='#ffb020';ctx.shadowBlur=16+Math.sin(t*3)*6;ctx.fillStyle='#ffb020';ctx.beginPath();ctx.moveTo(0,-26);ctx.lineTo(10,0);ctx.lineTo(0,8);ctx.lineTo(-10,0);ctx.closePath();ctx.fill();ctx.fillStyle='#ffd88a';ctx.beginPath();ctx.moveTo(-12,-6);ctx.lineTo(-6,4);ctx.lineTo(-14,6);ctx.fill();ctx.shadowBlur=0}
   if(it.kind==='pad'){ctx.fillStyle='#16303a';ctx.fillRect(-32,6,64,8);ctx.fillStyle='#3ad6ff';ctx.fillRect(-32,6,64,2);ctx.strokeStyle=`rgba(58,214,255,${.5+.4*Math.sin(t*4)})`;ctx.lineWidth=2;for(let i=0;i<3;i++){ctx.beginPath();ctx.ellipse(0,8-((t*30+i*16)%48),26,6,0,0,TAU);ctx.stroke()}}
   ctx.restore();
-  if(G.prompt===it){ctx.font="700 13px 'Chakra Petch'";ctx.textAlign='center';const txt='[E] '+it.label;const w=ctx.measureText(txt).width+16;ctx.fillStyle='rgba(8,10,16,.85)';ctx.fillRect(it.x-w/2,it.y-it.r-46,w,22);ctx.fillStyle='#fff';ctx.fillText(txt,it.x,it.y-it.r-31)}
+  if(G.prompt===it){ctx.font="700 13px 'Chakra Petch'";ctx.textAlign='center';const txt='['+(G.pad?'D-pad ↑':G.touch?'USE':keyLabel(KB('interact')))+'] '+it.label;const w=ctx.measureText(txt).width+16;ctx.fillStyle='rgba(8,10,16,.85)';ctx.fillRect(it.x-w/2,it.y-it.r-46,w,22);ctx.fillStyle='#fff';ctx.fillText(txt,it.x,it.y-it.r-31)}
 }
 function drawBrk(b){
   ctx.save();ctx.translate(b.x,b.y);if(b.flash>0){b.flash-=1/60;ctx.translate(rand(-2,2),rand(-2,2))}
@@ -1164,7 +1172,7 @@ function drawNPC(n){
 function drawEnemy(e){
   const c=e.flash>0?'#ffffff':e.color,r=e.r;
   ctx.save();ctx.translate(e.x,e.y);
-  if(e.wind>0){ctx.strokeStyle='rgba(255,80,80,.85)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r+8+Math.sin(G.time*30)*2,0,TAU);ctx.stroke()}
+  if(e.wind>0){ctx.strokeStyle=SET.contrast?'#ffe14d':'rgba(255,80,80,.85)';ctx.lineWidth=SET.contrast?4:2;ctx.beginPath();ctx.arc(0,0,r+8+Math.sin(G.time*30)*2,0,TAU);ctx.stroke()}
   if(e.stun>0&&!e.air){ctx.fillStyle='#ffd08a';for(let i=0;i<3;i++){const a=G.time*5+i*2.1;ctx.fillRect(Math.cos(a)*r-2,-e.hh-10+Math.sin(a)*3,4,4)}}
   if(e.pinned>0){ctx.strokeStyle='#ffd08a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-e.dir*30,-4);ctx.lineTo(e.dir*e.hw*1.6,-4);ctx.stroke()}
   if(e.shape==='kestrel'){ctx.restore();drawKestrel(e);return}
@@ -1259,11 +1267,11 @@ function drawHUD(){
   ctx.fillStyle='rgba(6,8,14,.6)';ctx.fillRect(8,8,bw+16,(S.buckler&&S.bucklerOn)?150:133);
   bar(x,y,bw,16,P.hp/P.maxHp,'#ff4d6d',`HP ${Math.ceil(P.hp)}/${P.maxHp}`);y+=21;
   bar(x,y,bw,12,P.heat/100,P.over>0?(Math.floor(G.time*8)%2?'#ff3b3b':'#7a1d1d'):'#ffb347',P.over>0?'OVERHEAT':'HEAT');y+=17;
-  if(S.buckler&&S.bucklerOn){bar(x,y,bw,12,P.buck/100,'#ff7a3c',G.touch?'THERMAL CHARGE':'THERMAL CHARGE  [Q] vent');y+=17}
+  if(S.buckler&&S.bucklerOn){bar(x,y,bw,12,P.buck/100,'#ff7a3c',G.touch||G.pad?'THERMAL CHARGE':'THERMAL CHARGE  ['+keyLabel(KB('vent'))+'] vent');y+=17}
   ctx.font="700 12px 'Chakra Petch'";ctx.textAlign='left';
-  ctx.fillStyle=P.blinkCd>0?'#5d6b80':'#3ad6ff';ctx.fillText(P.blinkCd>0?`BLINK ${P.blinkCd.toFixed(1)}s`:(G.touch?'BLINK READY':'BLINK READY [Shift]'),x,y+10);
-  ctx.fillStyle='#cfd8e3';ctx.fillText(`SIDEARM ${P.ammo}${G.touch?'':' [F]'}`,x+(small?110:150),y+10);y+=16;
-  ctx.fillStyle=P.grap?'#bff8ff':P.grapCd>0?'#5d6b80':'#3ad6ff';ctx.fillText(P.grap&&P.grap.ph==='swing'?(G.touch?'SWINGING · stick reels':'SWINGING · W/S reel · Space let go'):P.grap?'TETHER OUT':(G.touch?'TETHER READY':'TETHER READY [G]'),x,y+10);y+=26;
+  ctx.fillStyle=P.blinkCd>0?'#5d6b80':'#3ad6ff';ctx.fillText(P.blinkCd>0?`BLINK ${P.blinkCd.toFixed(1)}s`:(G.touch||G.pad?'BLINK READY':'BLINK READY ['+keyLabel(KB('blink'))+']'),x,y+10);
+  ctx.fillStyle='#cfd8e3';ctx.fillText(`SIDEARM ${P.ammo}${G.touch||G.pad?'':' ['+keyLabel(KB('sidearm'))+']'}`,x+(small?110:150),y+10);y+=16;
+  ctx.fillStyle=P.grap?'#bff8ff':P.grapCd>0?'#5d6b80':'#3ad6ff';ctx.fillText(P.grap&&P.grap.ph==='swing'?(G.touch||G.pad?'SWINGING · stick reels':'SWINGING · W/S reel · '+keyLabel(KB('jump'))+' let go'):P.grap?'TETHER OUT':(G.touch||G.pad?'TETHER READY':'TETHER READY ['+keyLabel(KB('tether'))+']'),x,y+10);y+=26;
   ctx.font="700 14px 'Chakra Petch'";ctx.fillStyle=ws.res?'#d6b8ff':'#fff';ctx.fillText(ws.name,x,y);y+=16;
   ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#93a0b4';ctx.fillText(ws.mods.length?ws.mods.map(m=>MODS[m].n).join(' + ')+(P.over>0?' (offline)':''):'No modules',x,y);
   const E=ERA[M.era];ctx.textAlign='center';ctx.font="700 18px Cinzel,serif";ctx.fillStyle=E.acc;ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.6)';
@@ -1279,7 +1287,7 @@ function drawHUD(){
     for(const it of M.inter){if(it.used)continue;ctx.fillStyle={dig:'#d6b8ff',cache:'#3ad6ff',chest:'#f2c14e',smith:'#ff9a3c',cairn:'#c060ff',painting:'#c4622a',shrine:'#ffb020',pad:'#3ad6ff'}[it.kind]||'#fff';ctx.fillRect(mx+it.x*s-2,my+it.y*s-2,4,4)}
     for(const e of M.enemies){ctx.fillStyle='rgba(255,77,109,.9)';ctx.fillRect(mx+e.x*s-1,my+e.y*s-1,2,2)}
     ctx.fillStyle='#fff';ctx.fillRect(mx+P.x*s-2,my+P.y*s-3,4,6);ctx.strokeStyle='rgba(255,255,255,.3)';ctx.strokeRect(mx+.5,my+.5,mw-1,mh-1)}
-  if(!small&&!G.touch){ctx.textAlign='right';ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#c9d2e0';ctx.fillText('A/D move · Space jump · S drop · LMB swing (hold = charged) · RMB block · Shift blink · G tether · F sidearm · Q vent · E interact · R recall',W-16,H-14)}
+  if(!small&&!G.touch&&!G.pad){ctx.textAlign='right';ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#c9d2e0';ctx.fillText(`A/D move · ${keyLabel(KB('jump'))} jump · S drop · LMB swing (hold = charged) · RMB block · ${keyLabel(KB('blink'))} blink · ${keyLabel(KB('tether'))} tether · ${keyLabel(KB('sidearm'))} sidearm · ${keyLabel(KB('vent'))} vent · ${keyLabel(KB('interact'))} interact · ${keyLabel(KB('recall'))} recall`,W-16,H-14)}
   if(run.recall>0)bar(W/2-120,H/2+60,240,12,run.recall/2.5,'#3ad6ff','CHRONO-RECALL');
   if(P.dig)bar(W/2-120,H/2+60,240,12,P.dig.t/1.6,'#d6b8ff','DIGGING');
   if(G.banner){const bn=G.banner,a=Math.min(1,bn.life*2,(bn.max-bn.life)*4);ctx.globalAlpha=a;ctx.textAlign='center';ctx.font=`900 ${small?26:40}px Cinzel,serif`;ctx.lineWidth=5;ctx.strokeStyle='rgba(0,0,0,.7)';ctx.strokeText(bn.t,W/2,H*.28);ctx.fillStyle='#fff';ctx.fillText(bn.t,W/2,H*.28);if(bn.sub){ctx.font="700 15px 'Chakra Petch'";ctx.strokeText(bn.sub,W/2,H*.28+28);ctx.fillStyle='#e0e6ef';ctx.fillText(bn.sub,W/2,H*.28+28)}ctx.globalAlpha=1}
@@ -1306,7 +1314,7 @@ function wrapLines(t,mw){const words=t.split(' '),out=[];let line='';for(const w
 function drawHUDExtras(small){
   let nextY=150;
   drawStoryHUD(small);drawEchoHUD(small);
-  if(M.tips){const c=Math.floor(P.x/T),tp=M.tips.find(t=>c>=t.c0&&c<=t.c1);if(tp){const txt=G.touch?tp.t2:tp.t,fs=small?14:16;ctx.font=`700 ${fs}px 'Chakra Petch'`;const maxw=Math.min(W-32,620),lines=wrapLines(txt,maxw-28),tw=Math.min(maxw,Math.max(...lines.map(l=>ctx.measureText(l).width))+40),h=26+lines.length*(fs+4),y=(small||W/2-tw/2<285)?148:76;
+  if(M.tips){const c=Math.floor(P.x/T),tp=M.tips.find(t=>c>=t.c0&&c<=t.c1);if(tp){const txt=G.touch?tp.t2:G.pad?padTip(tp.t2):fillKeys(tp.t),fs=small?14:16;ctx.font=`700 ${fs}px 'Chakra Petch'`;const maxw=Math.min(W-32,620),lines=wrapLines(txt,maxw-28),tw=Math.min(maxw,Math.max(...lines.map(l=>ctx.measureText(l).width))+40),h=26+lines.length*(fs+4),y=(small||W/2-tw/2<285)?148:76;
     ctx.fillStyle='rgba(6,14,20,.88)';ctx.fillRect(W/2-tw/2,y,tw,h);ctx.strokeStyle='#6dffa8';ctx.lineWidth=1;ctx.strokeRect(W/2-tw/2+.5,y+.5,tw-1,h-1);
     ctx.textAlign='center';ctx.fillStyle='#6dffa8';ctx.font="700 11px 'Chakra Petch'";ctx.fillText('TRAINING '+tp.n+' / 6',W/2,y+15);ctx.fillStyle='#fff';ctx.font=`700 ${fs}px 'Chakra Petch'`;lines.forEach((l,i)=>ctx.fillText(l,W/2,y+33+i*(fs+4)));nextY=y+h+10}}
   if(G.touch){const keysB=RES_ORDER.filter(k=>run.bag[k]);if(keysB.length){ctx.textAlign='left';ctx.font="700 12px 'Chakra Petch'";let y=small&&M.tips?nextY:150;ctx.fillStyle='rgba(6,8,14,.6)';ctx.fillRect(8,y-12,180,keysB.length*15+8);for(const k of keysB){ctx.fillStyle=RES[k].c;ctx.fillRect(14,y-6,7,7);ctx.fillStyle='#e8ecf2';ctx.fillText(`${run.bag[k]} ${RES[k].n}`,26,y+1);y+=15}}}
@@ -1333,7 +1341,7 @@ function layoutTouch(){
 }
 function applyStick(){
   keys.KeyA=touch.sx<-.3;keys.KeyD=touch.sx>.3;keys.KeyW=touch.sy<-.55;keys.KeyS=touch.sy>.55;
-  if(touch.sy>.7&&!touch.dropArmed){touch.dropArmed=true;if(G.mode==='play'&&P&&!P.grap)onKey('KeyS')}
+  if(touch.sy>.7&&!touch.dropArmed){touch.dropArmed=true;if(G.mode==='play'&&P&&!P.grap)onAction('drop')}
   if(touch.sy<.4)touch.dropArmed=false;
 }
 function nearestTarget(maxD){let best=null,bd=maxD;for(const e of allTargets()){if(e.ai==='none'&&!M.tips)continue;const d=Math.hypot(e.x-P.x,e.y-P.y);if(d<bd&&los(P.x,P.y-6,e.x,e.y)){bd=d;best=e}}return best}
@@ -1342,10 +1350,10 @@ function findAnchor(){let best=null,bs=-1e9;
   for(let i=0;i<=32;i++){const a=-Math.PI+Math.PI*i/32,dx=Math.cos(a),dy=Math.sin(a);
     for(let s=20;s<=GRAPPLE_RANGE;s+=10){if(solidPt(P.x+dx*s,P.y-6+dy*s)){if(s>=90){const sc=dx*P.dir*2-Math.abs(dy+.78)*1.6-Math.abs(s-320)/320;if(sc>bs){bs=sc;best=a}}break}}}
   return best}
-function touchTether(){
+function touchTether(sx=touch.sx,sy=touch.sy){
   if(P.grap){fireGrapple();return}
-  const m=Math.hypot(touch.sx,touch.sy);let a=null;
-  if(m>.4&&touch.sy<-.25)a=Math.atan2(touch.sy,touch.sx);
+  const m=Math.hypot(sx,sy);let a=null;
+  if(m>.4&&sy<-.25)a=Math.atan2(sy,sx);
   if(a===null){const e=nearestTarget(260);if(e&&e.ai!=='none')a=Math.atan2(e.y-P.y,e.x-P.x)}
   if(a===null)a=findAnchor();
   if(a===null){const e=nearestTarget(GRAPPLE_RANGE);if(e)a=Math.atan2(e.y-P.y,e.x-P.x)}
@@ -1358,14 +1366,14 @@ function pressBtn(id,down){
   if(id==='pause'){if(down)togglePause();return}
   if(G.paused||P.dead)return;
   switch(id){
-    case 'jump':down?onKey('Space'):onKeyUp('Space');break;
+    case 'jump':down?onAction('jump'):onKeyUp(KB('jump'));break;
     case 'atk':if(down){P.face=touchAim();beginCharge()}else{mouse.down=false;releaseCharge()}break;
     case 'teth':if(down)touchTether();break;
     case 'blink':if(down)blink();break;
     case 'block':mouse.rdown=down;break;
     case 'vent':if(down){P.face=touchAim();vent()}break;
     case 'use':if(down&&G.prompt)interact(G.prompt);break;
-    case 'recall':if(down)onKey('KeyR');break;
+    case 'recall':if(down)onAction('recall');break;
     case 'fire':if(down){P.face=touchAim();shootSidearm()}break;
   }
 }
@@ -1629,7 +1637,7 @@ function echoTick(dt){
 }
 function echoClear(b){
   ring(b.x,b.y,420,'#ffffff',1.2,8);burst(b.x,b.y,b.color,80,500,1.4,5);shake(22);sfx('boom');stinger('complete');
-  const e=run.echo,t=run.echoTime,score=Math.round(1000*(1+e.tier*.5)*echoMult(e.mods)*Math.max(.25,90/Math.max(30,t)));
+  const e=run.echo,t=run.echoTime,score=Math.round(1000*(1+e.tier*.5)*echoMult(e.mods)*Math.max(.25,90/Math.max(30,t))*DIFF[SET.diff].score);
   if(!S.echo)S.echo={best:{},history:[]};const prev=S.echo.best[e.tier],first=!prev;let newBest=false;
   if(!prev||score>prev.score){S.echo.best[e.tier]={score,time:t,mods:e.mods.slice(),bestTime:Math.min(t,prev?prev.bestTime:1e9)};newBest=true}else if(t<prev.bestTime)prev.bestTime=t;
   S.echo.history.unshift({tier:e.tier,time:t,score,mods:e.mods.slice(),date:Date.now()});S.echo.history=S.echo.history.slice(0,20);sharedPost(e.tier,{time:t,score,mods:e.mods});
@@ -1710,6 +1718,63 @@ function sharedHtml(){
   const tables=[0,1,2].map(t=>{const rows=SB.docs.filter(d=>d.best[t]).map(d=>Object.assign({id:d.id,name:d.name},d.best[t])).sort((a,b)=>b.score-a.score||a.time-b.time).slice(0,10);
     return `<h3 style="font-family:Cinzel;color:${BOSSES[t].color};margin-top:14px">Echo ${roman(t+1)} · ${BOSSES[t].n}</h3>${rows.length?`<div class="scroll"><table class="lb"><thead><tr><th>#</th><th>Player</th><th>Time</th><th>Score</th><th>Weapon</th><th>Modifiers</th></tr></thead><tbody>${rows.map((r,i)=>`<tr${r.id===SB.uid?' class="me"':''}><td>${i+1}</td><td>${esc(r.name)}${r.id===SB.uid?' <span class="tag good">you</span>':''}</td><td>${fmtTime(r.time)}</td><td>${r.score.toLocaleString()}</td><td>${r.weapon?esc(BASES[r.weapon].n):'—'}</td><td class="dim">${r.mods.map(k=>esc(ECHO_MODS[k].n)).join(', ')||'None'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="dim" style="font-size:13px">No shared clears yet. Be the first.</p>'}`}).join('');
   return head+status+(SB.state==='live'||SB.docs.length?tables:'');
+}
+
+// ================= actions, settings UI, gamepad
+function codeAction(c){for(const a of['jump','blink','tether','sidearm','vent','interact','recall'])if(KB(a)===c)return a;if(c==='KeyW'||c==='ArrowUp')return 'jumpW';if(c==='KeyS'||c==='ArrowDown')return 'drop';if(c==='ShiftRight'&&KB('blink')==='ShiftLeft')return 'blink';return null}
+function onAction(a){
+  if(!a||G.mode!=='play'||G.paused||!P||P.dead)return;
+  const swinging=P.grap&&P.grap.ph==='swing';
+  if(a==='jump'){if(swinging){releaseGrapple(true);return}P.jbuf=.13}
+  else if(a==='jumpW'){if(!swinging)P.jbuf=.13}
+  else if(a==='blink')blink();else if(a==='tether')fireGrapple();else if(a==='sidearm')shootSidearm();else if(a==='vent')vent();
+  else if(a==='interact'){if(G.prompt)interact(G.prompt)}
+  else if(a==='drop'){if(P.onGround&&standingOnOneWay(P)){P.dropT=.25;P.y+=2}}
+  else if(a==='recall'){if(run.closing)return;if(run.recall>0){run.recall=0;ftext(P.x,P.y-40,'Recall cancelled','#93a0b4',12)}else{run.recall=.001;sfx('ui')}}
+}
+function settingsInner(){return `<div><span class="ui">Difficulty</span><div class="choices" style="margin-top:6px">${Object.entries(DIFF).map(([k,d])=>`<button class="btn sm ${SET.diff===k?'chrono':''}" data-diff="${k}" aria-pressed="${SET.diff===k}">${d.n}</button>`).join('')}</div><p class="dim" style="font-size:13px;margin:4px 0 0">${DIFF[SET.diff].d}. Echo scores ×${DIFF[SET.diff].score}. Applies to new enemies and your next run's HP.</p></div>
+  <label class="ui">Screen shake <input type="range" id="setShake" min="0" max="100" value="${Math.round(SET.shake*100)}"></label>
+  <label class="ui"><input type="checkbox" id="setFlash" ${SET.flash?'checked':''}> Red flash when hit</label>
+  <label class="ui"><input type="checkbox" id="setReduce" ${SET.reduce?'checked':''}> Reduced motion (no screen shake or zoom punches)</label>
+  <label class="ui"><input type="checkbox" id="setContrast" ${SET.contrast?'checked':''}> High-contrast attack warnings</label>
+  <div><span class="ui">Keys</span> <span class="dim" style="font-size:12px">Click an action, then press its new key. A/D and arrows always move.</span><div class="list" style="margin-top:6px">${Object.keys(DEFAULT_KEYS).map(a=>`<button class="sel" data-rebind="${a}"><span>${ACT_N[a]}</span><span class="tag ${G.rebinding===a?'warn':''}">${G.rebinding===a?'Press a key… (Esc cancels)':esc(keyLabel(KB(a)))}</span></button>`).join('')}<button class="btn sm" data-resetkeys style="align-self:flex-start">Reset keys</button></div></div>`}
+function settingsHtml(){return `<div class="aud" data-settings style="flex-direction:column;align-items:stretch;gap:10px">${settingsInner()}</div>`}
+function refreshSettings(){document.querySelectorAll('[data-settings]').forEach(el=>{el.innerHTML=settingsInner()})}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.diff&&DIFF[t.dataset.diff]){SET.diff=t.dataset.diff;saveSet();refreshSettings();return}
+  if(t.dataset.rebind&&DEFAULT_KEYS[t.dataset.rebind]){G.rebinding=t.dataset.rebind;refreshSettings();return}
+  if(t.hasAttribute('data-resetkeys')){SET.keys={};G.rebinding=null;saveSet();refreshSettings();return}});
+document.addEventListener('input',e=>{if(e.target.id==='setShake'){SET.shake=clamp(e.target.value/100,0,1);saveSet();if(G.mode==='play'&&!SET.reduce)G.shake=Math.max(G.shake,6*SET.shake)}});
+document.addEventListener('change',e=>{const id=e.target.id;if(id==='setFlash')SET.flash=e.target.checked;else if(id==='setReduce')SET.reduce=e.target.checked;else if(id==='setContrast')SET.contrast=e.target.checked;else return;saveSet()});
+const PAD={prev:{},on:false,ax:0,ay:0,rx:0,ry:0};
+function padAim(){const m=Math.hypot(PAD.rx,PAD.ry);if(m>.35)return Math.atan2(PAD.ry,PAD.rx);const e=nearestTarget(420);if(e)return Math.atan2(e.y-(P.y-4),e.x-P.x);if(Math.hypot(PAD.ax,PAD.ay)>.4)return Math.atan2(PAD.ay,PAD.ax);return P.dir>0?0:Math.PI}
+function pollPad(){
+  let gp=null;try{const ps=navigator.getGamepads?navigator.getGamepads():[];for(const p of ps)if(p&&p.connected){gp=p;break}}catch(e){}
+  if(!gp){if(PAD.on){PAD.on=false;for(const k of['PadL','PadR','PadU','PadD'])keys[k]=false}return}
+  const b=i=>!!(gp.buttons[i]&&(gp.buttons[i].pressed||gp.buttons[i].value>.5)),dz=v=>Math.abs(v)<.25?0:v;
+  const cur={a:b(0),b:b(1),x:b(2),y:b(3),lb:b(4),rb:b(5),lt:b(6),rt:b(7),back:b(8),start:b(9),up:b(12),down:b(13),left:b(14),right:b(15)};
+  const ax=clamp(dz(gp.axes[0]||0)+(cur.right?1:0)-(cur.left?1:0),-1,1),ay=clamp(dz(gp.axes[1]||0)+(cur.down?1:0)-(cur.up?1:0),-1,1);
+  PAD.rx=dz(gp.axes[2]||0);PAD.ry=dz(gp.axes[3]||0);PAD.ax=ax;PAD.ay=ay;
+  const any=Object.values(cur).some(Boolean)||ax||ay||PAD.rx||PAD.ry;
+  if(any&&!G.pad){G.pad=true;G.touch=false;if(!PAD.on)try{toast('Controller connected')}catch(e){}}
+  PAD.on=true;
+  const pr=PAD.prev,down=k=>cur[k]&&!pr[k],up=k=>!cur[k]&&pr[k];
+  if(G.pad&&G.mode==='play'){keys.PadL=ax<-.3;keys.PadR=ax>.3;keys.PadU=ay<-.55;keys.PadD=ay>.55}
+  if(G.scene){if(down('a'))advanceScene();if(down('b'))skipScene();if(down('x'))chooseScene(0);if(down('y'))chooseScene(1)}
+  else if(G.mode==='play'&&G.pad){
+    if(down('start'))togglePause();
+    else if(!G.paused&&P&&!P.dead){
+      if(down('a'))onAction('jump');if(up('a'))onKeyUp(KB('jump'));
+      if(down('x')){P.face=padAim();beginCharge()}if(up('x')){mouse.down=false;releaseCharge()}
+      if(down('b'))blink();
+      if(down('y'))touchTether(PAD.rx||PAD.ax,PAD.ry||PAD.ay);
+      mouse.rdown=cur.rb;
+      if(down('lb'))vent();if(down('lt')){P.face=padAim();shootSidearm()}if(down('back'))onAction('recall');
+      if(down('up')&&G.prompt)interact(G.prompt);
+      if(ay>.7&&!(pr.ay>.7))onAction('drop');
+    }
+  }
+  PAD.prev=Object.assign(cur,{ay});
 }
 
 // ================= hub UI
@@ -1798,9 +1863,9 @@ function tabBody(){
       return `<div class="card"><div class="row"><h3>${u.n}</h3><span class="tag">${l}/${u.max}</span></div><p class="dim">${u.desc}</p>${maxed?'<span class="tag good">Maxed</span>':`<div>${costHtml(c)}</div><button class="btn rift" data-rig="${u.k}" ${canAfford(c)?'':'disabled'}>Upgrade</button>`}</div>`}).join('')}
       <div class="card"><h3>Current rig</h3><p class="ui">Power capacity ${powerCap()} · Max HP ${maxHp()} · Blink cooldown ${(1.1-.3*S.rig.blink).toFixed(1)}s</p><p class="dim">Runs ${S.stats.runs} · Kills ${S.stats.kills} · Deaths ${S.stats.deaths}</p></div></div>`;
   }
-  return `<div class="grid"><div class="card"><h3>Controls</h3>${controlsHtml()}</div><div class="card"><h3>Sound</h3><p class="dim">An original synthesized score: each era has its own theme, which swells as enemies hunt you. Alphas bring their own music.</p>${audioHtml()}</div><div class="card"><h3>Story log</h3><p class="dim">Every conversation so far. Replays don't change anything.</p><div class="list">${S.story.seen.filter(id=>SCENES[id]).map(id=>`<button class="sel" data-replay="${id}"><span>${SCENES[id].title}</span><span class="tag">Replay</span></button>`).join('')||'<p class="dim">Nothing yet.</p>'}</div></div><div class="card"><h3>Field notes</h3><p class="dim">Rift creatures' hides absorb high-velocity kinetic rounds; your sidearm is nearly useless against them (try it). High-mass medieval weapons disrupt their form.</p><p class="dim">The grapple-tether (G or middle mouse) fires toward your cursor. Hook a wall, beam or ceiling to swing on a rope: hold W/S to reel in or out, A/D to pump, and Space to let go with momentum. Hook a heavy foe to reel yourself in for a stunning tackle; hook a light one to yank it into your swing.</p><p class="dim">Falling into a pit costs 15 HP and the rig pulls you back to solid ground.</p><p class="dim">Carried loot is only banked when you recall (R, 2.5s, broken by damage) or seal a rift.</p><p class="dim">Weapons buried at the medieval cairn can be dug up in the Modern Ruins, resonance-hardened by seven centuries near a ley line.</p><p class="dim">Charged swings (hold LMB) hit harder; with a Gravity Core they launch foes skyward and slam them down. In 1347, a low-tech loadout keeps paradox down.</p></div></div>`;
+  return `<div class="grid"><div class="card"><h3>Controls</h3>${controlsHtml()}</div><div class="card"><h3>Settings</h3>${settingsHtml()}</div><div class="card"><h3>Sound</h3><p class="dim">An original synthesized score: each era has its own theme, which swells as enemies hunt you. Alphas bring their own music.</p>${audioHtml()}</div><div class="card"><h3>Story log</h3><p class="dim">Every conversation so far. Replays don't change anything.</p><div class="list">${S.story.seen.filter(id=>SCENES[id]).map(id=>`<button class="sel" data-replay="${id}"><span>${SCENES[id].title}</span><span class="tag">Replay</span></button>`).join('')||'<p class="dim">Nothing yet.</p>'}</div></div><div class="card"><h3>Field notes</h3><p class="dim">Rift creatures' hides absorb high-velocity kinetic rounds; your sidearm is nearly useless against them (try it). High-mass medieval weapons disrupt their form.</p><p class="dim">The grapple-tether (G or middle mouse) fires toward your cursor. Hook a wall, beam or ceiling to swing on a rope: hold W/S to reel in or out, A/D to pump, and Space to let go with momentum. Hook a heavy foe to reel yourself in for a stunning tackle; hook a light one to yank it into your swing.</p><p class="dim">Falling into a pit costs 15 HP and the rig pulls you back to solid ground.</p><p class="dim">Carried loot is only banked when you recall (R, 2.5s, broken by damage) or seal a rift.</p><p class="dim">Weapons buried at the medieval cairn can be dug up in the Modern Ruins, resonance-hardened by seven centuries near a ley line.</p><p class="dim">Charged swings (hold LMB) hit harder; with a Gravity Core they launch foes skyward and slam them down. In 1347, a low-tech loadout keeps paradox down.</p></div></div>`;
 }
-function controlsHtml(){return `<div class="keys"><kbd>A / D</kbd><span>Run</span><kbd>Space / W</kbd><span>Jump (hold for higher). Space lets go of the tether</span><kbd>S</kbd><span>Drop through thin platforms</span><kbd>Mouse</kbd><span>Aim</span><kbd>LMB</kbd><span>Swing / fire toward the cursor. Hold for a charged heavy attack</span><kbd>RMB</kbd><span>Block with Thermal Buckler</span><kbd>Shift</kbd><span>Blink-dash in any direction (brief invulnerability)</span><kbd>G / MMB</kbd><span>Grapple-tether: swing from walls and beams (W/S reel), zip to big foes, yank small ones</span><kbd>F</kbd><span>Modern sidearm (kinetic)</span><kbd>Q</kbd><span>Vent stored heat as plasma blast</span><kbd>E</kbd><span>Interact: dig, talk, open, download</span><kbd>R</kbd><span>Chrono-recall to hub (banks loot)</span><kbd>M</kbd><span>Mute / unmute sound</span><kbd>Esc</kbd><span>Pause</span></div><p class="touchnote dim">On phones and tablets, on-screen touch controls appear as soon as you tap the game.</p>`}
+function controlsHtml(){return `<div class="keys"><kbd>A / D</kbd><span>Run</span><kbd>${keyLabel(KB('jump'))} / W</kbd><span>Jump (hold for higher). ${keyLabel(KB('jump'))} lets go of the tether</span><kbd>S</kbd><span>Drop through thin platforms</span><kbd>Mouse</kbd><span>Aim</span><kbd>LMB</kbd><span>Swing / fire toward the cursor. Hold for a charged heavy attack</span><kbd>RMB</kbd><span>Block with Thermal Buckler</span><kbd>${keyLabel(KB('blink'))}</kbd><span>Blink-dash in any direction (brief invulnerability)</span><kbd>${keyLabel(KB('tether'))} / MMB</kbd><span>Grapple-tether: swing from walls and beams (W/S reel), zip to big foes, yank small ones</span><kbd>${keyLabel(KB('sidearm'))}</kbd><span>Modern sidearm (kinetic)</span><kbd>${keyLabel(KB('vent'))}</kbd><span>Vent stored heat as plasma blast</span><kbd>${keyLabel(KB('interact'))}</kbd><span>Interact: dig, talk, open, download</span><kbd>${keyLabel(KB('recall'))}</kbd><span>Chrono-recall to hub (banks loot)</span><kbd>${keyLabel(KB('mute'))}</kbd><span>Mute / unmute sound</span><kbd>Controller</kbd><span>Stick or D-pad move · A jump · X attack (hold to charge) · B blink · Y tether · RB block · LB vent · LT sidearm · D-pad ↑ interact · Back recall · Start pause · right stick aims</span><kbd>Esc</kbd><span>Pause</span></div><p class="touchnote dim">On phones and tablets, on-screen touch controls appear as soon as you tap the game.</p>`}
 function tryInstall(k){const i=S.slots.indexOf(k);if(i>=0){S.slots[i]=null;return true}const free=S.slots.indexOf(null);if(free<0){toast('Both slots full. Remove a module first.');return false}const prev=[...S.slots];S.slots[free]=k;if(weaponStats().power>powerCap()){S.slots=prev;toast('Not enough rig power. Upgrade the Capacitor Bank.');return false}return true}
 $('hub').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;sfx('ui');const ds=t.dataset;
@@ -1841,7 +1906,7 @@ function showVictory(){
 
 // ================= loop
 let last=performance.now();
-function frame(now){const dt=Math.min(.033,(now-last)/1000);last=now;try{musicTick(dt)}catch(e){}
+function frame(now){const dt=Math.min(.033,(now-last)/1000);last=now;try{musicTick(dt)}catch(e){}try{pollPad()}catch(e){}
   try{if(G.mode==='play'&&!G.paused){if(G.hitstop>0)G.hitstop-=dt;else update(dt)}render()}catch(err){console.error(err)}
   requestAnimationFrame(frame)}
 showTitle();requestAnimationFrame(frame);initShared();
