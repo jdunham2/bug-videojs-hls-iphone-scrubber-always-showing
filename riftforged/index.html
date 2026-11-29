@@ -76,6 +76,16 @@ kbd{font:700 12px 'Chakra Petch',sans-serif;background:#1e2636;border:1px solid 
 @media (max-width:640px){.eras3{grid-template-columns:1fr}.btn.big{width:100%}}
 .aud{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin:10px 0 16px}
 .aud input[type=range]{vertical-align:middle;width:150px;accent-color:var(--chrono)}
+#story{position:fixed;left:0;right:0;bottom:0;z-index:15;padding:0 max(4vw,16px,env(safe-area-inset-right,0px)) max(18px,env(safe-area-inset-bottom,0px)) max(4vw,16px,env(safe-area-inset-left,0px))}
+#story::before{content:'';position:fixed;inset:0;background:linear-gradient(180deg,rgba(3,5,9,.15),rgba(3,5,9,.65));z-index:-1}
+.sbox{max-width:860px;margin:0 auto;display:flex;gap:16px;align-items:flex-start;background:linear-gradient(180deg,#151b28,#0c1018);border:1px solid var(--line);border-top:3px solid var(--c);border-radius:12px;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.55);cursor:pointer}
+.sbox .pt{flex:0 0 76px;height:76px;border-radius:10px;overflow:hidden;border:2px solid var(--c)}
+.sbox .nm{font:700 17px 'Chakra Petch',sans-serif;color:var(--c)}
+.sbox .rl{font:600 12px 'Chakra Petch',sans-serif;color:var(--dim);margin-left:8px}
+.sbox .tx{font-size:17px;line-height:1.5;color:#e8ecf2;margin-top:4px;min-height:3em}
+.sbox .hint{font:600 12px 'Chakra Petch',sans-serif;color:var(--dim);margin-top:8px}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+@media (max-width:600px){.sbox{gap:12px;padding:12px}.sbox .pt{flex-basis:54px;height:54px}.sbox .tx{font-size:15px}}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b1f2c;border:1px solid var(--forge);color:#fff;padding:10px 16px;border-radius:8px;font:700 14px 'Chakra Petch',sans-serif;z-index:20;pointer-events:none;transition:opacity .3s}
 .hidden{display:none!important}
 .touchnote{display:none}
@@ -87,6 +97,7 @@ kbd{font:700 12px 'Chakra Petch',sans-serif;background:#1e2636;border:1px solid 
 <div id="title" class="overlay"></div>
 <div id="hub" class="overlay hidden"></div>
 <div id="dlg" class="overlay clear hidden"></div>
+<div id="story" class="hidden" role="dialog" aria-live="polite"></div>
 <div id="toast" class="toast hidden"></div>
 <script>
 {
@@ -140,6 +151,7 @@ const ETYPES={
   captain:{n:'Bandit Captain',hp:110,spd:115,r:17,hw:13,hh:23,dmg:14,armor:.4,kin:1,color:'#a8743a',ai:'melee',sight:400,drops:{silver:[3,5],steel:[1,2]},shape:'human'},
   drone:{n:'Defense Drone',hp:34,spd:150,r:13,hw:13,hh:10,dmg:10,armor:.2,kin:1,color:'#59e0ff',ai:'ranged',fly:true,proj:'laser',sight:560,drops:{plasma:[0,1],salvage:[0,1]},shape:'drone'},
   sentinel:{n:'Sentinel Walker',hp:150,spd:55,r:22,hw:18,hh:30,dmg:11,armor:.6,kin:1,color:'#8fa6ff',ai:'ranged',proj:'laser',burst:3,sight:580,drops:{nanite:[1,2],grav:[0,1]},shape:'sentinel'},
+  kestrel:{n:'Kestrel',hp:420,spd:215,r:16,hw:11,hh:20,dmg:13,armor:.3,kin:1,color:'#ff8a3d',ai:'rival',sight:700,drops:{},shape:'kestrel'},
   dummy:{n:'Training Dummy',hp:60,spd:0,r:18,hw:14,hh:28,dmg:0,armor:0,kin:1,color:'#c9a36b',ai:'none',sight:0,drops:{},shape:'dummy'},
 };
 const BOSSES=[
@@ -161,7 +173,7 @@ const TSTYLE={
 
 // ================= save
 const SAVE_KEY='riftforged-save-v1';
-function newSave(){return{bank:{core:0,part:0,salvage:0,steel:2,meteor:0,silver:0,plasma:0,grav:0,nanite:0},weapons:[{base:'sword',res:false}],equipped:0,mods:{},slots:[null,null],buckler:false,bucklerOn:false,schem:{},techs:{},rig:{power:0,blink:0,hp:0},rifts:[false,false,false],buried:[],intel:[false,false,false],ammo:12,stats:{runs:0,kills:0,deaths:0},report:null,tutorialDone:false};}
+function newSave(){return{bank:{core:0,part:0,salvage:0,steel:2,meteor:0,silver:0,plasma:0,grav:0,nanite:0},weapons:[{base:'sword',res:false}],equipped:0,mods:{},slots:[null,null],buckler:false,bucklerOn:false,schem:{},techs:{},rig:{power:0,blink:0,hp:0},rifts:[false,false,false],buried:[],intel:[false,false,false],ammo:12,stats:{runs:0,kills:0,deaths:0},report:null,tutorialDone:false,story:{seen:[],aldric:0,aldricGift:false,aldricBlade:false,duel1:false,duel2:false,spared:0,firstEra:{}}};}
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}}
 function load(){try{const s=localStorage.getItem(SAVE_KEY);if(!s)return null;const o=JSON.parse(s);const base=newSave();const r=Object.assign(base,o,{bank:Object.assign(base.bank,o.bank||{}),rig:Object.assign(base.rig,o.rig||{})});if(o.tutorialDone===undefined)r.tutorialDone=true;return r}catch(e){return null}}
 let S=newSave();
@@ -286,7 +298,7 @@ function schedule(){if(!AC||!MUS.theme||AC.state!=='running')return;const th=THE
   while(MUS.next<AC.currentTime+.16){try{th.play(MUS.L,MUS.step,th.prog[MUS.bar%th.prog.length],MUS.next,sd,MUS.bar,Math.min(th.cap??1,MUS.int))}catch(e){}
     MUS.next+=sd;if(++MUS.step>=th.steps){MUS.step=0;MUS.bar++}}}
 setInterval(schedule,30);
-function musicTheme(){if(G.mode==='play'&&M&&run){if(run.closing)return 'hub';if(M.boss&&M.boss.aggro&&!M.boss.dead)return 'boss';return run.era}return 'hub'}
+function musicTheme(){if(G.mode==='play'&&M&&run){if(run.closing)return 'hub';if(M.rival&&M.rival.engaged&&!M.rival.defeated&&!M.rival.dead)return 'boss';if(M.boss&&M.boss.aggro&&!M.boss.dead)return 'boss';return run.era}return 'hub'}
 function musicTick(dt){if(!AC)return;const want=musicTheme();if(want!==MUS.theme)setTheme(want);
   let I=0;if(G.mode==='play'&&P&&M&&!P.dead){let n=0;for(const e of M.enemies)if(e.aggro&&Math.abs(e.x-P.x)<900)n++;I=Math.min(1,n/3+(P.hp<P.maxHp*.3?.25:0))}
   MUS.intT=I;MUS.int+=(I-MUS.int)*Math.min(1,dt*(I>MUS.int?1.5:.35));MUS.tick+=dt;if(MUS.tick>.25){MUS.tick=0;applyLayers(false)}}
@@ -303,7 +315,7 @@ function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=inne
 addEventListener('resize',resize);resize();
 const keys={};const mouse={x:0,y:0,down:false,rdown:false};
 const GAMEKEYS=['Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
-addEventListener('keydown',e=>{if(G.mode==='play'&&GAMEKEYS.includes(e.code))e.preventDefault();if(e.repeat)return;keys[e.code]=true;onKey(e.code)});
+addEventListener('keydown',e=>{if((G.mode==='play'&&GAMEKEYS.includes(e.code))||(G.scene&&(e.code==='Space'||e.code==='Enter')))e.preventDefault();if(e.repeat)return;keys[e.code]=true;onKey(e.code)});
 addEventListener('keyup',e=>{keys[e.code]=false;onKeyUp(e.code)});
 cv.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(G.touch&&(Math.abs(e.movementX||0)+Math.abs(e.movementY||0))>2)G.touch=false});
 cv.addEventListener('mousedown',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(e.button===0){mouse.down=true;beginCharge()}if(e.button===2)mouse.rdown=true;if(e.button===1){e.preventDefault();if(G.mode==='play'&&!G.paused)fireGrapple()}});
@@ -312,7 +324,7 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;mouse.down=false;mouse.rdown=false;if(P)P.charging=false});
 
 // ================= game state
-const G={mode:'title',paused:false,time:0,hitstop:0,shake:0,banner:null,prompt:null,tab:'jump',intelShow:null,zoomP:0,warnT:0,touch:false};
+const G={mode:'title',paused:false,time:0,hitstop:0,shake:0,banner:null,prompt:null,tab:'jump',intelShow:null,zoomP:0,warnT:0,touch:false,radio:null,radioQ:[],scene:null,allyT:0};
 let M=null,P=null,run=null,cam={x:0,y:0};
 
 // ---------- tiles & physics
@@ -463,12 +475,14 @@ function mkBoss(tier,x,floorY){const b=BOSSES[tier];return Object.assign({},b,{b
 
 // ================= run lifecycle
 function startRun(era){
+  if(G.scene)endScene(true);
   if(era==='tutorial')genTutorial();else genMap(era);G.ws=weaponStats();
   P={x:M.spawn.x,y:M.spawn.y,hw:11,hh:19,r:14,vx:0,vy:0,hp:maxHp(),maxHp:maxHp(),face:0,dir:1,atk:null,charge:0,charging:false,blinkCd:0,grapCd:0,grap:null,inv:1,heat:0,over:0,buck:0,blocking:false,ammo:S.ammo,shootCd:0,hist:[],histT:0,dig:null,hurt:0,onGround:false,coyote:0,jbuf:0,dropT:0,safe:{x:M.spawn.x,y:M.spawn.y},safeT:0,runT:0,sx:1,sy:1,lastMove:0,lastX:0};
   run={era,bag:{},paradox:0,recall:0,extractT:0,closing:false,kills:0,witnessT:0};
   cam={x:P.x,y:P.y};G.mode='play';G.paused=false;G.intelShow=null;G.intelShown=false;timers.length=0;G.hitstop=0;
   $('hub').classList.add('hidden');$('title').classList.add('hidden');$('dlg').classList.add('hidden');
   if(era==='tutorial')banner('TEST RANGE','Calibrating your chrono-rig · Esc to skip training',3);else banner(ERA[era].n,ERA[era].year+' · Depth '+roman(depth())+' · head east →');sfx('blink');
+  G.radio=null;G.radioQ=[];storyRunStart(era);
 }
 function endRun(kind){
   const bagTxt=bagSummary(run.bag);
@@ -482,8 +496,9 @@ function endRun(kind){
   S.ammo=Math.max(P.ammo,kind==='dead'?6:0);S.stats.runs++;S.stats.kills+=run.kills;
   S.report={msg,bag:(kind==='recall'||kind==='rift')?bagTxt:(bagTxt?'Lost: '+bagTxt:''),kind};
   save();G.mode='hub';P.charging=false;mouse.down=false;
-  if(S.rifts.every(Boolean)){showVictory();return}
+  if(S.rifts.every(Boolean)){$('hub').classList.add('hidden');playScene('finale',showVictory);return}
   G.tab=kind==='rift'?'jump':G.tab;showHub();
+  const sid=hubSceneFor(kind);if(sid)setTimeout(()=>playScene(sid),350);
 }
 function bagSummary(bag){return RES_ORDER.filter(k=>bag[k]).map(k=>bag[k]+' '+RES[k].n).join(', ')}
 
@@ -523,7 +538,7 @@ function hitEnemy(e,dmg,o){
   if(!o.kinetic&&e.armor*(1-pen)>.4)sfx('clank');if(!o.kinetic&&e.armor*(1-pen)>.4&&Math.random()<.4)ftext(e.x,e.y-e.hh-30,'ARMOR','#9aa3b2',11);
   const a=o.ang!==undefined?o.ang:Math.atan2(e.y-P.y,e.x-P.x);
   if(e.ai==='none'){}
-  else if(!e.boss){const heavy=e.type==='sentinel'||e.type==='crawler';const kb=(o.kb||0)/(heavy?2:1);e.vx+=Math.cos(a)*kb;e.vy+=Math.min(0,Math.sin(a)*kb*.5)-kb*.35;e.aggro=true;e.wind=0;e.lunge=0;if(o.kb>350)e.stun=Math.max(e.stun,.5);else e.stun=Math.max(e.stun,.15)}
+  else if(!e.boss){const heavy=e.type==='sentinel'||e.type==='crawler';const kb=(o.kb||0)/(heavy?2:e.rival?3:1);e.vx+=Math.cos(a)*kb;e.vy+=Math.min(0,Math.sin(a)*kb*.5)-kb*.35;e.aggro=true;e.wind=0;e.lunge=0;if(o.kb>350)e.stun=Math.max(e.stun,.5);else e.stun=Math.max(e.stun,.15)}
   else{e.poise-=d*(o.hammer?1.7:1)*(o.charged?1.3:1);if(e.poise<=0&&e.stun<=0){e.stun=2;e.poise=e.maxPoise;e.state='chase';ftext(e.x,e.y-e.hh-40,'STAGGERED','#ffb347',20);shake(8)}}
   if(o.grav&&!e.boss&&!e.air){e.air=true;e.airT=0;e.vy=-860;e.vx=Math.cos(a)*90;e.slamDmg=dmg*.7;e.slamR=o.hammer?160:100;e.pinned=0;ftext(e.x,e.y-40,'LAUNCHED','#5cf0ff',14)}
   else if(o.grav&&e.boss&&!e.fall){const bx=e.x,by=e.y+e.hh-10,R=o.hammer?170:110;setTimeoutGame(.35,()=>shock(bx,by,R,dmg*.7,null))}
@@ -532,6 +547,7 @@ function hitEnemy(e,dmg,o){
     else{e.stun=Math.max(e.stun,1.3);ftext(e.x,e.y-e.hh-28,'PINNED','#ffd08a',14)}}
   burst(e.x,e.y,o.plasma?'#ff7a3c':pen>=1?'#3ad6ff':e.color,o.charged?16:8,220,.4);
   G.hitstop=Math.max(G.hitstop,o.charged?.08:.04);if(o.charged)G.zoomP=Math.max(G.zoomP,.07);shake(o.charged?7:3);sfx(o.charged||o.hammer?'heavy':'hit');
+  if(e.rival&&e.hp<=0){e.hp=1;if(!e.defeated)rivalDefeated(e);return}
   if(e.hp<=0)killEnemy(e);
 }
 function killEnemy(e){e.dead=true;burst(e.x,e.y,e.color,22,260,.7,4,600);if(e.boss){bossDown(e);return}
@@ -539,7 +555,7 @@ function killEnemy(e){e.dead=true;burst(e.x,e.y,e.color,22,260,.7,4,600);if(e.bo
 function bossDown(b){
   ring(b.x,b.y,420,'#ffffff',1.2,8);burst(b.x,b.y,b.color,80,500,1.4,5);shake(22);sfx('boom');
   banner('RIFT SEALED',b.n+' destroyed. Recalling in 4s…',4);
-  stinger('seal');S.rifts[b.tier]=true;run.closing=true;run.extractT=4;P.inv=99;
+  stinger('seal');run.sealedTier=b.tier;S.rifts[b.tier]=true;run.closing=true;run.extractT=4;P.inv=99;
   run.bag.core=(run.bag.core||0)+3;run.bag.part=(run.bag.part||0)+4;
   for(const e of M.enemies)if(!e.dead&&Math.abs(e.x-b.x)<1200){e.dead=true;burst(e.x,e.y,e.color,10)}
 }
@@ -665,6 +681,7 @@ function vent(){
 }
 function onKey(code){
   if(code==='KeyM'){toggleMute();return}
+  if(G.scene){if(code==='Space'||code==='Enter'||code==='KeyE')advanceScene();else if(code==='Escape')skipScene();else if(code==='Digit1'||code==='Digit2')chooseScene(code==='Digit1'?0:1);return}
   if(G.mode==='play'){
     if(code==='Escape'){togglePause();return}
     if(G.paused||!P||P.dead)return;
@@ -689,7 +706,7 @@ function interact(it){
     else{spawnDrops(it.x,it.y,{plasma:[1,2],nanite:[1,2],grav:[1,1]});banner('CACHE DECRYPTED','No new schematics at this depth. Salvage recovered.')}
     burst(it.x,it.y,'#3ad6ff',24,200,.6);return}
   if(it.kind==='chest'){it.used=true;spawnDrops(it.x,it.y,it.drops);burst(it.x,it.y,'#f2e6a0',18,180,.5);sfx('pick');return}
-  if(it.kind==='smith'){openSmith();return}
+  if(it.kind==='smith'){aldricScene();return}
   if(it.kind==='cairn'){openCairn();return}
 }
 function finishDig(it){
@@ -752,6 +769,8 @@ function update(dt){
   for(const t of M.texts){t.life-=dt;t.y+=t.vy*dt;t.vy*=.95}M.texts=M.texts.filter(t=>t.life>0);
   M.enemies=M.enemies.filter(e=>!e.dead);M.brk=M.brk.filter(b=>!b.dead);
   if(G.banner){G.banner.life-=dt;if(G.banner.life<=0)G.banner=null}
+  if(!G.radio&&G.radioQ.length){G.radio=G.radioQ.shift();G.radio.life=G.radio.dur;sfx('ui')}if(G.radio){G.radio.life-=dt;if(G.radio.life<=0)G.radio=null}
+  storyTick(dt);
   if(G.intelShow){G.intelShow.life-=dt;if(G.intelShow.life<=0)G.intelShow=null}
   G.shake=Math.max(0,G.shake-dt*30);G.zoomP=Math.max(0,G.zoomP-dt*.35);G.warnT=Math.max(0,G.warnT-dt);
   if(M.arena&&M.boss&&!M.boss.dead&&!run.warned&&P.x>M.arena.x0-700){run.warned=true;G.warnT=3.2;banner('⚠ WARNING','Alpha rift signature ahead: '+M.boss.n+'. Check your HP and heat.',3.2);sfx('over')}
@@ -765,7 +784,7 @@ function update(dt){
   G.prompt=null;if(!P.dead)for(const it of M.inter){if(it.used)continue;if(Math.abs(it.x-P.x)<it.r+30&&Math.abs(it.y-P.y)<60){G.prompt=it;break}}
   if(P.dig){if(G.prompt!==P.dig.it)P.dig=null;else{P.dig.t+=dt;if(Math.random()<.3)burst(P.dig.it.x,P.dig.it.y+10,'#8a6a45',2,90,.4,3,500);if(P.dig.t>=1.6){finishDig(P.dig.it);P.dig=null}}}
   const b=M.boss;
-  if(b&&!b.dead&&Math.abs(b.x-P.x)<800){if(!S.intel[b.tier]){S.intel[b.tier]=true;save();G.intelShow={b,life:9};G.intelShown=true;banner('SCAN COMPLETE',b.n+' analyzed — intel logged at hub');sfx('absorb')}else if(!G.intelShown){G.intelShown=true;G.intelShow={b,life:6}}}
+  if(b&&!b.dead&&Math.abs(b.x-P.x)<800){if(!S.intel[b.tier]){S.intel[b.tier]=true;save();G.intelShow={b,life:9};G.intelShown=true;banner('SCAN COMPLETE',b.n+' analyzed — intel logged at hub');radio('varn','Got the scan. Its weak points are logged at the hub. Pull out now, or push your luck.');sfx('absorb')}else if(!G.intelShown){G.intelShown=true;G.intelShow={b,life:6}}}
 }
 function updPlayer(dt){
   if(P.dead)return;
@@ -813,6 +832,7 @@ function updEnemy(e,dt){
   e.flash=Math.max(0,e.flash-dt);
   if(e.air){e.airT+=dt;e.vy+=GRAV*1.3*dt;moveBody(e,dt);if(e.onGround&&e.airT>.15){e.air=false;e.stun=Math.max(e.stun,.6);e.vx=0;shock(e.x,e.y+e.hh-6,e.slamR,e.slamDmg,null)}if(e.y>M.h+50)e.dead=true;return}
   if(e.pinned>0){e.pinned-=dt;e.stun=Math.max(e.stun,e.pinned);if(e.pinned<=0)e.stun=0;return}
+  if(e.rival){updRival(e,dt);return}
   if(e.fly){updFlyer(e,dt);return}
   if(e.ai==='none'){e.vy=Math.min(1100,e.vy+GRAV*dt);e.vx*=Math.pow(.001,dt);moveBody(e,dt);return}
   e.vy=Math.min(1100,e.vy+GRAV*dt);
@@ -866,7 +886,7 @@ function bossShot(b,a,s=300,r=8){M.proj.push({x:b.x+Math.cos(a)*b.r*.8,y:b.y+Mat
 function updBoss(b,dt){
   b.flash=Math.max(0,b.flash-dt);
   const A=M.arena,dx=P.x-b.x,dy=P.y-b.y,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
-  if(!b.aggro){if(P.x>A.x0+80&&!P.dead){b.aggro=true;banner(b.n,'Alpha rift creature · Rift '+roman(b.tier+1));b.st=1.5;b.state='chase'}else return}
+  if(!b.aggro){if(P.x>A.x0+80&&!P.dead){b.aggro=true;banner(b.n,'Alpha rift creature · Rift '+roman(b.tier+1));bossRadio(b);b.st=1.5;b.state='chase'}else return}
   if(P.dead)return;
   const confine=()=>{if(b.x<A.x0+b.hw+40){b.x=A.x0+b.hw+40;if(b.vx<0)b.vx=0;b.hitWall=-1}if(b.x>A.x1-b.hw-10){b.x=A.x1-b.hw-10;if(b.vx>0)b.vx=0;b.hitWall=1}};
   const summon=(t,n)=>{for(let i=0;i<n;i++){const x=clamp(b.x+rand(-200,200),A.x0+60,A.x1-60),et=ETYPES[t];const e=mkEnemy(t,x,et.fly?b.y-120:A.floor-et.hh-1);e.aggro=true;M.enemies.push(e);burst(x,e.y,'#c060ff',12)}ring(b.x,b.y,b.r+50,'#c060ff',.5)};
@@ -983,6 +1003,7 @@ function render(){
   for(const n of M.npcs)if(vis(n.x,n.y,30))drawNPC(n);
   for(const e of M.enemies)if(vis(e.x,e.y,60))drawEnemy(e);
   if(b&&!b.dead&&vis(b.x,b.y,140))drawBossEnt(b);
+  if(allyActive()){const px=M.arena.x0+5*T,py=M.arena.floor-6*T-19;drawHumanoid(px,py,1,{body:'#2e2a3a',head:'#5a3d30',legs:'#1a1620',hh:19,hood:'#ff8a3d'});ctx.fillStyle='#ff8a3d';ctx.font="700 11px 'Chakra Petch'";ctx.textAlign='center';ctx.fillText('KESTREL',px,py-32)}
   for(const w of M.waves){ctx.fillStyle='#b07cff';ctx.beginPath();ctx.moveTo(w.x-18,w.y);ctx.quadraticCurveTo(w.x,w.y-34,w.x+18,w.y);ctx.fill()}
   drawTether();drawPlayer();
   for(const p of M.proj)if(vis(p.x,p.y))drawProj(p);
@@ -1093,6 +1114,7 @@ function drawEnemy(e){
   if(e.wind>0){ctx.strokeStyle='rgba(255,80,80,.85)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r+8+Math.sin(G.time*30)*2,0,TAU);ctx.stroke()}
   if(e.stun>0&&!e.air){ctx.fillStyle='#ffd08a';for(let i=0;i<3;i++){const a=G.time*5+i*2.1;ctx.fillRect(Math.cos(a)*r-2,-e.hh-10+Math.sin(a)*3,4,4)}}
   if(e.pinned>0){ctx.strokeStyle='#ffd08a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-e.dir*30,-4);ctx.lineTo(e.dir*e.hw*1.6,-4);ctx.stroke()}
+  if(e.shape==='kestrel'){ctx.restore();drawKestrel(e);return}
   if(e.shape==='human'){ctx.restore();drawHumanoid(e.x,e.y,e.dir,{body:c,head:'#d8a880',legs:'#2a1e14',phase:G.time*12,moving:Math.abs(e.vx)>10,hh:e.hh,hood:e.type==='captain'?'#8a2b2b':'#4a3a2a'});ctx.save();ctx.translate(e.x,e.y);ctx.scale(e.dir,1);ctx.strokeStyle='#c9d2e0';ctx.lineWidth=3;const sa=e.wind>0?-1.2:.5;ctx.beginPath();ctx.moveTo(6,-2);ctx.lineTo(6+Math.cos(sa)*22,-2+Math.sin(sa)*22);ctx.stroke();ctx.restore();drawEnemyBar(e);return}
   ctx.scale(e.dir,1);ctx.fillStyle=c;ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=2;
   const t=G.time;
@@ -1169,6 +1191,7 @@ function drawFx(f){
   const k=f.life/f.max;
   if(f.type==='p'){ctx.globalAlpha=k;ctx.fillStyle=f.col;ctx.fillRect(f.x-f.size/2,f.y-f.size/2,f.size,f.size);ctx.globalAlpha=1}
   else if(f.type==='ring'){ctx.globalAlpha=k;ctx.strokeStyle=f.col;ctx.lineWidth=f.w*k+1;ctx.beginPath();ctx.arc(f.x,f.y,f.r*(1-k*.7),0,TAU);ctx.stroke();ctx.globalAlpha=1}
+  else if(f.type==='line'){ctx.globalAlpha=k;ctx.strokeStyle=f.col;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(f.x1,f.y1);ctx.lineTo(f.x2,f.y2);ctx.stroke();ctx.globalAlpha=1}
   else if(f.type==='ghost'){ctx.globalAlpha=k*.5;ctx.fillStyle='#3ad6ff';ctx.fillRect(f.x-9,f.y-20,18,38);ctx.globalAlpha=1}
   else if(f.type==='swing'){const p=1-k;ctx.save();ctx.translate(f.x,f.y);ctx.fillStyle=f.col;ctx.globalAlpha=k*.35;ctx.beginPath();ctx.moveTo(0,0);const a0=f.ang-f.arc/2,a1=a0+f.arc*Math.min(1,p*2.5);ctx.arc(0,0,f.range,a0,a1);ctx.closePath();ctx.fill();ctx.globalAlpha=k;ctx.strokeStyle=f.col;ctx.lineWidth=f.charged?6:3;if(f.phase){ctx.shadowColor='#3ad6ff';ctx.shadowBlur=16}ctx.beginPath();ctx.arc(0,0,f.range,a0,a1);ctx.stroke();ctx.restore();ctx.globalAlpha=1}
 }
@@ -1225,6 +1248,7 @@ function drawWorldExtras(){
 function wrapLines(t,mw){const words=t.split(' '),out=[];let line='';for(const w of words){const test=line?line+' '+w:w;if(ctx.measureText(test).width>mw&&line){out.push(line);line=w}else line=test}if(line)out.push(line);return out}
 function drawHUDExtras(small){
   let nextY=150;
+  drawStoryHUD(small);
   if(M.tips){const c=Math.floor(P.x/T),tp=M.tips.find(t=>c>=t.c0&&c<=t.c1);if(tp){const txt=G.touch?tp.t2:tp.t,fs=small?14:16;ctx.font=`700 ${fs}px 'Chakra Petch'`;const maxw=Math.min(W-32,620),lines=wrapLines(txt,maxw-28),tw=Math.min(maxw,Math.max(...lines.map(l=>ctx.measureText(l).width))+40),h=26+lines.length*(fs+4),y=(small||W/2-tw/2<285)?148:76;
     ctx.fillStyle='rgba(6,14,20,.88)';ctx.fillRect(W/2-tw/2,y,tw,h);ctx.strokeStyle='#6dffa8';ctx.lineWidth=1;ctx.strokeRect(W/2-tw/2+.5,y+.5,tw-1,h-1);
     ctx.textAlign='center';ctx.fillStyle='#6dffa8';ctx.font="700 11px 'Chakra Petch'";ctx.fillText('TRAINING '+tp.n+' / 6',W/2,y+15);ctx.fillStyle='#fff';ctx.font=`700 ${fs}px 'Chakra Petch'`;lines.forEach((l,i)=>ctx.fillText(l,W/2,y+33+i*(fs+4)));nextY=y+h+10}}
@@ -1272,7 +1296,7 @@ function touchTether(){
   P.face=a;fireGrapple();
 }
 function pressBtn(id,down){
-  touch.down[id]=down;
+  touch.down[id]=down;if(G.scene)return;
   if(G.mode!=='play'||!P)return;
   if(id==='pause'){if(down)togglePause();return}
   if(G.paused||P.dead)return;
@@ -1322,6 +1346,193 @@ function drawTouch(){
     ctx.fillStyle='#fff';ctx.font=`700 ${b.r>24?12:11}px 'Chakra Petch'`;ctx.fillText(b.label,b.x,b.y)}
   if(H>W*1.15){ctx.globalAlpha=.75;ctx.fillStyle='#c9d2e0';ctx.font="600 12px 'Chakra Petch'";ctx.fillText('Tip: turn your phone sideways for more room',W/2,H-14);ctx.globalAlpha=1}
   ctx.restore();ctx.textBaseline='alphabetic';
+}
+
+// ================= story: cast, scenes, comms, rival
+const CAST={varn:{n:'Dr. Sela Varn',role:'Chrono-rig engineer',col:'#3ad6ff',ini:'SV'},aldric:{n:'Master Aldric',role:'Smith of the frontier, 1347',col:'#ffb347',ini:'A'},kestrel:{n:'Kestrel',role:'Rival chrono-operator',col:'#ff8a3d',ini:'K'},you:{n:'You',role:'Warden',col:'#c9d2e0',ini:'W'}};
+const ln=(who,text,extra)=>Object.assign({who,text},extra||{});
+function portrait(w){const A={
+  varn:'<rect width="64" height="64" fill="#0d2a33"/><path d="M12 64c2-15 38-15 40 0" fill="#e8ecf2"/><path d="M27 44h10v8H27z" fill="#b9825f"/><circle cx="32" cy="30" r="13" fill="#b9825f"/><path d="M18 29c-1-13 28-15 28-1c-3-7-8-10-14-10s-12 4-14 11z" fill="#1f140f"/><circle cx="43" cy="17" r="6" fill="#1f140f"/><rect x="21" y="27" width="9" height="5" rx="2" fill="none" stroke="#3ad6ff" stroke-width="2"/><rect x="34" y="27" width="9" height="5" rx="2" fill="none" stroke="#3ad6ff" stroke-width="2"/><path d="M30 29h4" stroke="#3ad6ff" stroke-width="1.5"/><path d="M27 37q5 3 10 0" stroke="#6a3f2a" stroke-width="1.5" fill="none"/>',
+  aldric:'<rect width="64" height="64" fill="#3a2410"/><path d="M8 64c2-17 46-17 48 0" fill="#6b4528"/><path d="M22 52h20v12H22z" fill="#4a2e18"/><circle cx="32" cy="27" r="13" fill="#e0b48c"/><path d="M18 29c0 18 28 18 28 0c-4 5-9 6-14 6s-10-1-14-6z" fill="#8a5a33"/><path d="M23 24h7M34 24h7" stroke="#5a3a20" stroke-width="2.5"/><circle cx="27" cy="27" r="1.5" fill="#2a1a10"/><circle cx="37" cy="27" r="1.5" fill="#2a1a10"/><path d="M27 34h10" stroke="#5a3a20" stroke-width="2"/>',
+  kestrel:'<rect width="64" height="64" fill="#2a1408"/><path d="M10 64c2-18 42-18 44 0" fill="#2e2a3a"/><path d="M15 38c-1-24 35-24 34 0v10H15z" fill="#ff8a3d"/><path d="M19 40c0-16 26-16 26 0" fill="#c4622a"/><circle cx="32" cy="33" r="11" fill="#5a3d30"/><rect x="22" y="30" width="20" height="4" rx="2" fill="#ffb347"/><path d="M28 40h8" stroke="#3a241c" stroke-width="2"/>',
+  you:'<rect width="64" height="64" fill="#101826"/><path d="M12 64c2-16 38-16 40 0" fill="#2c3e57"/><path d="M14 54l-4 10h10z" fill="#7a2a3a"/><circle cx="32" cy="30" r="14" fill="#d9e4f2"/><rect x="25" y="26" width="17" height="6" rx="2" fill="#3ad6ff"/>'};
+  return `<svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true">${A[w]||A.varn}</svg>`}
+const SCENES={
+  intro:{title:'Sync',lines:[
+    ln('varn',"Warden, can you hear me? Good. The rig took. You're the first person to survive a full chrono-sync."),
+    ln('varn',"Quick version, because we don't have time for the long one: the rifts opened eleven weeks ago. The things coming through shrug off bullets. Their hides eat kinetic energy."),
+    ln('varn',"What they can't eat is mass. Old steel, swung hard. So we're going shopping in places that don't have shops anymore."),
+    ln('varn',"1347 for steel. 2913 for power. And here, 2041, for everything that wants us dead."),
+    ln('varn',"First, the test range. Show me the rig works before I lose another operator.")]},
+  tutorialDone:{title:'First target',lines:[
+    ln('varn',"Calibration holds. Your vitals are, honestly, better than mine."),
+    ln('varn',"Scanners caught an alpha at the east edge of the city. We're calling it the Rift Maw. Get close enough for the rig to read it. You don't have to kill it today."),
+    ln('varn',"If it goes bad, hit recall. Bodies I can patch. Timelines, not so much.")]},
+  death1:{title:'Nine seconds',lines:[
+    ln('varn',"You flatlined for nine seconds. The rig pulled you back, but your pack didn't make the jump."),
+    ln('varn',"Don't do that again. Please. I only built one of you.")]},
+  paradox1:{title:'Witnesses',lines:[
+    ln('varn',"A whole village just watched a stranger turn into light. The timeline shrugged you off like a fever."),
+    ln('varn',"In 1347, keep the tech out of sight. Fight like they fight, and nobody remembers you.")]},
+  sealed1:{title:'Courtesy call',lines:[
+    ln('varn',"Rift One is sealed. The city's quiet for the first time in months. I could cry. I might."),
+    ln('varn',"Wait. Something is riding our sync frequency."),
+    ln('kestrel',"So you're the one closing them. Clean work. Stupid, but clean."),
+    ln('kestrel',"Here's a courtesy you won't get twice: stop. Leave the other rifts alone."),
+    ln('varn',"Who is this? That's a chrono-rig signature. That's MY rig signature."),
+    ln('kestrel',"Not yours. Not anymore. Call me Kestrel."),
+    ln('varn',"She'll come for you, Warden. Next jump, any era. Be ready.")]},
+  duel1:{title:'Kestrel',lines:[
+    ln('kestrel',"Told you once. You kept going."),
+    ln('kestrel',"Every rift you close, a light goes out where I come from. Let's see if you can close me.")]},
+  duel1end:{title:'Kestrel yields',lines:[
+    ln('kestrel',"Ugh. Fine. You hit harder than your file said."),
+    ln('you',"She's down, rig sparking. What do you do?",{choice:[
+      {label:'Let her go',fn:()=>{S.story.spared++},then:[ln('kestrel',"Mercy. Huh. Didn't think this timeline had any left.")]},
+      {label:'Take her rig core (+3 Rift Cores)',fn:()=>{run.bag.core=(run.bag.core||0)+3},then:[ln('kestrel',"Take it. I have spares. You won't, when it matters.")]}]})]},
+  sealed2:{title:'The Ashline',lines:[
+    ln('varn',"Rift Two sealed. And I've traced Kestrel's signal. It's coming from 2913, but not our 2913."),
+    ln('varn',"There's a branch. A timeline where the rifts were never closed, and people learned to live off them."),
+    ln('kestrel',"Rift energy keeps four million people breathing in the Ashline. Close the last one and they suffocate. That's the math, Warden."),
+    ln('kestrel',"So I'll be there. One more time.")]},
+  duel2:{title:'Kestrel, again',lines:[
+    ln('kestrel',"Last chance to walk away."),
+    ln('kestrel',"No? Then I'm sorry. Really.")]},
+  duel2end:{title:'The math',lines:[
+    ln('kestrel',"Enough. You win. Again."),
+    ln('you',"Kestrel kneels in the dust, her rig flickering. What do you do?",{choice:[
+      {label:'Let her go',fn:()=>{S.story.spared++},then:[ln('kestrel',"Why do you keep doing that?"),ln('you',"\"Because there might be a way to save both.\""),ln('kestrel',"Then you'd better find it fast, Warden.")]},
+      {label:'Take her rig core (+3 Rift Cores)',fn:()=>{run.bag.core=(run.bag.core||0)+3},then:[ln('kestrel',"Keep it. Remember what it cost.")]}]})]},
+  finale:{title:'Silence',lines:()=>{const sp=S.story.spared,l=[ln('varn',"Signal's gone. All of it. The sky over 2041 is just sky again.")];
+    if(sp>=2)l.push(ln('kestrel',"Warden. The Ashline grid is holding. I don't understand how. Your rig cores, maybe. I'm sending you a schematic. Build it."));
+    else if(sp===1)l.push(ln('kestrel',"Some of us made it out. Some. That's more than I expected from you."));
+    else l.push(ln('varn',"Kestrel's channel is just static now. I keep checking it anyway."));
+    l.push(ln('varn',"Come home, Warden. The forge can cool for a while."));return l}},
+  ald1:{title:'Aldric',lines:[
+    ln('aldric',"You walk like a soldier and dress like a madman. Where'd you come from? No. Don't tell me. I sleep better not knowing."),
+    ln('aldric',"I'm Aldric. If you've silver, I've lessons. Hammers, crossbows, the old forms. Steel listens to those who listen to it.")]},
+  ald2:{title:'Aldric',lines:[
+    ln('aldric',"Back again. That steel you carry, I've never seen a fold like it."),
+    ln('you',"\"Who taught your smith?\" he asks.",{choice:[
+      {label:'"You did."',then:[ln('aldric',"Ha! I'd remember teaching a lunatic. Wouldn't I?")]},
+      {label:'"Someone very far away."',then:[ln('aldric',"Far away. Aye. Further than the next valley, I'd wager.")]}]})]},
+  ald3:{title:'Star-iron',lines:[
+    ln('aldric',"The stone that fell on the mine hill last spring sings when I strike it. You know why, don't you."),
+    ln('varn',"Warden, that meteor fell in 1346. One year before the first rift shows up anywhere in our records. That's not a coincidence."),
+    ln('aldric',"Whatever's wrong with the sky where you come from, it started here. Didn't it?"),
+    ln('aldric',"Then let my steel help end it. Take these. Star-iron, the best I have.",{fx:()=>{run.bag.meteor=(run.bag.meteor||0)+3;S.story.aldricGift=true;save();toast('+3 Meteoric Iron (carried)')}})]},
+  ald4:{title:"Aldric's blade",lines:[
+    ln('aldric',"I've buried my best blade under the old cairn. Don't look at me like that."),
+    ln('aldric',"A man knows when someone will need it more than he does. Seven hundred years, was it? It'll keep.",{fx:()=>{S.buried.push({base:'great'});S.story.aldricBlade=true;save();toast("Aldric's greatsword waits at a dig site in 2041")}})]},
+  aldX:{title:'Aldric',lines:()=>{const pool=["Mind the guards. They talk, and the priest listens.","Your arm's stronger. The steel is learning you.","Strange weather lately. The sky hums at night.","Bandits on the east road again. Bring me their silver and I won't ask how.",S.rifts[0]?"Saw the sky tear over the hills last week. Then it healed. Your doing?":"Silver first, stories after.",S.rifts[1]?"My apprentice asked about you. I told him you were a pilgrim. From very far.":"Keep your hammer dry and your mouth shut, and you'll do fine here."];return[ln('aldric',pick(pool))]}},
+};
+function epilogue(){const sp=S.story.spared;
+  if(sp>=2)return "The Riftmother falls. In the Ashline the lights flicker, and hold. Kestrel's last message is a schematic for a rift-core reactor that doesn't need a wound in the sky. Somewhere in 1347, a smith hums to a piece of star-iron.";
+  if(sp===1)return "The Riftmother falls. Kestrel's signal goes quiet, then returns, weak but alive: some of the Ashline made it out. Varn spends a week trying to build them a bridge. It might be enough. Somewhere in 1347, a smith wonders where his strange apprentice went.";
+  return "The Riftmother falls and the last tear in the sky stitches shut. Somewhere in a timeline that no longer exists, a city goes dark. No one in 2041 will ever know its name. You will.";}
+// ---------- scene player
+function playScene(id,onDone,replay){
+  const sc=SCENES[id];if(!sc){if(onDone)onDone();return}
+  if(!replay&&!S.story.seen.includes(id)){S.story.seen.push(id);save()}
+  if(G.scene)endScene(true);
+  const lines=(typeof sc.lines==='function'?sc.lines():sc.lines).slice();
+  G.scene={id,lines,i:0,onDone,replay,full:'',shown:0,tw:null};
+  if(G.mode==='play'){G.paused=true;mouse.down=false;if(P)P.charging=false}
+  try{document.activeElement&&document.activeElement.blur&&document.activeElement.blur()}catch(e){}
+  $('story').classList.remove('hidden');renderLine();
+}
+function renderLine(){
+  const sc=G.scene,l=sc.lines[sc.i],c=CAST[l.who]||CAST.varn,el=$('story');
+  el.style.setProperty('--c',c.col);
+  el.innerHTML=`<div class="sbox"><div class="pt">${portrait(l.who)}</div><div style="flex:1;min-width:0"><div><span class="nm">${c.n}</span><span class="rl">${c.role}</span></div><div class="tx" id="stx"></div>${l.choice?`<div class="choices">${l.choice.map((ch,i)=>`<button class="btn sm ${i?'':'chrono'}" data-ch="${i}">${i+1}. ${ch.label}</button>`).join('')}</div>`:`<div class="hint">${G.touch?'Tap':'Click or Space'} to continue · ${G.touch?'':'Esc to skip'}</div>`}</div></div>`;
+  if(l.fx&&!sc.replay&&!l.done){l.done=true;try{l.fx()}catch(e){}}
+  sc.full=l.text;sc.shown=0;clearInterval(sc.tw);
+  sc.tw=setInterval(()=>{const t=document.getElementById('stx');if(!t||!G.scene){clearInterval(sc.tw);return}sc.shown=Math.min(sc.full.length,sc.shown+2);t.textContent=sc.full.slice(0,sc.shown);if(sc.shown>=sc.full.length)clearInterval(sc.tw)},16);
+}
+function advanceScene(){const sc=G.scene;if(!sc)return;if(sc.shown<sc.full.length){sc.shown=sc.full.length;clearInterval(sc.tw);const t=document.getElementById('stx');if(t)t.textContent=sc.full;return}if(sc.lines[sc.i].choice)return;nextLine()}
+function nextLine(){const sc=G.scene;sc.i++;if(sc.i>=sc.lines.length)endScene();else{renderLine();sfx('ui')}}
+function chooseScene(k){const sc=G.scene;if(!sc)return;const l=sc.lines[sc.i];if(!l.choice||!l.choice[k])return;const ch=l.choice[k];if(ch.fn&&!sc.replay){try{ch.fn()}catch(e){}save()}if(ch.then)sc.lines.splice(sc.i+1,0,...ch.then.map(x=>Object.assign({},x)));sfx('ui');nextLine()}
+function skipScene(){const sc=G.scene;if(!sc)return;const ci=sc.lines.findIndex((l,i)=>i>=sc.i&&l.choice);if(ci>=0&&ci!==sc.i){sc.i=ci;renderLine();return}if(ci===sc.i)return;endScene()}
+function endScene(silent){const sc=G.scene;if(!sc)return;clearInterval(sc.tw);G.scene=null;$('story').classList.add('hidden');$('story').innerHTML='';
+  if(G.mode==='play'&&$('dlg').classList.contains('hidden'))G.paused=false;if(!silent&&sc.onDone)sc.onDone()}
+$('story').addEventListener('click',e=>{const b=e.target.closest('button[data-ch]');if(b){chooseScene(+b.dataset.ch);return}advanceScene()});
+// ---------- comms + run hooks
+function radio(who,text,dur=5.5){G.radioQ.push({who,text,dur})}
+const FIRST_RADIO={
+  modern:[['varn',"Home sweet home. The alpha's signal is far east, past the old transit line."],['varn',"Your sidearm won't do much to rift-things. Try it once, so you believe me."]],
+  medieval:[['varn',"1347. Keep the tech quiet around the locals. Every witness bends the timeline."],['varn',"There's a smithy just east of where you landed. Bring silver."]],
+  future:[['varn',"2913. No people left, just the machines that outlived them."],['varn',"Data caches hold schematics. And don't stand in the green."]]};
+function storyRunStart(era){
+  const st=S.story;if(era==='tutorial')return;
+  if(!st.firstEra[era]){st.firstEra[era]=1;save();for(const l of FIRST_RADIO[era])radio(l[0],l[1])}
+  const lvl=(S.rifts[0]&&!st.duel1)?1:(S.rifts[1]&&st.duel1&&!st.duel2)?2:0;
+  if(lvl){spawnRival(lvl);radio('varn',lvl===1?"Warden, there's a second chrono-signature in this era. It's her. Ahead of you.":"Kestrel's here again, and her rig's running hotter. Careful.",6)}
+}
+function spawnRival(lvl){let s=null,best=-1;for(let i=0;i<24;i++){const c=floorSpot(Math.floor(M.cols*.3),Math.floor(M.cols*(M.era==='medieval'?.68:.5)));if(!c)continue;const dmin=M.npcs.reduce((m,n)=>Math.min(m,Math.abs(n.x-c.x)),1e9);if(dmin>best){best=dmin;s=c}if(dmin>900)break}if(!s)return;const e=mkEnemy('kestrel',s.x,s.y-21);e.rival=true;e.lvl=lvl;e.cd={bolt:1,blink:2,teth:4};if(lvl>1){e.hp*=1.3;e.maxHp=e.hp;e.dmg*=1.3;e.spd*=1.1}M.enemies.push(e);M.rival=e}
+function rivalDefeated(e){e.defeated=true;e.stun=99;e.vx=0;e.wind=0;run.kills++;ftext(e.x,e.y-e.hh-30,'KESTREL YIELDS','#ff8a3d',18);shake(8);
+  setTimeoutGame(.7,()=>{if(P.dead)return;playScene(e.lvl===1?'duel1end':'duel2end',()=>{S.story[e.lvl===1?'duel1':'duel2']=true;save();for(let i=0;i<6;i++)M.fx.push({type:'ghost',x:e.x,y:e.y-i*14,life:.4,max:.4});burst(e.x,e.y,'#ff8a3d',30,260,.6);sfx('blink');e.dead=true;M.rival=null})})}
+function hubSceneFor(kind){const seen=S.story.seen;
+  if(run.era==='tutorial')return seen.includes('tutorialDone')?null:'tutorialDone';
+  if(kind==='rift')return run.sealedTier===0?'sealed1':run.sealedTier===1?'sealed2':null;
+  if(kind==='dead'&&!seen.includes('death1'))return 'death1';
+  if(kind==='paradox'&&!seen.includes('paradox1'))return 'paradox1';
+  return null}
+function aldricScene(){const st=S.story;st.aldric++;save();let id;
+  if(st.aldric===1)id='ald1';else if(st.aldric===2)id='ald2';else if(S.rifts[1]&&!st.aldricBlade)id='ald4';else if((S.rifts[0]||st.aldric>=3)&&!st.aldricGift)id='ald3';else id='aldX';
+  playScene(id,()=>openSmith())}
+function bossRadio(b){G.radioQ=[];G.radio=null;
+  if(b.tier===0)radio('varn',"There it is. Watch the charge: once it commits, it can't turn.");
+  else if(b.tier===1)radio('varn',"Carapace Tyrant. If your blade isn't phasing, you're just knocking on its door.");
+  else{radio('varn',"That's the Riftmother. The source. Everything else was her children.");radio('kestrel',S.story.spared>0?"I ran the math again. There might be another way to power the Ashline. Go. I've got your back.":"I can't stop you. So I'll just watch.",6.5)}}
+const allyActive=()=>{const b=M&&M.boss;return !!(b&&b.k==='mother'&&b.aggro&&!b.dead&&S.story.spared>0&&M.arena)};
+function storyTick(dt){
+  const rv=M.rival;
+  if(rv&&!rv.dead&&!rv.engaged&&!P.dead&&Math.hypot(rv.x-P.x,rv.y-P.y)<480){rv.engaged=true;rv.aggro=true;playScene(rv.lvl===1?'duel1':'duel2')}
+  if(allyActive()&&!P.dead){G.allyT-=dt;if(G.allyT<=0){const b=M.boss;G.allyT=S.story.spared>1?2.6:3.6;const px=M.arena.x0+5*T,py=M.arena.floor-6*T-26,a=Math.atan2(b.y-py,b.x-px);
+    M.proj.push({x:px,y:py,vx:Math.cos(a)*1300,vy:Math.sin(a)*1300,r:4,dmg:22+8*S.story.spared,from:'p',kind:'bolt',life:2,pierce:0,hitSet:new Set(),o:{pen:.5,kb:0,ranged:true},rail:true});sfx('bolt')}}
+}
+function updRival(e,dt){
+  e.flash=Math.max(0,e.flash-dt);e.vy=Math.min(1100,e.vy+GRAV*dt);
+  if(!e.engaged||e.defeated||G.scene||P.dead){e.vx*=Math.pow(.001,dt);moveBody(e,dt);return}
+  if(e.stun>0){e.stun-=dt;e.wind=0;if(e.onGround)e.vx*=Math.pow(.01,dt);moveBody(e,dt);return}
+  const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy),L2=e.lvl>1;e.dir=dx>0?1:-1;e.face=Math.atan2(dy,dx);
+  for(const k in e.cd)e.cd[k]-=dt;e.atkCd-=dt;
+  if(e.wind>0){e.wind-=dt;e.vx*=Math.pow(.02,dt);if(e.wind<=0){
+      if(e.act==='slash'){M.fx.push({type:'swing',x:e.x,y:e.y-4,ang:e.dir>0?0:Math.PI,arc:2,range:72,col:'#ff8a3d',life:.16,max:.16});if(Math.abs(dx)<76&&Math.abs(dy)<54)hurtPlayer(e.dmg,Math.atan2(e.y-P.y,e.x-P.x),'melee');sfx('swing')}
+      else{const n=L2?3:1;for(let i=0;i<n;i++){const a=Math.atan2(dy,dx)+(i-(n-1)/2)*.12;M.proj.push({x:e.x+Math.cos(a)*16,y:e.y-4+Math.sin(a)*16,vx:Math.cos(a)*720,vy:Math.sin(a)*720,r:4,dmg:e.dmg*.8,from:'e',kind:'bolt',life:1.6})}sfx('bolt')}}
+    moveBody(e,dt);return}
+  const sees=los(e.x,e.y-6,P.x,P.y);
+  if(Math.abs(dx)<66&&Math.abs(dy)<54&&e.atkCd<=0){e.wind=L2?.22:.3;e.act='slash';e.atkCd=L2?.7:.95}
+  else if(d>170&&d<600&&e.cd.bolt<=0&&sees){e.wind=.35;e.act='bolt';e.cd.bolt=L2?1.5:2.2}
+  else if(e.cd.teth<=0&&d>220&&d<460&&sees){e.cd.teth=L2?5:7;P.grap=null;P.vx=-Math.sign(dx)*720;P.vy=-280;M.fx.push({type:'line',x1:e.x,y1:e.y-6,x2:P.x,y2:P.y,col:'#ff8a3d',life:.3,max:.3});ftext(P.x,P.y-40,'YANKED BY KESTREL','#ff8a3d',14);sfx('zip')}
+  else if(e.cd.blink<=0&&(d<80||(d>400&&Math.random()<.02))){e.cd.blink=L2?2.2:3.2;const ox=e.x,oy=e.y;e.x=P.x+Math.sign(dx||1)*110;e.y=P.y;if(hitSolid(e)){e.x=ox;e.y=oy}else{for(let i=0;i<5;i++)M.fx.push({type:'ghost',x:ox+(e.x-ox)*i/5,y:oy+(e.y-oy)*i/5,life:.3,max:.4});sfx('blink')}}
+  const want=Math.abs(dx)>60?e.dir*e.spd:(Math.abs(dx)<36?-e.dir*e.spd*.6:0);
+  if(want&&e.onGround&&wallAhead(e,Math.sign(want)))e.vy=-680;
+  if(e.onGround&&dy<-80&&Math.abs(dx)<260&&Math.random()<dt*2)e.vy=-700;
+  e.vx+=(want-e.vx)*Math.min(1,dt*(e.onGround?10:3));const ox0=e.x;moveBody(e,dt);
+  e.stuckT=(want&&Math.abs(e.x-ox0)<want*dt*.25*Math.sign(want))?(e.stuckT||0)+dt:0;
+  if(e.stuckT>.9||(!sees&&d<500&&(e.stuckT||0)>.4)||d>950||e.y>M.h+50){e.stuckT=0;rivalBlinkNear(e,dx)}
+}
+function rivalBlinkNear(e,dx){const ox=e.x,oy=e.y,sg=Math.sign(dx||1);let ok=false;for(const off of[-sg*110,sg*110,-sg*60,sg*60]){e.x=P.x+off;e.y=P.y-4;if(!hitSolid(e)&&!edgeAhead(e,1)&&!edgeAhead(e,-1)){ok=true;break}}if(!ok){e.x=P.safe.x;e.y=P.safe.y-4}e.vx=0;e.vy=0;if(oy<M.h)for(let i=0;i<5;i++)M.fx.push({type:'ghost',x:ox+(e.x-ox)*i/5,y:oy+(e.y-oy)*i/5,life:.3,max:.4});burst(e.x,e.y,'#ff8a3d',10,160,.3);sfx('blink');e.cd.blink=Math.max(e.cd.blink,1.5)}
+function drawKestrel(e){
+  const kneel=e.defeated;
+  drawHumanoid(e.x,e.y+(kneel?8:0),e.dir,{body:e.flash>0?'#fff':'#2e2a3a',head:'#5a3d30',legs:'#1a1620',phase:G.time*12,moving:Math.abs(e.vx)>10&&!kneel,hh:kneel?e.hh-8:e.hh,hood:'#ff8a3d'});
+  ctx.save();ctx.translate(e.x,e.y+(kneel?8:0));ctx.scale(e.dir,1);
+  ctx.fillStyle='rgba(255,138,61,.65)';ctx.beginPath();ctx.moveTo(-6,-10);ctx.quadraticCurveTo(-20,0,-17,13);ctx.lineTo(-4,6);ctx.fill();
+  ctx.fillStyle='#ffb347';ctx.fillRect(1,-19,8,3);
+  if(!kneel){ctx.fillStyle='#4a3a2a';ctx.fillRect(4,-6,20,4);ctx.strokeStyle='#c9d2e0';ctx.lineWidth=2;ctx.beginPath();ctx.arc(20,-4,9,-1.3,1.3);ctx.stroke()}
+  ctx.restore();
+  if(e.wind>0){ctx.strokeStyle='rgba(255,80,80,.85)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r+10,0,TAU);ctx.stroke()}
+  ctx.font="700 12px 'Chakra Petch'";ctx.textAlign='center';ctx.fillStyle='#ff8a3d';ctx.fillText('KESTREL',e.x,e.y-e.hh-22);
+}
+function drawStoryHUD(small){
+  const rv=M.rival;
+  if(rv&&rv.engaged&&!rv.dead){const pw=Math.min(420,W-40),y=small?44:(M.era==='medieval'?80:58);ctx.textAlign='center';ctx.font="700 14px Cinzel,serif";ctx.fillStyle='#ff8a3d';ctx.fillText('KESTREL'+(rv.defeated?' YIELDS':''),W/2,y+12);bar(W/2-pw/2,y+18,pw,10,rv.hp/rv.maxHp,'#ff8a3d')}
+  if(G.radio){const r=G.radio,c=CAST[r.who]||CAST.varn,a=Math.max(0,Math.min(1,r.life*2,(r.dur-r.life)*4));ctx.globalAlpha=a;ctx.font="500 14px Inter,sans-serif";
+    const w=Math.min(600,W-32),lines=wrapLines(r.text,w-74),h=32+lines.length*18,x=W/2-w/2,y=G.touch?(small?200:150):H-h-34;
+    ctx.fillStyle='rgba(8,12,20,.92)';ctx.fillRect(x,y,w,h);ctx.fillStyle=c.col;ctx.fillRect(x,y,4,h);
+    ctx.beginPath();ctx.arc(x+30,y+26,15,0,TAU);ctx.fill();ctx.fillStyle='#07090d';ctx.font="700 12px 'Chakra Petch'";ctx.textAlign='center';ctx.fillText(c.ini,x+30,y+30);
+    ctx.textAlign='left';ctx.fillStyle=c.col;ctx.fillText(c.n.toUpperCase()+' · COMMS',x+56,y+18);ctx.fillStyle='#e8ecf2';ctx.font="500 14px Inter,sans-serif";lines.forEach((l,i)=>ctx.fillText(l,x+56,y+36+i*18));ctx.globalAlpha=1}
 }
 
 // ================= hub UI
@@ -1404,13 +1615,14 @@ function tabBody(){
       return `<div class="card"><div class="row"><h3>${u.n}</h3><span class="tag">${l}/${u.max}</span></div><p class="dim">${u.desc}</p>${maxed?'<span class="tag good">Maxed</span>':`<div>${costHtml(c)}</div><button class="btn rift" data-rig="${u.k}" ${canAfford(c)?'':'disabled'}>Upgrade</button>`}</div>`}).join('')}
       <div class="card"><h3>Current rig</h3><p class="ui">Power capacity ${powerCap()} · Max HP ${maxHp()} · Blink cooldown ${(1.1-.3*S.rig.blink).toFixed(1)}s</p><p class="dim">Runs ${S.stats.runs} · Kills ${S.stats.kills} · Deaths ${S.stats.deaths}</p></div></div>`;
   }
-  return `<div class="grid"><div class="card"><h3>Controls</h3>${controlsHtml()}</div><div class="card"><h3>Sound</h3><p class="dim">An original synthesized score: each era has its own theme, which swells as enemies hunt you. Alphas bring their own music.</p>${audioHtml()}</div><div class="card"><h3>Field notes</h3><p class="dim">Rift creatures' hides absorb high-velocity kinetic rounds; your sidearm is nearly useless against them (try it). High-mass medieval weapons disrupt their form.</p><p class="dim">The grapple-tether (G or middle mouse) fires toward your cursor. Hook a wall, beam or ceiling to swing on a rope: hold W/S to reel in or out, A/D to pump, and Space to let go with momentum. Hook a heavy foe to reel yourself in for a stunning tackle; hook a light one to yank it into your swing.</p><p class="dim">Falling into a pit costs 15 HP and the rig pulls you back to solid ground.</p><p class="dim">Carried loot is only banked when you recall (R, 2.5s, broken by damage) or seal a rift.</p><p class="dim">Weapons buried at the medieval cairn can be dug up in the Modern Ruins, resonance-hardened by seven centuries near a ley line.</p><p class="dim">Charged swings (hold LMB) hit harder; with a Gravity Core they launch foes skyward and slam them down. In 1347, a low-tech loadout keeps paradox down.</p></div></div>`;
+  return `<div class="grid"><div class="card"><h3>Controls</h3>${controlsHtml()}</div><div class="card"><h3>Sound</h3><p class="dim">An original synthesized score: each era has its own theme, which swells as enemies hunt you. Alphas bring their own music.</p>${audioHtml()}</div><div class="card"><h3>Story log</h3><p class="dim">Every conversation so far. Replays don't change anything.</p><div class="list">${S.story.seen.filter(id=>SCENES[id]).map(id=>`<button class="sel" data-replay="${id}"><span>${SCENES[id].title}</span><span class="tag">Replay</span></button>`).join('')||'<p class="dim">Nothing yet.</p>'}</div></div><div class="card"><h3>Field notes</h3><p class="dim">Rift creatures' hides absorb high-velocity kinetic rounds; your sidearm is nearly useless against them (try it). High-mass medieval weapons disrupt their form.</p><p class="dim">The grapple-tether (G or middle mouse) fires toward your cursor. Hook a wall, beam or ceiling to swing on a rope: hold W/S to reel in or out, A/D to pump, and Space to let go with momentum. Hook a heavy foe to reel yourself in for a stunning tackle; hook a light one to yank it into your swing.</p><p class="dim">Falling into a pit costs 15 HP and the rig pulls you back to solid ground.</p><p class="dim">Carried loot is only banked when you recall (R, 2.5s, broken by damage) or seal a rift.</p><p class="dim">Weapons buried at the medieval cairn can be dug up in the Modern Ruins, resonance-hardened by seven centuries near a ley line.</p><p class="dim">Charged swings (hold LMB) hit harder; with a Gravity Core they launch foes skyward and slam them down. In 1347, a low-tech loadout keeps paradox down.</p></div></div>`;
 }
 function controlsHtml(){return `<div class="keys"><kbd>A / D</kbd><span>Run</span><kbd>Space / W</kbd><span>Jump (hold for higher). Space lets go of the tether</span><kbd>S</kbd><span>Drop through thin platforms</span><kbd>Mouse</kbd><span>Aim</span><kbd>LMB</kbd><span>Swing / fire toward the cursor. Hold for a charged heavy attack</span><kbd>RMB</kbd><span>Block with Thermal Buckler</span><kbd>Shift</kbd><span>Blink-dash in any direction (brief invulnerability)</span><kbd>G / MMB</kbd><span>Grapple-tether: swing from walls and beams (W/S reel), zip to big foes, yank small ones</span><kbd>F</kbd><span>Modern sidearm (kinetic)</span><kbd>Q</kbd><span>Vent stored heat as plasma blast</span><kbd>E</kbd><span>Interact: dig, talk, open, download</span><kbd>R</kbd><span>Chrono-recall to hub (banks loot)</span><kbd>M</kbd><span>Mute / unmute sound</span><kbd>Esc</kbd><span>Pause</span></div><p class="touchnote dim">On phones and tablets, on-screen touch controls appear as soon as you tap the game.</p>`}
 function tryInstall(k){const i=S.slots.indexOf(k);if(i>=0){S.slots[i]=null;return true}const free=S.slots.indexOf(null);if(free<0){toast('Both slots full. Remove a module first.');return false}const prev=[...S.slots];S.slots[free]=k;if(weaponStats().power>powerCap()){S.slots=prev;toast('Not enough rig power. Upgrade the Capacitor Bank.');return false}return true}
 $('hub').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;sfx('ui');const ds=t.dataset;
   if(ds.tab){G.tab=ds.tab;renderHub();return}
+  if(ds.replay){playScene(ds.replay,null,true);return}
   if(ds.jump){S.report=null;save();startRun(ds.jump);return}
   if(ds.act==='title'){showTitle();return}
   if(ds.equip!==undefined){S.equipped=+ds.equip;save();renderHub();return}
@@ -1433,11 +1645,11 @@ function showTitle(){
   <div style="display:flex;gap:10px;flex-wrap:wrap">${has?'<button class="btn big rift" id="bCont">Continue</button>':''}<button class="btn big ${has?'':'rift'}" id="bNew">${has?'New game':'Begin'}</button></div>
   <details class="dim" style="max-width:680px"><summary class="ui" style="cursor:pointer">Controls</summary><div style="margin-top:8px">${controlsHtml()}</div></details></div>`;
   const c=$('bCont');if(c)c.onclick=()=>{S=load()||newSave();G.tab='jump';if(!S.tutorialDone)startRun('tutorial');else showHub();sfx('ui')};
-  $('bNew').onclick=()=>{if(has&&!$('bNew').dataset.confirm){$('bNew').dataset.confirm=1;$('bNew').textContent='Erase save and start over?';return}S=newSave();save();G.tab='jump';startRun('tutorial');sfx('ui')};
+  $('bNew').onclick=()=>{if(has&&!$('bNew').dataset.confirm){$('bNew').dataset.confirm=1;$('bNew').textContent='Erase save and start over?';return}S=newSave();save();G.tab='jump';sfx('ui');playScene('intro',()=>startRun('tutorial'))};
 }
 function showVictory(){
   G.mode='win';$('hub').classList.add('hidden');$('title').classList.remove('hidden');
-  $('title').innerHTML=`<div class="wrap title-hero"><h1>ALL RIFTS SEALED</h1><p class="lore">The Riftmother falls and the last tear in the sky stitches shut. Somewhere in 1347 a smith wonders where his strange apprentice went. Somewhere in 2913 a machine logs an anomaly and forgets it.</p><p class="ui">Runs ${S.stats.runs} · Kills ${S.stats.kills} · Deaths ${S.stats.deaths}</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn big rift" id="bHub">Return to hub</button><button class="btn big" id="bNew2">New game</button></div></div>`;
+  $('title').innerHTML=`<div class="wrap title-hero"><h1>ALL RIFTS SEALED</h1><p class="lore">${epilogue()}</p><p class="ui">Runs ${S.stats.runs} · Kills ${S.stats.kills} · Deaths ${S.stats.deaths}</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn big rift" id="bHub">Return to hub</button><button class="btn big" id="bNew2">New game</button></div></div>`;
   $('bHub').onclick=()=>{G.tab='jump';showHub()};$('bNew2').onclick=()=>{S=newSave();save();showHub()};
 }
 
