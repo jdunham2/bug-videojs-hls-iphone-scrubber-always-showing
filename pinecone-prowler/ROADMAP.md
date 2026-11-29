@@ -459,5 +459,35 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - Guards don't sense him when he's right behind them in a disguise.
 - 7 badges, 1 place. Save format v33.
 
-## Possible next prompt (Slice 34, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 34: Wild weather & wonders**. 1) Thunderstorms with lightning that lights up the night and scares campers into their tents. 2) A tornado chase event on the Long Road. 3) Rainbows after rain that lead to a pot of gold. 4) Fog nights where Moss can sneak almost anywhere. 5) A weather station quest with a forecast board. Keep everything working, save format v34 with migration, and test in a headless browser.
+## Done — Slice 34: Wild weather & wonders (+ Willow Lane and new jobs)
+- **Thunderstorms:**
+  - Lightning bolts strike near Moss during storms with a white flash and delayed thunder.
+  - Campers dive into their tents for the whole storm (unguarded coolers!), and anyone near a strike runs.
+  - A strike right next to Moss frizzes his fur.
+  - Strikes sometimes leave fulgurite (lightning glass) to sell at the weather station.
+- **Tornado chase:**
+  - On tornado days (every 6th day, not in winter) between 1 and 5 PM, a swirling funnel full of debris spins down the Long Road.
+  - Stay within range without touching the core for 12 seconds to collect storm data (700 coins).
+  - Touch the core and you get flung across the map, losing a snack.
+- **Rainbows:** when rain stops in daylight (or a tornado fizzles), a rainbow arcs across the area. Walk to its end for a pot of gold (300–750 coins).
+- **Fog nights:** every 5th night a thick fog rolls in. Everyone's sight drops to 45%, so Moss can sneak almost anywhere.
+- **Weather station** at the start of the Long Road:
+  - Meteorologist Ada's quest is to log the rain gauge, the wind vane by the lookout tower and the lake thermometer.
+  - The reward is 500 coins, a weather radio that announces each morning's forecast, and the forecast board.
+  - The board gives a 5-day forecast (storms, heatwaves, tornado watches, fog nights, snow) and lets you pay 150 coins to make it rain or clear the skies.
+- **Weather shop:** lightning-in-a-jar lamp, tornado snow globe, copper weather vane, hot cocoa, the weather radio, a storm chaser truck (fast, with a radar dish), and fulgurite buying.
+- **Willow Lane**, a new neighbourhood just west of Big City:
+  - 8 walk-in homes with residents to meet (the Okafors, Mrs. Lindqvist, twins Remy & Rae, Poet Ines, Mr. Tran, Nurse Bea, Drummer Kofi, Lady Hollingsworth).
+  - **Papa Moose Pizza**, whose delivery job is 3 houses in 120 seconds: 150 coins each plus speed tips. It also sells pizza.
+  - **Willow Furniture Outlet**: grandfather clock, pinball machine, beanbag, lava lamp, rainbow rug.
+- **New jobs:**
+  - **Bellhop at the Grand Hotel** (Big City): carry bags for **1,000 coins every press**. Click or mash E/Space as fast as you like.
+  - **Window washing** at Skyline Tower: tap smudges for 25 coins each in 25 seconds.
+  - **Dog walking** in the city park: lead 3 pups past 3 flags in 90 seconds (350 coins).
+  - **Pizza delivery** (above).
+- The old Slice 24 downtown patrol now books you into Big City Jail too.
+- Disguises are fair again: the faster noticing applies only when Moss is undisguised, and guards need a longer look at a disguised Moss before they come over.
+- 8 new den items, 8 badges, 2 places. Save format v34.
+
+## Possible next prompt (Slice 35, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 35: Moss's business empire**. 1) Buy and run your own shops (a snack stand, a food truck, a souvenir store) that earn coins while you play. 2) Hire NPC staff and upgrade each shop. 3) A real-estate office in Big City where you can buy, decorate and rent out Willow Lane houses. 4) A stock-market ticker board with silly companies to invest in. 5) A business-tycoon trophy room in the cabin. Keep everything working, save format v35 with migration, and test in a headless browser.
