@@ -239,5 +239,18 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Avalanche rescue: Chief Sven sends you up the slopes in the snow with a beacon meter to dig out 3 buried skiers in 150 s. You get 3,000 coins and an avalanche beacon the first time, then a 400-coin daily drill.
 - 4 new den items, 9 new badges. Save format v22.
 
-## Possible next prompt (Slice 23, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 23: Desert and canyon**. 1) A southern desert reached by a dusty road, with a canyon, an oasis town and cactus gardens. 2) Off-road dune buggy you can buy, with a canyon rally race. 3) A fossil dig with a dinosaur skeleton to assemble for the museum. 4) A desert night sky with constellations to photograph and a stargazing guide. 5) A lost-explorer rescue in a sandstorm. Keep everything working, save format v23 with migration, and test in a headless browser.
+## Done — Slice 23: Desert and canyon + more side quests + more to buy and sell
+- The Dusty Road: a dirt road south from the Long Road (about 2,200 ft) that turns from grass to sand, with pines giving way to cacti.
+- Sandy Springs, an oasis town: a palm-ringed pond and 8 adobe buildings, all walk-in. The Trading Post, Cactus Cantina, Dune Buggies, Starlight Observatory, homes, shops and a café. Five new townsfolk: Professor Bones, Cactus Carla, Mechanic Dusty, Astronomer Stella and Sheriff Rae.
+- Cactus garden: 10 cacti with prickly pears to pick once a day (a new snack).
+- Fossil dig: 6 marked spots by the dig tent, 3 digs a day. You find the 6 T. rex bones, gems (geode, quartz, turquoise) or coins. Assemble the skeleton in a puzzle for 3,000 coins and a mini T. rex model; the skeleton then stands in the Big City Museum of Oddities.
+- The Red Canyon: a winding red canyon with walls and 8 rocks to crack once a day for gems.
+- Dune buggy (8,000; speed 720) and a 3,000-coin rally tune-up. The Canyon Rally is a steering mini-game in three cups (Bronze, Silver, Gold; prizes up to 5,000), very hard on Gold.
+- Starlight Observatory (after 9 PM): find and tap the stars of 5 constellations, and each one is saved as a photo in the photo book.
+- Sandstorm rescue: Sheriff Rae sends you into the dunes with a beacon meter in a sandstorm haze to find Dr. Ada Quinn and lead her back, for 3,500 coins and an explorer's compass.
+- More to buy and sell: the Trading Post buys gems, deep-sea fish, and any snack from your backpack, and sells a cowboy hat & poncho outfit, a turquoise lamp, woven rug, potted cactus, dreamcatcher, sand art and desert snacks. The Cantina sells tamales, churros and pears. Three new snacks.
+- 7 new side quests: Prickly Business (Carla), Canyon King (Dusty), The Whole Sky (Stella), Rock Hound (Professor Bones), Rare Tastes (Collector Vance in Big City), The Golden One (Fishmonger Gale in Port Aurora) and Snowman Supplies (Kid Pippa in Frostpine).
+- 8 new den items, 10 new badges. Save format v23.
+
+## Possible next prompt (Slice 24, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 24: Rainforest and ruins**. 1) A misty jungle reached by river boat from Port Aurora, with a rope-bridge village. 2) Ancient ruins with light-beam and pressure-plate puzzles and a hidden temple. 3) Rare jungle animals to befriend and photograph. 4) A canopy zipline course and a river rafting race. 5) A big end-of-game celebration that gathers friends from every place you've visited. Keep everything working, save format v24 with migration, and test in a headless browser.
