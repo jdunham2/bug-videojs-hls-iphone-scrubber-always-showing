@@ -553,5 +553,31 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - **Grand Hotel:** the staff code locks again as soon as you leave, so you re-enter 1234 each visit.
 - 8 badges, 3 places, 10 new items. Save format v37.
 
-## Possible next prompt (Slice 38, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 38: Space camp**. 1) A rocket launch site in the desert where Moss trains as an astronaut (mini-games). 2) Blast off to a moon base with low-gravity bouncing. 3) Moon rocks, craters and a lost rover to repair. 4) Alien critters to befriend and photograph. 5) A space shop and a cosmic trophy for the cabin. Keep everything working, save format v38 with migration, and test in a headless browser.
+## Done — Slice 38: Space camp (+ hit-and-run police, quicker long roads, Squirrel Co.)
+- **Pinecone Space Center** in the Sandy Springs desert, with a rocket on the launch pad next door.
+  - **Astronaut training:** three mini-games.
+    - **Centrifuge:** breathe to keep the G-meter green for 10 s.
+    - **Docking simulator:** line up the crosshair and hold it steady for 3 s.
+    - **Moonwalk balance:** stay upright for 15 s.
+  - Pass all three to become an astronaut, then launch for 500 coins of fuel (with a liftoff cutscene).
+- **The Moon**, a new region:
+  - Grey ground and craters, Earth hanging in the sky.
+  - Moss bounces in low gravity and wears a glass space helmet.
+  - Moon Base Supply sells moon cheese, astronaut ice cream, a rocket model and a moon globe, and buys moon rocks (150) and crystals (400).
+- **Moon things to do:**
+  - 14 moon rocks to collect (refill daily) and crystals to chip in glowing craters.
+  - A lost rover: find its wheel, antenna and battery, repair it (1,500 coins), then drive it.
+  - 5 kinds of alien critter (Glorb, Zip-zap, Moon bunny, Crater crab, Star pup): befriend them with moon cheese and photograph them with **P**.
+  - **Cosmic trophy** (+5,000) for fixing the rover, befriending and photographing every critter, and collecting 20 rocks.
+  - Fly home from the pad.
+- **Hit and run:** knock someone over while driving fast and they tumble back with dizzy stars and shout. Your wanted level goes up, and the nearest officer (or ranger) races after you.
+- **Long roads feel shorter:** on the Long Road, Coast Road, Frostpine Pass and Dusty Road, vehicles go 2.2× faster and walking is 1.7× faster.
+- **Squirrel Co. HQ** in the full-size treehouse (all 4 stages built), 15,000:
+  - A business that **runs itself**: every in-game hour it earns 150+ coins.
+  - It also empties the tills of all your shops and Moss Land and deposits everything straight into your pocket.
+  - Upgrades: acorn factory (+120/h), marketing squirrels (+15% on tills), delivery drones (+200/h).
+  - Squirrel staff scurry around the treehouse, and there's a sign outside.
+- 7 badges, 2 places, 3 trophy-room items. Save format v38.
+
+## Possible next prompt (Slice 39, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 39: Mystery manor**. 1) A spooky manor on a hill with many rooms to explore. 2) A whodunit mystery with clues, suspects and an accusation. 3) Secret passages and puzzle locks. 4) A friendly ghost who gives side quests. 5) A detective outfit and magnifying glass. Keep everything working, save format v39 with migration, and test in a headless browser.
