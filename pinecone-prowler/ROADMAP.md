@@ -262,5 +262,30 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - The Grand Celebration: a PARTY signpost near your den. Once you've found the temple and visited at least 4 faraway places, Pip throws a fireworks party. Friends from every place you've visited line up and wave, and you get 10,000 coins and a Valley Legend trophy. You can replay it any time.
 - 2 new snacks, 2 new den items, 10 new badges. Save format v24.
 
-## Possible next prompt (Slice 25, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 25: Polish and secrets**. 1) A world map that shows every region (valley, cities, islands, north, desert, jungle) with fast-travel to places you've discovered. 2) Hidden collectibles in every region (golden pinecones) with a tracker. 3) Seasonal events in the far regions (desert night market, jungle lantern festival, Frostpine winter games). 4) A "New Game+" with harder detection and remixed prices. 5) A settings page for cutscenes, mist and screen shake. Keep everything working, save format v25 with migration, and test in a headless browser.
+## Done — Slice 25: Polish and secrets + Sunfall Isle
+- Sunfall Isle: a big tropical island far out at sea, about 5,000 ft south of Port Aurora across the Deep Blue (distance buoys and spouting whales on the way). Sail there in your own boat, take the Sunfall ferry from Port Aurora's first pier (150 coins), or fly the seaplane (new Sunfall dock). On the island:
+  - **Resort row (all walk-in):**
+    - Sunfall Resort: a suite to sleep in and a buffet.
+    - Island Shop: aloha shirt outfit, treasure maps, a tiki mask, conch shell and ship in a bottle; buys pearls.
+    - Smoothie Bar: smoothies; buys coconuts.
+    - Dive Shop: snorkel; buys pearls at the best price.
+  - **Things to do:**
+    - Reef snorkelling mini-game: swim for pearls, dodge jellyfish, watch your air.
+    - Luau dance-off at night: a 4-lane rhythm game.
+    - Treasure maps that mark Xs to dig up (4 chests with coins and den treasures).
+    - 8 coconut palms to shake each day.
+    - A volcanic hot spring that restores stamina.
+    - A volcano lookout that takes a sunset photo.
+    - A smoking volcano, a pirate shipwreck and flower meadows.
+  - **People:** Old Pirate Pete, Surfer Kalani, tourists, Manager Leilani and Diver Noelani.
+  - **3 island side quests:** Pete's Doubloons, Pearl Diver and Luau Star.
+- World map and fast travel: a 🌍 button on the map opens a world map of every region with your position. Fast travel costs 100 coins and takes about 1½ hours, to any of 9 places you've discovered. The page also shows golden pinecone counts per region.
+- 25 golden pinecones (Grandpa Root's lost collection) hidden across all 8 regions. They glint, and you collect them by walking over them. Every 5 found pays a bonus, and all 25 give a display case for the den.
+- Seasonal events in the far regions: the desert night market on autumn nights (skewers, a paper lantern, a fortune teller, and gems at +50%), the jungle lantern festival on summer nights (release wish lanterns that become photos; 3 give a sky lantern), and the Frostpine Winter Games on winter days (a snowball-target mini-game; 12 hits wins a gold medal).
+- New Game+ unlocks after the Grand Celebration as well as after the story ending. In NG+, people notice you faster and prices are remixed (buying costs 20% more, payouts are 20% bigger).
+- Settings page: toggles for "You got it!" cutscenes, mist/fog overlays and screen shake. New screen shake on getting caught, police arrests and rescue alarms.
+- Fixes: the volcano lookout no longer hijacks the Whispering Woods lookout tower, and every Sunfall door, X and sign is on dry land.
+- 2 new snacks, 1 outfit, 8 den items, 10 badges. Save format v25.
+
+## Possible next prompt (Slice 26, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 26: Sky high**. 1) A floating sky island reached by hot-air balloon upgrade, with cloud bridges. 2) A weather-control machine puzzle on the sky island. 3) A pilot licence and stunt-flying challenges with the seaplane. 4) A space observatory with a meteor-shower night event. 5) A photo album "journal" that sorts every photo by region. Keep everything working, save format v26 with migration, and test in a headless browser.
