@@ -191,9 +191,9 @@ const TSTYLE={
 
 // ================= save
 const SAVE_KEY='riftforged-save-v1';
-function newSave(){return{bank:{core:0,part:0,salvage:0,steel:2,meteor:0,silver:0,plasma:0,grav:0,nanite:0,amber:0,ivory:0},weapons:[{base:'sword',res:false}],equipped:0,mods:{},slots:[null,null],buckler:false,bucklerOn:false,schem:{},techs:{},rig:{power:0,blink:0,hp:0},rifts:[false,false,false],buried:[],intel:[false,false,false],ammo:12,stats:{runs:0,kills:0,deaths:0},report:null,tutorialDone:false,mastery:{},echo:{best:{},history:[]},story:{seen:[],aldric:0,aldricGift:false,aldricBlade:false,duel1:false,duel2:false,spared:0,firstEra:{}}};}
+function newSave(){return{bank:{core:0,part:0,salvage:0,steel:2,meteor:0,silver:0,plasma:0,grav:0,nanite:0,amber:0,ivory:0},weapons:[{base:'sword',res:false}],equipped:0,mods:{},slots:[null,null],buckler:false,bucklerOn:false,schem:{},techs:{},rig:{power:0,blink:0,hp:0},rifts:[false,false,false],buried:[],intel:[false,false,false],ammo:12,stats:{runs:0,kills:0,deaths:0},report:null,v:2,tutorialDone:false,mastery:{},echo:{best:{},history:[]},story:{seen:[],aldric:0,aldricGift:false,aldricBlade:false,duel1:false,duel2:false,spared:0,firstEra:{}}};}
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}}
-function load(){try{const s=localStorage.getItem(SAVE_KEY);if(!s)return null;const o=JSON.parse(s);const base=newSave();const r=Object.assign(base,o,{bank:Object.assign(base.bank,o.bank||{}),rig:Object.assign(base.rig,o.rig||{})});if(o.tutorialDone===undefined)r.tutorialDone=true;return r}catch(e){return null}}
+function load(){try{const s=localStorage.getItem(SAVE_KEY);if(!s)return null;const o=JSON.parse(s);const base=newSave();const r=Object.assign(base,o,{bank:Object.assign(base.bank,o.bank||{}),rig:Object.assign(base.rig,o.rig||{})});if(o.tutorialDone===undefined)r.tutorialDone=true;return sanitizeSave(r)}catch(e){return null}}
 let S=newSave();
 const depth=()=>Math.min(3,1+S.rifts.filter(Boolean).length);
 const powerCap=()=>3+S.rig.power*2;
@@ -348,8 +348,9 @@ document.addEventListener('input',e=>{const id=e.target.id;if(id==='volMusic')AU
 document.addEventListener('change',e=>{if(e.target.id==='muteBox'){AUD.muted=e.target.checked;ensureAudio();applyAud();saveAud()}});
 
 // ================= canvas & input
+let RSCALE=1;
 const cv=$('c'),ctx=cv.getContext('2d');let W=0,H=0,DPR=1;
-function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px'}
+function resize(){DPR=Math.max(.5,Math.min(2,window.devicePixelRatio||1)*RSCALE);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px'}
 addEventListener('resize',resize);resize();
 const keys={};const mouse={x:0,y:0,down:false,rdown:false};
 const GAMEKEYS=['Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
@@ -556,8 +557,8 @@ function bagSummary(bag){return RES_ORDER.filter(k=>bag[k]).map(k=>bag[k]+' '+RE
 
 // ================= combat helpers
 function banner(t,sub,dur=2.6){G.banner={t,sub,life:dur,max:dur}}
-function ftext(x,y,txt,col='#fff',size=14){M.texts.push({x,y,txt,col,size,life:.9,vy:-50})}
-function burst(x,y,col,n=10,spd=180,life=.5,size=3,grav=0){for(let i=0;i<n;i++){const a=rand(0,TAU),s=rand(.3,1)*spd;M.fx.push({type:'p',x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,col,life:rand(.5,1)*life,max:life,size,grav})}}
+function ftext(x,y,txt,col='#fff',size=14){if(M.texts.length>60)M.texts.shift();M.texts.push({x,y,txt,col,size,life:.9,vy:-50})}
+function burst(x,y,col,n=10,spd=180,life=.5,size=3,grav=0){if(M.fx.length>1100)return;if(M.fx.length>700)n=Math.min(n,2);for(let i=0;i<n;i++){const a=rand(0,TAU),s=rand(.3,1)*spd;M.fx.push({type:'p',x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,col,life:rand(.5,1)*life,max:life,size,grav})}}
 function ring(x,y,r,col,life=.4,w=4){M.fx.push({type:'ring',x,y,r,col,life,max:life,w})}
 function shake(a){if(SET.reduce)return;G.shake=Math.max(G.shake,a*SET.shake)}
 function addHeat(h){if(h<=0||P.over>0)return;P.heat+=h;if(P.heat>=100){P.heat=100;P.over=G.ws.overT;ftext(P.x,P.y-30,'OVERHEAT — modules offline','#ff5a3a',15);sfx('over')}}
@@ -808,6 +809,7 @@ function togglePause(){
 
 // ================= update
 function update(dt){
+  if(G.__crash)throw new Error('Simulated failure for testing');
   G.time+=dt;
   for(let i=timers.length-1;i>=0;i--){timers[i].t-=dt;if(timers[i].t<=0){const f=timers[i].f;timers.splice(i,1);f()}}
   updPlayer(dt);
@@ -1074,6 +1076,7 @@ function render(){
   if(run.era==='medieval'&&run.paradox>50){ctx.fillStyle=`rgba(242,193,78,${(run.paradox-50)/50*.15})`;ctx.fillRect(0,0,W,H)}
   if(G.warnT>0){ctx.strokeStyle=`rgba(255,40,60,${.35+.3*Math.sin(G.time*14)})`;ctx.lineWidth=18;ctx.strokeRect(0,0,W,H)}
   if(!G.cover){drawHUD();if(G.touch)drawTouch()}
+  if(SET.fps){ctx.font="700 12px 'Chakra Petch'";ctx.textAlign='left';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.7)';const ft=Math.round(1000/PERF.ema)+' fps · '+Math.round(RSCALE*100)+'% res';ctx.strokeText(ft,16,160);ctx.fillStyle='#6dffa8';ctx.fillText(ft,16,160)}
 }
 function drawSky(){
   const E=ERA[M.era],gr=ctx.createLinearGradient(0,0,0,H);gr.addColorStop(0,E.sky[0]);gr.addColorStop(.6,E.sky[1]);gr.addColorStop(1,E.sky[2]);ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
@@ -1101,25 +1104,27 @@ function drawSky(){
   }
 }
 function th(c,r){let h=(c*374761393+r*668265263)>>>0;h=(h^(h>>>13))*1274126177>>>0;return (h&255)/255}
-function drawTiles(x0,y0,x1,y1){
-  const c0=Math.max(0,Math.floor(x0/T)),c1=Math.min(M.cols-1,Math.floor(x1/T)),r0=Math.max(0,Math.floor(y0/T)),r1=Math.min(M.rows-1,Math.floor(y1/T));
+function drawTileRange(g,c0,c1,r0,r1){
+  let drawn=0;
   const era=M.era;
   for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
-    const v=M.g[r*M.cols+c];if(!v)continue;const x=c*T,y=r*T;
-    if(v===1){ctx.fillStyle=era==='future'?'#2a3a5c':era==='medieval'?'#8a6238':era==='ice'?'#9cc8e0':'#5a5f5c';ctx.fillRect(x,y,T,9);ctx.fillStyle=era==='future'?'#3ad6ff':'rgba(255,255,255,.18)';ctx.fillRect(x,y,T,2);ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(x+4,y+9,3,8);ctx.fillRect(x+T-7,y+9,3,8);continue}
+    const v=M.g[r*M.cols+c];if(!v)continue;drawn++;const x=c*T,y=r*T;
+    if(v===1){g.fillStyle=era==='future'?'#2a3a5c':era==='medieval'?'#8a6238':era==='ice'?'#9cc8e0':'#5a5f5c';g.fillRect(x,y,T,9);g.fillStyle=era==='future'?'#3ad6ff':'rgba(255,255,255,.18)';g.fillRect(x,y,T,2);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(x+4,y+9,3,8);g.fillRect(x+T-7,y+9,3,8);continue}
     const st=TSTYLE[v],cols=st.all||st[era];const above=tile(c,r-1);const top=!isSolid(above);const n=th(c,r);
-    ctx.fillStyle=cols[0];ctx.fillRect(x,y,T,T);
-    ctx.fillStyle=`rgba(0,0,0,${.06+n*.12})`;ctx.fillRect(x,y,T,T);
-    if(v===13){ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y+20.5);ctx.lineTo(x+T,y+20.5);const o=r%2?10:30;ctx.moveTo(x+o+.5,y);ctx.lineTo(x+o+.5,y+20);ctx.moveTo(x+(o+20)%40+.5,y+20);ctx.lineTo(x+(o+20)%40+.5,y+40);ctx.stroke()}
-    else if(v===11){if(n>.4){ctx.fillStyle=n>.8?'rgba(192,96,255,.35)':'rgba(0,0,0,.35)';ctx.fillRect(x+12,y+10,14,16)}}
-    else if(v===12){ctx.fillStyle='rgba(0,0,0,.2)';ctx.fillRect(x,y+18,T,3);ctx.fillRect(x+(r%2?8:26),y,3,T)}
-    else if(v===16){ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(x+4+n*10,y+6,10,2);ctx.fillRect(x+14,y+18+n*8,14,2)}
-    else if(v===15){ctx.strokeStyle='rgba(58,214,255,.12)';ctx.strokeRect(x+.5,y+.5,T-1,T-1);if(n>.85){ctx.fillStyle=`rgba(58,214,255,${.4+.3*Math.sin(G.time*3+c)})`;ctx.fillRect(x+16,y+16,8,8)}}
-    else if(v===14||v===10){if(n>.7){ctx.fillStyle='rgba(255,255,255,.06)';ctx.fillRect(x+n*20,y+n*30,6,4)}}
-    if(top){ctx.fillStyle=cols[1];if(v===10&&era!=='future'){ctx.fillRect(x,y,T,7);for(let i=0;i<4;i++)ctx.fillRect(x+i*10+n*6,y-3,3,4)}else if(v===15||v===10){ctx.fillRect(x,y,T,2);ctx.globalAlpha=.25;ctx.fillRect(x,y+2,T,4);ctx.globalAlpha=1}else ctx.fillRect(x,y,T,5)}
-    if(!isSolid(tile(c,r+1))&&r<M.rows-1&&(v===14||v===11||v===15)){ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(x,y+T-4,T,4);if(v===14&&n>.6){ctx.fillStyle='#5a5048';ctx.beginPath();ctx.moveTo(x+10,y+T);ctx.lineTo(x+16,y+T+12);ctx.lineTo(x+22,y+T);ctx.fill()}}
+    g.fillStyle=cols[0];g.fillRect(x,y,T,T);
+    g.fillStyle=`rgba(0,0,0,${.06+n*.12})`;g.fillRect(x,y,T,T);
+    if(v===13){g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=1;g.beginPath();g.moveTo(x,y+20.5);g.lineTo(x+T,y+20.5);const o=r%2?10:30;g.moveTo(x+o+.5,y);g.lineTo(x+o+.5,y+20);g.moveTo(x+(o+20)%40+.5,y+20);g.lineTo(x+(o+20)%40+.5,y+40);g.stroke()}
+    else if(v===11){if(n>.4){g.fillStyle=n>.8?'rgba(192,96,255,.35)':'rgba(0,0,0,.35)';g.fillRect(x+12,y+10,14,16)}}
+    else if(v===12){g.fillStyle='rgba(0,0,0,.2)';g.fillRect(x,y+18,T,3);g.fillRect(x+(r%2?8:26),y,3,T)}
+    else if(v===16){g.fillStyle='rgba(255,255,255,.35)';g.fillRect(x+4+n*10,y+6,10,2);g.fillRect(x+14,y+18+n*8,14,2)}
+    else if(v===15){g.strokeStyle='rgba(58,214,255,.12)';g.strokeRect(x+.5,y+.5,T-1,T-1);if(n>.85){g.fillStyle=`rgba(58,214,255,${.4+.3*Math.sin(G.time*3+c)})`;g.fillRect(x+16,y+16,8,8)}}
+    else if(v===14||v===10){if(n>.7){g.fillStyle='rgba(255,255,255,.06)';g.fillRect(x+n*20,y+n*30,6,4)}}
+    if(top){g.fillStyle=cols[1];if(v===10&&era!=='future'){g.fillRect(x,y,T,7);for(let i=0;i<4;i++)g.fillRect(x+i*10+n*6,y-3,3,4)}else if(v===15||v===10){g.fillRect(x,y,T,2);g.globalAlpha=.25;g.fillRect(x,y+2,T,4);g.globalAlpha=1}else g.fillRect(x,y,T,5)}
+    if(!isSolid(tile(c,r+1))&&r<M.rows-1&&(v===14||v===11||v===15)){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(x,y+T-4,T,4);if(v===14&&n>.6){g.fillStyle='#5a5048';g.beginPath();g.moveTo(x+10,y+T);g.lineTo(x+16,y+T+12);g.lineTo(x+22,y+T);g.fill()}}
   }
+  return drawn;
 }
+function drawTiles(x0,y0,x1,y1){drawTileRange(ctx,Math.max(0,Math.floor(x0/T)),Math.min(M.cols-1,Math.floor(x1/T)),Math.max(0,Math.floor(y0/T)),Math.min(M.rows-1,Math.floor(y1/T)))}
 function drawZone(z,vis){
   if(z.type==='laser'){const f=.6+.4*Math.sin(G.time*30);ctx.fillStyle=`rgba(255,40,60,${.22*f})`;ctx.fillRect(z.x-12,z.y,z.w+24,z.h);ctx.fillStyle=`rgba(255,80,90,${.85*f})`;ctx.fillRect(z.x+z.w/2-3,z.y,6,z.h);ctx.fillStyle='#fff';ctx.fillRect(z.x+z.w/2-1,z.y,2,z.h);ctx.fillStyle='#333a48';ctx.fillRect(z.x-6,z.y-4,z.w+12,8);ctx.fillRect(z.x-6,z.y+z.h-6,z.w+12,8);return}
   if(z.type==='mine'){ctx.fillStyle='rgba(20,16,14,.55)';ctx.fillRect(z.x,z.y,z.w,z.h);ctx.fillStyle='rgba(255,170,80,.12)';for(let x=z.x+120;x<z.x+z.w;x+=320){ctx.beginPath();ctx.arc(x,z.y+60,70+Math.sin(G.time*6+x)*4,0,TAU);ctx.fill()}ctx.fillStyle='rgba(230,210,180,.7)';ctx.font="700 16px Cinzel,serif";ctx.textAlign='left';ctx.fillText('THE OLD MINES',z.x+20,z.y+30);return}
@@ -1761,15 +1766,26 @@ function settingsInner(){return `<div><span class="ui">Difficulty</span><div cla
   <label class="ui"><input type="checkbox" id="setFlash" ${SET.flash?'checked':''}> Red flash when hit</label>
   <label class="ui"><input type="checkbox" id="setReduce" ${SET.reduce?'checked':''}> Reduced motion (no screen shake or zoom punches)</label>
   <label class="ui"><input type="checkbox" id="setContrast" ${SET.contrast?'checked':''}> High-contrast attack warnings</label>
+  <label class="ui"><input type="checkbox" id="setFps" ${SET.fps?'checked':''}> Show FPS and render resolution</label>${RSCALE<1?`<button class="btn sm" data-resetres style="align-self:flex-start">Restore full resolution (now ${Math.round(RSCALE*100)}%)</button>`:''}
   <div><span class="ui">Keys</span> <span class="dim" style="font-size:12px">Click an action, then press its new key. A/D and arrows always move.</span><div class="list" style="margin-top:6px">${Object.keys(DEFAULT_KEYS).map(a=>`<button class="sel" data-rebind="${a}"><span>${ACT_N[a]}</span><span class="tag ${G.rebinding===a?'warn':''}">${G.rebinding===a?'Press a key… (Esc cancels)':esc(keyLabel(KB(a)))}</span></button>`).join('')}<button class="btn sm" data-resetkeys style="align-self:flex-start">Reset keys</button></div></div>`}
 function settingsHtml(){return `<div class="aud" data-settings style="flex-direction:column;align-items:stretch;gap:10px">${settingsInner()}</div>`}
 function refreshSettings(){document.querySelectorAll('[data-settings]').forEach(el=>{el.innerHTML=settingsInner()})}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.diff&&DIFF[t.dataset.diff]){SET.diff=t.dataset.diff;saveSet();refreshSettings();return}
   if(t.dataset.rebind&&DEFAULT_KEYS[t.dataset.rebind]){G.rebinding=t.dataset.rebind;refreshSettings();return}
-  if(t.hasAttribute('data-resetkeys')){SET.keys={};G.rebinding=null;saveSet();refreshSettings();return}});
+  if(t.hasAttribute('data-resetkeys')){SET.keys={};G.rebinding=null;saveSet();refreshSettings();return}
+  if(t.hasAttribute('data-resetres')){RSCALE=1;resize();PERF.slow=-6;refreshSettings();return}
+  if(t.hasAttribute('data-crashhub')){CRASH.shown=false;CRASH.n=0;G.__crash=false;closeDlg();try{endRun('abort')}catch(err){G.mode='hub';showHub()}return}
+  if(t.hasAttribute('data-crashresume')){CRASH.shown=false;CRASH.n=0;closeDlg();return}
+  const ta=document.getElementById('saveCode'),msg=document.getElementById('saveMsg');
+  const say=(m,bad)=>{if(msg){msg.textContent=m;msg.style.color=bad?'var(--bad)':'var(--good)'}};
+  if(t.hasAttribute('data-export')&&ta){ta.value=exportCode();ta.select();say('Export code ready. Copy it somewhere safe.');G.importArm=false;return}
+  if(t.hasAttribute('data-copycode')&&ta){if(!ta.value)ta.value=exportCode();try{navigator.clipboard.writeText(ta.value).then(()=>say('Copied.'),()=>{ta.select();say('Select the code and copy it manually.',true)})}catch(err){ta.select();say('Select the code and copy it manually.',true)}return}
+  if(t.hasAttribute('data-import')&&ta){if(!G.importArm){try{G.pendingImport=importCode(ta.value);G.importArm=true;t.textContent='Confirm: overwrite my save';say('Valid code. Click again to replace your current progress.',true)}catch(err){G.importArm=false;say(err.message,true)}return}
+    S=G.pendingImport;G.pendingImport=null;G.importArm=false;save();toast('Save imported');G.tab='codex';showHub();return}
+});
 document.addEventListener('input',e=>{if(e.target.id==='setShake'){SET.shake=clamp(e.target.value/100,0,1);saveSet();if(G.mode==='play'&&!SET.reduce)G.shake=Math.max(G.shake,6*SET.shake)}});
-document.addEventListener('change',e=>{const id=e.target.id;if(id==='setFlash')SET.flash=e.target.checked;else if(id==='setReduce')SET.reduce=e.target.checked;else if(id==='setContrast')SET.contrast=e.target.checked;else return;saveSet()});
+document.addEventListener('change',e=>{const id=e.target.id;if(id==='setFlash')SET.flash=e.target.checked;else if(id==='setReduce')SET.reduce=e.target.checked;else if(id==='setContrast')SET.contrast=e.target.checked;else if(id==='setFps')SET.fps=e.target.checked;else return;saveSet()});
 const PAD={prev:{},on:false,ax:0,ay:0,rx:0,ry:0};
 function padAim(){const m=Math.hypot(PAD.rx,PAD.ry);if(m>.35)return Math.atan2(PAD.ry,PAD.rx);const e=nearestTarget(420);if(e)return Math.atan2(e.y-(P.y-4),e.x-P.x);if(Math.hypot(PAD.ax,PAD.ay)>.4)return Math.atan2(PAD.ay,PAD.ax);return P.dir>0?0:Math.PI}
 function pollPad(){
@@ -1845,6 +1861,45 @@ function secretClear(b){
   run.closing=true;run.extractT=4;P.inv=99;for(const en of M.enemies)if(!en.dead){en.dead=true;burst(en.x,en.y,en.color,10)}save();
 }
 
+// ================= performance monitor, save safety, crash guard
+const PERF={ema:16.7,slow:0};
+function perfTick(raw,dt){
+  if(raw>0&&raw<250)PERF.ema=PERF.ema*.94+raw*.06;
+  if(G.mode!=='play'||G.paused||document.hidden){PERF.slow=Math.max(0,PERF.slow-dt);return}
+  if(PERF.ema>22)PERF.slow+=dt;else PERF.slow=Math.max(0,PERF.slow-dt*.5);
+  if(PERF.slow>3&&RSCALE>.5){RSCALE=Math.max(.5,RSCALE-.25);resize();PERF.slow=-2;try{toast('Lowering render resolution for smoother play ('+Math.round(RSCALE*100)+'%)')}catch(e){}}
+}
+function sanitizeSave(r){
+  const base=newSave();if(!r||typeof r!=='object')return base;
+  for(const k of Object.keys(base))if(r[k]===undefined)r[k]=base[k];
+  const obj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  r.bank=Object.assign({},base.bank,obj(r.bank)?r.bank:{});for(const k of Object.keys(r.bank)){if(!RES[k])delete r.bank[k];else r.bank[k]=Math.max(0,Math.floor(+r.bank[k]||0))}
+  r.weapons=Array.isArray(r.weapons)?r.weapons.filter(w=>w&&BASES[w.base]).map(w=>({base:w.base,res:!!w.res})):[];if(!r.weapons.length)r.weapons=[{base:'sword',res:false}];
+  r.equipped=clamp(Math.floor(+r.equipped||0),0,r.weapons.length-1);
+  for(const k of['mods','schem','techs','mastery'])if(!obj(r[k]))r[k]={};
+  for(const k of Object.keys(r.mods))if(!MODS[k])delete r.mods[k];
+  r.slots=[0,1].map(i=>Array.isArray(r.slots)&&MODS[r.slots[i]]&&r.mods[r.slots[i]]?r.slots[i]:null);if(r.slots[0]&&r.slots[0]===r.slots[1])r.slots[1]=null;
+  r.rig=Object.assign({},base.rig,obj(r.rig)?r.rig:{});for(const k of Object.keys(base.rig))r.rig[k]=clamp(Math.floor(+r.rig[k]||0),0,2);
+  r.rifts=[0,1,2].map(i=>!!(Array.isArray(r.rifts)&&r.rifts[i]));r.intel=[0,1,2,3].map(i=>!!(Array.isArray(r.intel)&&r.intel[i]));
+  r.buried=Array.isArray(r.buried)?r.buried.filter(b=>b&&BASES[b.base]).map(b=>({base:b.base})):[];
+  r.story=Object.assign({},base.story,obj(r.story)?r.story:{});if(!Array.isArray(r.story.seen))r.story.seen=[];if(!obj(r.story.firstEra))r.story.firstEra={};r.story.spared=clamp(Math.floor(+r.story.spared||0),0,2);r.story.aldric=Math.max(0,Math.floor(+r.story.aldric||0));
+  if(!obj(r.echo))r.echo={best:{},history:[]};if(!obj(r.echo.best))r.echo.best={};if(!Array.isArray(r.echo.history))r.echo.history=[];
+  r.stats=Object.assign({},base.stats,obj(r.stats)?r.stats:{});r.ammo=clamp(Math.floor(+r.ammo||0),0,999);r.buckler=!!r.buckler;r.bucklerOn=!!(r.buckler&&r.bucklerOn);
+  if(r.report!==null&&!obj(r.report))r.report=null;r.v=2;return r;
+}
+function exportCode(){return 'RF2:'+btoa(unescape(encodeURIComponent(JSON.stringify(S))))}
+function importCode(txt){
+  txt=String(txt||'').trim();const m=/^RF\d:([A-Za-z0-9+/=\s]+)$/.exec(txt);
+  if(!m)throw new Error('That doesn’t look like a Riftforged save code.');
+  let o;try{o=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s/g,'')))))}catch(e){throw new Error('The code is damaged or incomplete.')}
+  if(!o||typeof o!=='object'||!Array.isArray(o.weapons)||!o.bank||typeof o.bank!=='object')throw new Error('The code is missing save data.');
+  const base=newSave(),r=Object.assign(base,o,{bank:Object.assign(base.bank,o.bank||{}),rig:Object.assign(base.rig,o.rig||{})});if(o.tutorialDone===undefined)r.tutorialDone=true;return sanitizeSave(r);
+}
+const CRASH={n:0,t:0,shown:false};
+function crashGuard(err){const now=performance.now();if(now-CRASH.t>3000)CRASH.n=0;CRASH.t=now;CRASH.n++;
+  if(CRASH.n>=3&&!CRASH.shown&&G.mode==='play'){CRASH.shown=true;G.paused=true;const m=esc(String(err&&err.message||err).slice(0,240));
+    try{openDlg(`<h2>Something broke</h2><p class="dim">The game hit an error it couldn’t recover from. Your banked progress is safe; what you’re carrying on this run may be lost.</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#0b0f16;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px">${m}</pre><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn chrono" data-crashhub>Return to hub</button><button class="btn" data-crashresume>Try to continue</button></div>`)}catch(e){}}}
+
 // ================= hub UI
 function costHtml(c){return Object.entries(c).map(([k,v])=>`<span class="cost ${(S.bank[k]||0)>=v?'ok':'no'}"><i style="background:${RES[k].c}"></i>${v} ${RES[k].n}</span>`).join('')}
 function objective(){
@@ -1860,7 +1915,7 @@ function objective(){
   if(t===1)return S.mods.phase?'Seal Rift II: the Carapace Tyrant. Phase Edge cuts straight through its carapace. Jump its floor shockwaves.':S.schem.phase?'Fabricate the Phase Edge. The Carapace Tyrant has 75% armor.':'Rift II alpha has 75% carapace armor. Find the Phase Edge schematic in the Far Future (Depth II), or bury a blade at the medieval cairn for a resonance-hardened version.';
   return S.buckler?'Seal Rift III: bring down the Riftmother. Block barrages to charge your buckler, swing up the beams after her, then vent.':'The Riftmother flies and fires energy barrages. A Thermal Buckler drinks energy; grapple-swinging, crossbows and gravity strikes reach her in the sky.';
 }
-function showHub(){$('hub').classList.remove('hidden');$('title').classList.add('hidden');$('dlg').classList.add('hidden');renderHub()}
+function showHub(){G.mode='hub';$('hub').classList.remove('hidden');$('title').classList.add('hidden');$('dlg').classList.add('hidden');renderHub()}
 function renderHub(){
   const tabs=[['jump','Time Jump'],['loadout','Loadout'],['forge','Forge'],['fab','Fabricate'],['rig','Chrono-Rig'],['echo','Rift Echoes'],['codex','Codex']];
   const bank=RES_ORDER.map(k=>`<span class="chip"><i style="background:${RES[k].c}"></i>${S.bank[k]||0} <span class="dim">${RES[k].n}</span></span>`).join('');
@@ -1931,7 +1986,7 @@ function tabBody(){
       return `<div class="card"><div class="row"><h3>${u.n}</h3><span class="tag">${l}/${u.max}</span></div><p class="dim">${u.desc}</p>${maxed?'<span class="tag good">Maxed</span>':`<div>${costHtml(c)}</div><button class="btn rift" data-rig="${u.k}" ${canAfford(c)?'':'disabled'}>Upgrade</button>`}</div>`}).join('')}
       <div class="card"><h3>Current rig</h3><p class="ui">Power capacity ${powerCap()} · Max HP ${maxHp()} · Blink cooldown ${(1.1-.3*S.rig.blink).toFixed(1)}s</p><p class="dim">Runs ${S.stats.runs} · Kills ${S.stats.kills} · Deaths ${S.stats.deaths}</p></div></div>`;
   }
-  return `<div class="grid"><div class="card"><h3>Controls</h3>${controlsHtml()}</div><div class="card"><h3>Settings</h3>${settingsHtml()}</div><div class="card"><h3>Sound</h3><p class="dim">An original synthesized score: each era has its own theme, which swells as enemies hunt you. Alphas bring their own music.</p>${audioHtml()}</div><div class="card"><h3>Story log</h3><p class="dim">Every conversation so far. Replays don't change anything.</p><div class="list">${S.story.seen.filter(id=>SCENES[id]).map(id=>`<button class="sel" data-replay="${id}"><span>${SCENES[id].title}</span><span class="tag">Replay</span></button>`).join('')||'<p class="dim">Nothing yet.</p>'}</div></div><div class="card"><h3>Field notes</h3><p class="dim">Rift creatures' hides absorb high-velocity kinetic rounds; your sidearm is nearly useless against them (try it). High-mass medieval weapons disrupt their form.</p><p class="dim">The grapple-tether (G or middle mouse) fires toward your cursor. Hook a wall, beam or ceiling to swing on a rope: hold W/S to reel in or out, A/D to pump, and Space to let go with momentum. Hook a heavy foe to reel yourself in for a stunning tackle; hook a light one to yank it into your swing.</p><p class="dim">Falling into a pit costs 15 HP and the rig pulls you back to solid ground.</p><p class="dim">Carried loot is only banked when you recall (R, 2.5s, broken by damage) or seal a rift.</p><p class="dim">Weapons buried at the medieval cairn can be dug up in the Modern Ruins, resonance-hardened by seven centuries near a ley line.</p><p class="dim">Charged swings (hold LMB) hit harder; with a Gravity Core they launch foes skyward and slam them down. In 1347, a low-tech loadout keeps paradox down.</p></div></div>`;
+  return `<div class="grid"><div class="card"><h3>Controls</h3>${controlsHtml()}</div><div class="card"><h3>Settings</h3>${settingsHtml()}</div><div class="card"><h3>Save data</h3><p class="dim" style="font-size:13px">Back up your progress or move it to another browser. A code holds only game progress and settings-free save data.</p><div class="row" style="justify-content:flex-start;gap:8px"><button class="btn sm" data-export>Show export code</button><button class="btn sm" data-copycode>Copy</button></div><textarea id="saveCode" rows="3" spellcheck="false" placeholder="Paste a save code here to import" style="width:100%;font:13px ui-monospace,Menlo,monospace;background:#0b0f16;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical;overflow-wrap:anywhere"></textarea><div class="row" style="justify-content:flex-start;gap:8px"><button class="btn sm" data-import>Import code</button><span id="saveMsg" class="ui" style="font-size:13px" aria-live="polite"></span></div></div><div class="card"><h3>Sound</h3><p class="dim">An original synthesized score: each era has its own theme, which swells as enemies hunt you. Alphas bring their own music.</p>${audioHtml()}</div><div class="card"><h3>Story log</h3><p class="dim">Every conversation so far. Replays don't change anything.</p><div class="list">${S.story.seen.filter(id=>SCENES[id]).map(id=>`<button class="sel" data-replay="${id}"><span>${SCENES[id].title}</span><span class="tag">Replay</span></button>`).join('')||'<p class="dim">Nothing yet.</p>'}</div></div><div class="card"><h3>Field notes</h3><p class="dim">Rift creatures' hides absorb high-velocity kinetic rounds; your sidearm is nearly useless against them (try it). High-mass medieval weapons disrupt their form.</p><p class="dim">The grapple-tether (G or middle mouse) fires toward your cursor. Hook a wall, beam or ceiling to swing on a rope: hold W/S to reel in or out, A/D to pump, and Space to let go with momentum. Hook a heavy foe to reel yourself in for a stunning tackle; hook a light one to yank it into your swing.</p><p class="dim">Falling into a pit costs 15 HP and the rig pulls you back to solid ground.</p><p class="dim">Carried loot is only banked when you recall (R, 2.5s, broken by damage) or seal a rift.</p><p class="dim">Weapons buried at the medieval cairn can be dug up in the Modern Ruins, resonance-hardened by seven centuries near a ley line.</p><p class="dim">Charged swings (hold LMB) hit harder; with a Gravity Core they launch foes skyward and slam them down. In 1347, a low-tech loadout keeps paradox down.</p></div></div>`;
 }
 function controlsHtml(){return `<div class="keys"><kbd>A / D</kbd><span>Run</span><kbd>${keyLabel(KB('jump'))} / W</kbd><span>Jump (hold for higher). ${keyLabel(KB('jump'))} lets go of the tether</span><kbd>S</kbd><span>Drop through thin platforms</span><kbd>Mouse</kbd><span>Aim</span><kbd>LMB</kbd><span>Swing / fire toward the cursor. Hold for a charged heavy attack</span><kbd>RMB</kbd><span>Block with Thermal Buckler</span><kbd>${keyLabel(KB('blink'))}</kbd><span>Blink-dash in any direction (brief invulnerability)</span><kbd>${keyLabel(KB('tether'))} / MMB</kbd><span>Grapple-tether: swing from walls and beams (W/S reel), zip to big foes, yank small ones</span><kbd>${keyLabel(KB('sidearm'))}</kbd><span>Modern sidearm (kinetic)</span><kbd>${keyLabel(KB('vent'))}</kbd><span>Vent stored heat as plasma blast</span><kbd>${keyLabel(KB('interact'))}</kbd><span>Interact: dig, talk, open, download</span><kbd>${keyLabel(KB('recall'))}</kbd><span>Chrono-recall to hub (banks loot)</span><kbd>${keyLabel(KB('mute'))}</kbd><span>Mute / unmute sound</span><kbd>Controller</kbd><span>Stick or D-pad move · A jump · X attack (hold to charge) · B blink · Y tether · RB block · LB vent · LT sidearm · D-pad ↑ interact · Back recall · Start pause · right stick aims</span><kbd>Esc</kbd><span>Pause</span></div><p class="touchnote dim">On phones and tablets, on-screen touch controls appear as soon as you tap the game.</p>`}
 function tryInstall(k){const i=S.slots.indexOf(k);if(i>=0){S.slots[i]=null;return true}const free=S.slots.indexOf(null);if(free<0){toast('Both slots full. Remove a module first.');return false}const prev=[...S.slots];S.slots[free]=k;if(weaponStats().power>powerCap()){S.slots=prev;toast('Not enough rig power. Upgrade the Capacitor Bank.');return false}return true}
@@ -1974,11 +2029,11 @@ function showVictory(){
 
 // ================= loop
 let last=performance.now();
-function frame(now){const dt=Math.min(.033,(now-last)/1000);last=now;try{musicTick(dt)}catch(e){}try{pollPad()}catch(e){}
-  try{if(G.mode==='play'&&!G.paused){if(G.hitstop>0)G.hitstop-=dt;else update(dt)}render()}catch(err){console.error(err)}
+function frame(now){const raw=now-last,dt=Math.min(.033,raw/1000);last=now;perfTick(raw,dt);try{musicTick(dt)}catch(e){}try{pollPad()}catch(e){}
+  try{if(G.mode==='play'&&!G.paused){if(G.hitstop>0)G.hitstop-=dt;else update(dt)}render()}catch(err){console.error(err);crashGuard(err)}
   requestAnimationFrame(frame)}
 showTitle();requestAnimationFrame(frame);initShared();
-window.__RF={G,get S(){return S},set S(v){S=v},get M(){return M},get P(){return P},get run(){return run},get cam(){return cam},get audio(){return{AC,MASTER,MUS,AUD}},startRun,showHub,endRun,weaponStats};
+window.__RF={G,get S(){return S},set S(v){S=v},get M(){return M},get P(){return P},get run(){return run},get cam(){return cam},get perf(){return PERF},get rscale(){return RSCALE},get audio(){return{AC,MASTER,MUS,AUD}},startRun,showHub,endRun,weaponStats};
 }
 </script>
 </body>
