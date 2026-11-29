@@ -513,5 +513,24 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - **Quackers the valet duck** waddles along near Moss everywhere outdoors. Pay him to fetch any of your land vehicles (or all at once), priced by distance (25–300 coins each).
 - 8 badges, 2 places, 2 den items. Save format v35.
 
-## Possible next prompt (Slice 36, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 36: Theme park tycoon**. 1) Build your own theme park on an empty lot by the Long Road (place rides, food stalls and paths). 2) Ride the rides yourself: a roller coaster, a Ferris wheel and bumper cars, each with a mini-game. 3) Visitors arrive, rate your park and pay entry fees. 4) A mascot costume so Moss can greet guests undisguised. 5) Park events: fireworks night and a haunted house in autumn. Keep everything working, save format v36 with migration, and test in a headless browser.
+## Done — Slice 36: Theme park tycoon (+ round hunger dial)
+- **Round hunger dial:** the hunger bar is now a round ring gauge with a 🍖 in the middle. It drains clockwise, turns amber below 45 and red below 20, and pulses when Moss is starving.
+- **Moss Land theme park** on an empty lot along the Long Road (about 40% of the way to Big City):
+  - Buy the lot (5,000) at the park office by the gate, then build on 8 plots linked by paths.
+  - Attractions: Timber Twister coaster, Sky Wheel, bumper cars, Moose carousel, haunted house, cotton candy and popcorn stalls, a fountain, a flower garden.
+  - Each attraction adds park points, and the rating goes up to ★★★★★.
+- **Ride everything yourself**, each with a mini-game (every ride refills stamina):
+  - **Coaster:** throw your arms up at the top of each hill for thrill points.
+  - **Sky Wheel:** snap a photo when your gondola reaches the very top.
+  - **Bumper cars:** steer and bonk the other cars.
+  - **Carousel:** a relaxing spin.
+  - **Haunted house:** tap the ghosts before they vanish.
+- **Visitors:** guests stream in from 9 AM to 9 PM based on the rating and your ticket price (higher prices bring fewer guests). You can see them walking the paths, some with balloons. Ticket sales fill the booth till.
+- **Pinecone mascot suit** (1,000 at the office): a wearable outfit with a giant pinecone head. In the park, guests cheer and tip you, and like any outfit it counts as a disguise.
+- **Events:**
+  - Fireworks night every 7th day after 8:30 PM: fireworks over the park and double ticket sales.
+  - The haunted house opens only in autumn, and counts double then.
+- 6 badges, 1 place. Save format v36.
+
+## Possible next prompt (Slice 37, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 37: Under the sea**. 1) A submarine you can buy and pilot below the waves off Port Aurora. 2) An underwater city with fish NPCs, shops and quests. 3) Coral reefs to explore with treasure chests and pearls. 4) A giant friendly whale you can ride. 5) A deep-sea creature photo album. Keep everything working, save format v37 with migration, and test in a headless browser.
