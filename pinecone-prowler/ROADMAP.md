@@ -209,5 +209,19 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - There's also the Seashell Inn, flights home from Aurora Airport, and Admiral Kestrel's side quest: sail round three bay buoys for 5,000 coins.
 - 10 new badges. Save format v20.
 
-## Possible next prompt (Slice 21, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 21: Island hopping**. 1) Sail the yacht out of Port Aurora's bay to three small islands, each with its own secret, treasure and creature. 2) A deep-sea fishing trip with new giant fish and a fish market in Port Aurora. 3) An Aurora beach day: sandcastle contest, surfing mini-game and a lifeguard job. 4) A seaplane you can buy for fast travel between Pinewick, Big City, Port Aurora and the islands. 5) A storm-at-sea rescue mission. Keep everything working, save format v21 with migration, and test in a headless browser.
+## Done — Slice 21: Island hopping
+- The Open Sea: a new area east of Port Aurora's bay (x 420,000 to 470,000), reached by jet ski or yacht. Three islands, each with a dock, plus a creature, a secret and a treasure:
+  - **Turtle Isle:** Old Shelly the sea turtle asks you to guide her five hatchlings to the water (walk close and they scurry seaward). She then reveals the cave behind the waterfall: 800 coins and a turtle-shell lamp.
+  - **Parrot Peak:** a smoking volcano. Captain Squawk the parrot blurts out a pirate's 3-symbol code (different every game), which opens the carved stone door: 1,500 coins and a pirate treasure chest.
+  - **Fog Rock:** misty, with a ruined lighthouse. At night, Glow Crabs circle a patch of sand; dig there for 1,200 coins and a ghost lantern.
+- Deep-sea fishing: 8 bubbling spots on the open sea (press E while in your boat; needs a rod). A reel-and-tension mini-game with 6 new fish: mahi-mahi, bluefin tuna, blue marlin, swordfish, giant squid (night only) and a rare golden grouper. A 6-fish cooler, personal records, and the new Aurora Fish Market to sell your catch by size.
+- Aurora Beach on the east end of Port Aurora, with umbrellas and palms:
+  - **Sandcastle contest:** once a day, 10 coins. A block-stacking mini-game; beat three rivals for 300 coins and a golden spade trophy.
+  - **Surfing:** 20 coins. Three waves to switch between, shells to grab, rocks and gulls to dodge; 4 coins per shell.
+  - **Lifeguard job:** once a day. Swim out to 4 swimmers shouting HELP, 60 coins each rescue.
+- Seaplane (50,000 coins at Aurora Air Charter, next to the airport): free flights between six seaplane docks (Hollowpine Lake, Big City harbor, Port Aurora pier and the three islands).
+- Storm-at-sea rescue: after Round the Bay, Admiral Kestrel sends you after the lost fishing boat Little Gull. The storm darkens the sea, adds rain and pushes your boat around. Follow the beacon signal meter, reach the boat, and tow it back to the pier within 3 minutes for 4,000 coins and the crew's signed lifebuoy.
+- 5 new den treasures, 11 new badges. Save format v21.
+
+## Possible next prompt (Slice 22, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 22: Snow peaks and sky**. 1) A far-north mountain range reached by a winding pass road, with a ski resort town and a gondola. 2) Hot-air balloon rides that float over the whole world map, with photo spots. 3) A yeti cousin character with a multi-part friendship story. 4) Ice fishing derby and dog-sled races. 5) An avalanche rescue mission. Keep everything working, save format v22 with migration, and test in a headless browser.
