@@ -268,7 +268,7 @@ function mkBoss(tier,x,y){const b=BOSSES[tier];return Object.assign({},b,{boss:t
 // ================= run lifecycle
 function startRun(era){
   genMap(era);G.ws=weaponStats();
-  P={x:M.spawn.x,y:M.spawn.y,r:14,vx:0,vy:0,hp:maxHp(),maxHp:maxHp(),face:0,atk:null,charge:0,charging:false,blinkCd:0,inv:1,heat:0,over:0,buck:0,blocking:false,ammo:S.ammo,shootCd:0,hist:[],histT:0,dig:null,hurt:0};
+  P={x:M.spawn.x,y:M.spawn.y,r:14,vx:0,vy:0,hp:maxHp(),maxHp:maxHp(),face:0,atk:null,charge:0,charging:false,blinkCd:0,grapCd:0,grap:null,inv:1,heat:0,over:0,buck:0,blocking:false,ammo:S.ammo,shootCd:0,hist:[],histT:0,dig:null,hurt:0};
   run={era,bag:{},paradox:0,recall:0,extractT:0,closing:false,kills:0,witnessT:0};
   cam={x:P.x,y:P.y};G.mode='play';G.paused=false;G.intelShow=null;G.intelShown=false;timers.length=0;G.hitstop=0;
   $('hub').classList.add('hidden');$('title').classList.add('hidden');$('dlg').classList.add('hidden');
@@ -397,9 +397,67 @@ function blink(){
   const sx=P.x,sy=P.y;let L=0;
   for(let s=6;s<=160;s+=6){const nx=sx+Math.cos(a)*s,ny=sy+Math.sin(a)*s;if(inWall(nx,ny,P.r))break;L=s}
   for(let i=0;i<6;i++)M.fx.push({type:'ghost',x:sx+Math.cos(a)*L*i/6,y:sy+Math.sin(a)*L*i/6,life:.25+i*.03,max:.4});
-  P.x=sx+Math.cos(a)*L;P.y=sy+Math.sin(a)*L;P.inv=Math.max(P.inv,.25);P.blinkCd=1.1-.3*S.rig.blink;
+  P.grap=null;P.x=sx+Math.cos(a)*L;P.y=sy+Math.sin(a)*L;P.inv=Math.max(P.inv,.25);P.blinkCd=1.1-.3*S.rig.blink;
   burst(sx,sy,'#3ad6ff',12,160,.35);sfx('blink');paradox(12,'blink-dash');
   if(run.recall>0)run.recall=0;
+}
+// ---------- grapple-tether
+const GRAPPLE_RANGE=420,GRAPPLE_CD=2.4;
+function fireGrapple(){
+  if(P.dead||P.grapCd>0||P.grap)return;
+  P.grap={ph:'fly',a:P.face,x:P.x,y:P.y,d:0,t:0};P.grapCd=GRAPPLE_CD;sfx('bolt');paradox(10,'grapple-tether');
+  if(run.recall>0)run.recall=0;
+}
+const isHeavy=e=>e.boss||e.type==='sentinel'||e.type==='crawler'||e.type==='captain';
+function updGrapple(dt){
+  const g=P.grap;if(!g)return false;g.t+=dt;
+  if(g.ph==='fly'){
+    const step=1600*dt,n=Math.ceil(step/8);
+    for(let i=0;i<n;i++){
+      g.x+=Math.cos(g.a)*step/n;g.y+=Math.sin(g.a)*step/n;g.d+=step/n;
+      if(inWall(g.x,g.y,3)){g.ph='pull';g.tx=g.x-Math.cos(g.a)*6;g.ty=g.y-Math.sin(g.a)*6;g.t=0;burst(g.x,g.y,'#3ad6ff',8,120,.3);sfx('hit');return false}
+      for(const e of allTargets()){
+        if(e.air>0||(e.boss&&e.asc>0))continue;
+        if(Math.hypot(g.x-e.x,g.y-e.y)<e.r+5){
+          g.e=e;g.t=0;const heavy=isHeavy(e);g.ph=heavy?'pull':'yank';
+          if(!heavy){e.stun=Math.max(e.stun,.9);e.aggro=true}
+          ftext(e.x,e.y-e.r-20,heavy?'TETHERED — reeling in':'YANKED','#3ad6ff',13);sfx('hit');return false}
+      }
+      if(g.d>=GRAPPLE_RANGE){g.ph='back';return false}
+    }
+    return false;
+  }
+  if(g.ph==='back'){const d=Math.hypot(g.x-P.x,g.y-P.y);if(d<24){P.grap=null;return false}const a=Math.atan2(P.y-g.y,P.x-g.x);g.x+=Math.cos(a)*2000*dt;g.y+=Math.sin(a)*2000*dt;return false}
+  if(g.ph==='yank'){
+    const e=g.e;if(e.dead){P.grap=null;return false}
+    const a=Math.atan2(P.y-e.y,P.x-e.x),d=Math.hypot(P.x-e.x,P.y-e.y);
+    if(d<P.r+e.r+24||g.t>.6){e.vx=e.vy=0;e.stun=Math.max(e.stun,.8);P.grap=null;return false}
+    const s=Math.min(d,1000*dt);e.x+=Math.cos(a)*s;e.y+=Math.sin(a)*s;collide(e);g.x=e.x;g.y=e.y;return false;
+  }
+  // 'pull': reel the player to an anchor or a heavy target
+  if(g.e&&g.e.dead){P.grap=null;return false}
+  const tx=g.e?g.e.x:g.tx,ty=g.e?g.e.y:g.ty,stop=g.e?P.r+g.e.r+8:P.r+2;
+  g.x=tx;g.y=ty;const d=Math.hypot(tx-P.x,ty-P.y);
+  if(d<=stop||g.t>.8){
+    P.grap=null;P.vx*=.3;P.vy*=.3;
+    if(g.e){const an=Math.atan2(g.e.y-P.y,g.e.x-P.x);hitEnemy(g.e,10,{kb:g.e.boss?0:320,ang:an});if(!g.e.boss)g.e.stun=Math.max(g.e.stun,.6);ring(P.x,P.y,50,'#3ad6ff',.3,4)}
+    return true;
+  }
+  const spd=1050*clamp(1.3-G.ws.weight*.04,.7,1.1);
+  const a=Math.atan2(ty-P.y,tx-P.x),s=Math.min(d-stop,spd*dt),ox=P.x,oy=P.y;
+  P.x+=Math.cos(a)*s;P.y+=Math.sin(a)*s;collide(P);P.vx=Math.cos(a)*260;P.vy=Math.sin(a)*260;
+  if(g.t>.12&&Math.hypot(P.x-ox,P.y-oy)<s*.3)P.grap=null;
+  if(Math.random()<.5)M.fx.push({type:'ghost',x:P.x,y:P.y,life:.15,max:.4});
+  return true;
+}
+function drawTether(){
+  const g=P&&P.grap;if(!g||P.dead)return;
+  ctx.save();ctx.strokeStyle='rgba(58,214,255,.9)';ctx.lineWidth=2;ctx.shadowColor='#3ad6ff';ctx.shadowBlur=8;
+  ctx.beginPath();ctx.moveTo(P.x,P.y);
+  const mx=(P.x+g.x)/2,my=(P.y+g.y)/2,sag=g.ph==='fly'||g.ph==='back'?6*Math.sin(G.time*40):0;
+  ctx.quadraticCurveTo(mx+sag,my-sag,g.x,g.y);ctx.stroke();
+  ctx.translate(g.x,g.y);ctx.rotate(Math.atan2(g.y-P.y,g.x-P.x));ctx.fillStyle='#bff8ff';
+  ctx.beginPath();ctx.moveTo(6,0);ctx.lineTo(-4,-5);ctx.lineTo(-1,0);ctx.lineTo(-4,5);ctx.closePath();ctx.fill();ctx.restore();
 }
 function shootSidearm(){
   if(P.dead||P.shootCd>0)return;
@@ -423,6 +481,7 @@ function onKey(code){
     if(G.paused||P.dead)return;
     if(code==='Space')blink();
     else if(code==='KeyF')shootSidearm();
+    else if(code==='KeyG')fireGrapple();
     else if(code==='KeyQ')vent();
     else if(code==='KeyE'&&G.prompt)interact(G.prompt);
     else if(code==='KeyR'){if(run.closing)return;if(run.recall>0){run.recall=0;ftext(P.x,P.y-40,'Recall cancelled','#93a0b4',12)}else{run.recall=.001;sfx('ui')}}
@@ -524,8 +583,9 @@ function updPlayer(dt){
   P.blocking=!!(mouse.rdown&&S.buckler&&S.bucklerOn&&!P.atk&&P.over<=0);
   if(P.blocking)P.charging=false;
   let spd=ws.moveSpd;if(P.charging)spd*=.6;if(P.atk)spd*=.45;if(P.blocking)spd*=.5;if(P.dig)spd*=.2;
-  const k=Math.min(1,dt*14);P.vx+=(mx*spd-P.vx)*k;P.vy+=(my*spd-P.vy)*k;
-  P.x+=P.vx*dt;P.y+=P.vy*dt;collide(P);
+  P.grapCd=Math.max(0,P.grapCd-dt);
+  if(!updGrapple(dt)){const k=Math.min(1,dt*14);P.vx+=(mx*spd-P.vx)*k;P.vy+=(my*spd-P.vy)*k;
+  P.x+=P.vx*dt;P.y+=P.vy*dt;collide(P)}
   const wx=mouse.x-W/2+cam.x,wy=mouse.y-H/2+cam.y;
   if(!P.atk||!P.atk.hit)P.face=Math.atan2(wy-P.y,wx-P.x);
   if(P.charging)P.charge+=dt;
@@ -661,7 +721,7 @@ function render(){
   const ents=M.enemies.filter(e=>vis(e.x,e.y,60));if(b&&!b.dead&&vis(b.x,b.y,120))ents.push(b);
   ents.sort((p,q)=>p.y-q.y);
   for(const e of ents){if(e.z>0){ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(e.x,e.y+e.r*.6,e.r*.9,e.r*.4,0,0,TAU);ctx.fill()}drawEnemy(e)}
-  drawPlayer();
+  drawTether();drawPlayer();
   for(const p of M.proj)if(vis(p.x,p.y))drawProj(p);
   for(const f of M.fx)drawFx(f);
   ctx.textAlign='center';
@@ -820,7 +880,8 @@ function drawHUD(){
   if(S.buckler&&S.bucklerOn){bar(x,y,bw,12,P.buck/100,'#ff7a3c','THERMAL CHARGE  [Q] vent');y+=17}
   ctx.font="700 12px 'Chakra Petch'";ctx.textAlign='left';
   ctx.fillStyle=P.blinkCd>0?'#5d6b80':'#3ad6ff';ctx.fillText(P.blinkCd>0?`BLINK ${P.blinkCd.toFixed(1)}s`:'BLINK READY [Space]',x,y+10);
-  ctx.fillStyle='#cfd8e3';ctx.fillText(`SIDEARM ${P.ammo} [F]`,x+(small?110:150),y+10);y+=26;
+  ctx.fillStyle='#cfd8e3';ctx.fillText(`SIDEARM ${P.ammo} [F]`,x+(small?110:150),y+10);y+=16;
+  ctx.fillStyle=P.grapCd>0?'#5d6b80':'#3ad6ff';ctx.fillText(P.grapCd>0?`TETHER ${P.grapCd.toFixed(1)}s`:'TETHER READY [G]',x,y+10);y+=26;
   ctx.font="700 14px 'Chakra Petch'";ctx.fillStyle=ws.res?'#d6b8ff':'#fff';ctx.fillText(ws.name,x,y);y+=16;
   ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#93a0b4';ctx.fillText(ws.mods.length?ws.mods.map(m=>MODS[m].n).join(' + ')+(P.over>0?' (offline)':''):'No modules',x,y);y+=8;
   // top center era
@@ -843,7 +904,7 @@ function drawHUD(){
     for(const e of M.enemies){ctx.fillStyle='rgba(255,77,109,.8)';ctx.fillRect(mx+e.x*s-1,my+e.y*s-1,2,2)}
     ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(mx+P.x*s,my+P.y*s,3,0,TAU);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.3)';ctx.strokeRect(mx+.5,my+.5,mw-1,mh-1)}
   // hint bottom
-  if(!small){ctx.textAlign='right';ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#93a0b4';ctx.fillText('LMB swing (hold = charged) · RMB block · Space blink · F sidearm · Q vent · E interact · R recall · Esc pause',W-16,H-14)}
+  if(!small){ctx.textAlign='right';ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#93a0b4';ctx.fillText('LMB swing (hold = charged) · RMB block · Space blink · G tether · F sidearm · Q vent · E interact · R recall · Esc pause',W-16,H-14)}
   // recall bar
   if(run.recall>0){bar(W/2-120,H/2+50,240,12,run.recall/2.5,'#3ad6ff','CHRONO-RECALL');}
   if(P.dig){bar(W/2-120,H/2+50,240,12,P.dig.t/1.6,'#d6b8ff','DIGGING')}
@@ -942,9 +1003,9 @@ function tabBody(){
       return `<div class="card"><div class="row"><h3>${u.n}</h3><span class="tag">${l}/${u.max}</span></div><p class="dim">${u.desc}</p>${maxed?'<span class="tag good">Maxed</span>':`<div>${costHtml(c)}</div><button class="btn rift" data-rig="${u.k}" ${canAfford(c)?'':'disabled'}>Upgrade</button>`}</div>`}).join('')}
       <div class="card"><h3>Current rig</h3><p class="ui">Power capacity ${powerCap()} · Max HP ${maxHp()} · Blink cooldown ${(1.1-.3*S.rig.blink).toFixed(1)}s</p><p class="dim">Runs ${S.stats.runs} · Kills ${S.stats.kills} · Deaths ${S.stats.deaths}</p></div></div>`;
   }
-  return `<div class="grid"><div class="card"><h3>Controls</h3>${controlsHtml()}</div><div class="card"><h3>Field notes</h3><p class="dim">Rift creatures' hides absorb high-velocity kinetic rounds; your sidearm is nearly useless against them (try it). High-mass medieval weapons disrupt their form.</p><p class="dim">Carried loot is only banked when you recall (R, 2.5s, broken by damage) or seal a rift. Die or collapse the timeline and it's gone.</p><p class="dim">Weapons buried at the medieval cairn can be dug up in the Modern Ruins, resonance-hardened by seven centuries near a ley line.</p><p class="dim">Charged swings (hold LMB) hit harder and trigger Gravity Core launches. Heavy weapons fill a boss's stagger bar (orange) faster.</p><p class="dim">In 1347, a low-tech loadout keeps paradox down. Guards see farther than villagers.</p></div></div>`;
+  return `<div class="grid"><div class="card"><h3>Controls</h3>${controlsHtml()}</div><div class="card"><h3>Field notes</h3><p class="dim">Rift creatures' hides absorb high-velocity kinetic rounds; your sidearm is nearly useless against them (try it). High-mass medieval weapons disrupt their form.</p><p class="dim">Carried loot is only banked when you recall (R, 2.5s, broken by damage) or seal a rift. Die or collapse the timeline and it's gone.</p><p class="dim">Weapons buried at the medieval cairn can be dug up in the Modern Ruins, resonance-hardened by seven centuries near a ley line.</p><p class="dim">Charged swings (hold LMB) hit harder and trigger Gravity Core launches. Heavy weapons fill a boss's stagger bar (orange) faster.</p><p class="dim">The grapple-tether (G) fires toward your cursor. Hit a wall to zip to it. Hit a heavy target (crawler, sentinel, captain, alpha) to reel yourself in for a stunning tackle. Light enemies get yanked into your swing. Heavier loadouts reel slower, and in 1347 it counts as tech.</p><p class="dim">In 1347, a low-tech loadout keeps paradox down. Guards see farther than villagers.</p></div></div>`;
 }
-function controlsHtml(){return `<div class="keys"><kbd>WASD</kbd><span>Move</span><kbd>Mouse</kbd><span>Aim</span><kbd>LMB</kbd><span>Swing / fire. Hold for a charged heavy attack</span><kbd>RMB</kbd><span>Block with Thermal Buckler</span><kbd>Space</kbd><span>Blink-dash (brief invulnerability)</span><kbd>F</kbd><span>Modern sidearm (kinetic)</span><kbd>Q</kbd><span>Vent stored heat as plasma blast</span><kbd>E</kbd><span>Interact: dig, talk, open, download</span><kbd>R</kbd><span>Chrono-recall to hub (banks loot)</span><kbd>Esc</kbd><span>Pause</span></div><p class="touchnote dim">Needs a keyboard and mouse.</p>`}
+function controlsHtml(){return `<div class="keys"><kbd>WASD</kbd><span>Move</span><kbd>Mouse</kbd><span>Aim</span><kbd>LMB</kbd><span>Swing / fire. Hold for a charged heavy attack</span><kbd>RMB</kbd><span>Block with Thermal Buckler</span><kbd>Space</kbd><span>Blink-dash (brief invulnerability)</span><kbd>G</kbd><span>Grapple-tether: zip to walls and big foes, yank small ones to you</span><kbd>F</kbd><span>Modern sidearm (kinetic)</span><kbd>Q</kbd><span>Vent stored heat as plasma blast</span><kbd>E</kbd><span>Interact: dig, talk, open, download</span><kbd>R</kbd><span>Chrono-recall to hub (banks loot)</span><kbd>Esc</kbd><span>Pause</span></div><p class="touchnote dim">Needs a keyboard and mouse.</p>`}
 function tryInstall(k){const i=S.slots.indexOf(k);if(i>=0){S.slots[i]=null;return true}const free=S.slots.indexOf(null);if(free<0){toast('Both slots full. Remove a module first.');return false}const prev=[...S.slots];S.slots[free]=k;if(weaponStats().power>powerCap()){S.slots=prev;toast('Not enough rig power. Upgrade the Capacitor Bank.');return false}return true}
 $('hub').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;sfx('ui');const ds=t.dataset;
