@@ -316,5 +316,15 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - **Seasonal decorations:** every home and building changes with the seasons, with snow on roofs and icicles in winter, pumpkins in autumn and flowers in spring.
 - 6 new badges. Save format v27.
 
-## Possible next prompt (Slice 28, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 28: Pets and pals**. 1) Adopt more pets (a kitten, a raccoon, a duck) that follow you and help find things. 2) A pet show at the fair. 3) Invite friends to dinner at your den and cook for them. 4) A treehouse you can build next to the den, room by room. 5) A friendship scrapbook with every friend's portrait and favourite things. Keep everything working, save format v28 with migration, and test in a headless browser.
+## Done — Slice 28: Pets and pals
+- Pinewick Pet Rescue at the end of Birchwood Lane (walk-in): adopt a kitten (200), a raccoon (250) and a duck (150). One buddy follows you at a time (switch at the rescue).
+  - **Finding things:** every so often your buddy finds something nearby (the kitten coins, the raccoon snacks, the duck gems), with a "!" and a glinting item to walk over to.
+  - **Love:** pet them and share a snack once a day to raise love (up to 10). Happier pets find things faster.
+- Pet show at the Pinewick fair (day 28): a Simon-style trick routine (spin, sit up, roll over, high five) over 4 growing rounds, plus your pet's love, against three rival pets. Best in show wins 800 coins and a rosette.
+- Dinner parties: a dinner table beside your den. Invite any friend you've made (friends with hearts or people you've chatted to) and serve up to 3 dishes. Cooked food, their favourites (and no dishes they hate) earn tips, friendship hearts and a dinner photo for the journal.
+- The treehouse: a big oak beside the den, built room by room: platform & ladder (500), lookout room (1,500), bedroom (2,500), then rope bridge & slide (4,000). Each stage shows on the tree outside. Climb up into the treehouse room to use the spyglass (a valley photo) and the hammock bed (sleep), and ride the slide back down. Finishing it adds a framed blueprint to the den.
+- Friendship scrapbook: a 📒 button on the map shows every friend you've met with a portrait, hearts, birthday and favourite foods.
+- 2 new den items, 8 badges. Save format v28.
+
+## Possible next prompt (Slice 29, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 29: Mysteries and legends**. 1) A legendary creature hunt across all regions with footprints, sightings and a final photo. 2) A haunted lighthouse night mystery in Port Aurora. 3) A secret underground cave network linking the valley, desert and jungle. 4) A detective notebook that collects clues for every mystery. 5) Hidden rooms behind bookshelves in some homes. Keep everything working, save format v29 with migration, and test in a headless browser.
