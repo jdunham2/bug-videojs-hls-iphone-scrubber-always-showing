@@ -437,5 +437,27 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - Chat is preset-only, and names are cleaned and drawn as plain text.
   - Offline (opened as a file) the game plays solo exactly as before.
 
-## Possible next prompt (Slice 33, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 33: Better together**. 1) A shared "community cooler" in Pinewick where online players leave snacks for each other. 2) Co-op heists: two players near the same cooler raid it twice as fast and split the loot. 3) Tag and hide-and-seek mini-games for online players. 4) Matching friend outfits and a group photo mode. 5) A "visit my cabin" invite that shows a friend's den decorations. Keep everything working, save format v33 with migration, and test in a headless browser.
+## Done — Slice 33: Better together
+- **Community cooler** in the Pinewick town square, shared through the artifact's database:
+  - Leave a snack for friends (up to 24 inside, each tagged with the giver's name) or take one someone left.
+  - It updates live for everyone. Offline it works as a personal cooler.
+- **Co-op heists:** raid a cooler, basket or bin with an online friend standing nearby and you each get a bonus snack. Your pal's presence also makes campers and townsfolk notice you 30% slower.
+- **Tag** (O → Start tag):
+  - The starter is IT. Get within reach of a runner to tag them, and the tagged player becomes IT (no tag-backs for 2.5 s).
+  - Rounds last 2 minutes. Stay free the longest and finish not-IT for 80 coins.
+  - An "IT!" badge floats over whoever is it, and a HUD shows your role and time.
+- **Hide & seek** (O → Start hide & seek):
+  - The seeker's screen goes dark for a 15-second count while everyone hides in bushes, logs or grass.
+  - Hidden players are invisible to the seeker, who has to walk right up to them.
+  - Find everyone within 1:45 to win, or stay hidden until time runs out.
+- **Joining games:** other players' games show up in the online panel with a Join button that brings you to the host. A toast announces new games.
+- **Friendship scarves:** 7 colours drawn on your Moss and on friends' Mosses. Wearing the same colour near a friend gets "Twinsies!".
+- **Group photos:** snaps the scene with everyone nearby and keeps the last 6 with the names of who was there (O → Photos).
+- **Visit a friend's cabin:** from the player list, see a picture of their cabin with their rug and every trophy and furniture item they own.
+- **Smarter but fair guards:**
+  - A disguised Moss now needs a longer look before a guard comes over.
+  - Guards don't sense him when he's right behind them in a disguise.
+- 7 badges, 1 place. Save format v33.
+
+## Possible next prompt (Slice 34, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 34: Wild weather & wonders**. 1) Thunderstorms with lightning that lights up the night and scares campers into their tents. 2) A tornado chase event on the Long Road. 3) Rainbows after rain that lead to a pot of gold. 4) Fog nights where Moss can sneak almost anywhere. 5) A weather station quest with a forecast board. Keep everything working, save format v34 with migration, and test in a headless browser.
