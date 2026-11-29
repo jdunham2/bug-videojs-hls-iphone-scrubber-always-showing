@@ -182,5 +182,19 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Weekend camper family: the Fernsbys camp in the campground every weekend (days 6 and 7 of each week) with one request a week from 6 kinds (60 coins each, plus Ollie's drawing for the den the first time).
 - 5 new badges. Save format v18.
 
-## Possible next prompt (Slice 19, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 19: Inside stories**. 1) More interiors: the ranger station, town hall, Snack Shack kitchen and Juno's cottage, each with something to do inside. 2) Shopkeepers walk around their shops and react if Moss knocks things off shelves. 3) Sneak into the diner kitchen after hours for leftovers (guarded by a night cleaner). 4) A photo booth in the arcade that adds framed pictures to the photo book. 5) Seasonal shop decorations inside (pumpkins, festive lights, spring flowers). Keep everything working, save format v19 with migration, and test in a headless browser.
+## Done — Slice 19: Inside stories + the Long Road + Big City
+- New interiors: the Ranger Station (wildlife report and a daily lost & found), Town Hall (archives, valley census, a permit stamp; the council story still runs from the counter), the Snack Shack kitchen (Bev's counter) and Juno's cottage (wildflower honey).
+- Shopkeepers walk along the back of their shops and come to the counter when Moss is near. Sprinting into shelves, racks or boxes knocks things over: the keeper shouts, and three knocks gets Moss thrown out.
+- Diner kitchen after hours: a back door behind the diner, open 10 PM to 6 AM. A night cleaner mops back and forth with a sight cone (sneak to stay unseen); three leftover plates a night.
+- Photo booth in the arcade room (10 coins): a three-pose framed strip goes into the photo book.
+- Seasonal decorations in every room: pumpkins in autumn, string lights in winter, flower pots in spring, bunting in summer.
+- The Long Road: a two-lane highway east from Pinewick, about 10,000 ft (111,000 px) long, winding through forest to Big City. It has mile signs, passing traffic, and two rest stops (snacks, plus a motel nap). On foot it takes about 12 minutes. The valley itself keeps its size, because its ground is one pre-drawn image.
+- Cars: Valley Motors (just east of town) and Big City Motors sell the Hatchback (4,000 coins, speed 600), Camper van (7,500, speed 520, sleep in it at night) and Sports car (20,000, speed 1000; the whole road in under 2 minutes).
+- Big City: about 12,000 px of streets, avenues and crosswalks with procedural buildings (lit windows at night), pedestrians, a park, a harbor, the Grand Hotel, Le Grand Moose restaurant, City Hall, Police HQ, the Museum of Oddities and Skyline Tower.
+- Taxi job: start a shift at the taxi stand (needs your own car). 5 timed fares per shift, paid by distance plus speed bonus, with an arrow to each pickup and drop-off.
+- Speedway Karts: buy a pro kart (6,000 coins), then race the Bronze, Silver and Gold cups (entry 100/300/800, 1st prize 500/1,500/4,000) in a 3-lap top-down mini-game against 3 AI karts. The Gold Cup gives a golden helmet for the den.
+- Six very hard Big City side quests: Mayor Rook (10 fares, then donate 2,000; gives the Key to the City), Chef Amara (three cooked dishes), Detective Lin (night-time stakeouts), Coach Petra (park-to-harbor run in under 34 s), Harbor master Nell (a 100 cm+ sturgeon plus smoked fish) and Rev (win all cups).
+- 6 new badges. Save format v19.
+
+## Possible next prompt (Slice 20, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 20: City life**. 1) A city apartment Moss can rent or buy as a second home, with furniture. 2) More city jobs: food delivery on the bike, window washing on Skyline Tower, and a museum night guard. 3) City disguises: a business suit and sunglasses, plus police who chase undisguised Moss. 4) A subway or bus line across the city, and a train back to Pinewick. 5) A big city festival with fireworks and a parade once a season. Keep everything working, save format v20 with migration, and test in a headless browser.
