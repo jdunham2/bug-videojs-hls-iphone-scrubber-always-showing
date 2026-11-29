@@ -633,5 +633,33 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - **New game** asks "Start over?" when a save exists, and backs it up first.
 - 2 badges. Save format v40.
 
-## Possible next prompt (Slice 41, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 41: Story mode finale**. 1) A full main storyline that ties every region together, with chapters and a chapter select. 2) A final showdown with the land developer that uses skills from every slice. 3) Cutscene-style storybook scenes between chapters. 4) A true ending plus a post-game with harder "Legend" challenges. 5) A full credits roll with everyone you've met. Keep everything working, save format v41 with migration, and test in a headless browser.
+## Done — Slice 41: Story mode finale ("The Grube Comeback")
+- **Main storyline (8 chapters)** tying every region together. A gold **objective pill** at the top shows the current goal, and the story arrow points to the next place to go (it re-aims as you travel between regions).
+  1. *Picnic of Secrets*: raid 3 coolers and overhear Grube's plan.
+  2. *The View from the Top*: wash 10 Grand Hotel windows. Vault digit **7**.
+  3. *Deep Trouble*: take the sub to the soggy sunken contract. Digit **3**.
+  4. *Moonshot*: fly to the Moon and grab the mining permit. Digit **1**.
+  5. *The Hollowell Deed*: find the deed hidden in the manor study. Digit **9**.
+  6. *Pinewick Rallies*: set off 3 fireworks at the town square (3 free fireworks provided).
+  7. *Raccoon Intelligence*: Pip the raccoon briefs you on Grube Corp.
+  8. *Showdown at Grube Corp*: the finale, next to the Grand Hotel tower door.
+- **Storybook scenes**: hand-drawn canvas pages for the prologue and between every chapter, with Next and Skip.
+- **Finale**, in three phases:
+  - Sneak past flashlight guards.
+  - Crack the 4-dial vault using the digits collected in the story.
+  - Face Grube: answer each of his claims with the right piece of evidence (deed, contract, permit, petition, photos). Three wrong answers restart that phase.
+- **True ending**: +10,000 coins, a Guardian of Pinewick medal in the trophy room, the ending scene, then a full **credits roll** listing every chapter, everyone you've met, every place you've discovered and your stats. You can skip it.
+- **📖 Story book** button on the map card:
+  - current chapter, *Guide me*, and an assist skip (tap twice to confirm)
+  - chapter select to replay scenes
+  - collected evidence and vault digits
+  - Legend list and credits
+- **Post-game Legend challenges**: every golden pinecone, the tycoon set, the explorer trio, a 5-star wanted level, the athlete trio, 100,000 coins at once, and the builder set. Completing all 7 unlocks the golden **Legend** outfit with a crown.
+- **Fixes**:
+  - The valet duck no longer stands on top of other prompts.
+  - The campfire prompt is back on the fire, with the cooking grill just to its left.
+- Save format **v41** (`S.saga`) with migration.
+- Headless test `s46` covers every chapter, the finale, credits, post-game and migration.
+
+## Possible next prompt (Slice 42, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 42: Pinewick life & seasons festival**. 1) Daily life: townsfolk with daily routines (work, lunch, home at night), friendship hearts and gifts they like. 2) A seasonal festival each season (spring flower show, summer regatta, autumn harvest fair, winter lantern night) with contests and prizes. 3) A town newspaper that reports what Moss did (fun headlines about heists, businesses, the Grube showdown). 4) Pets: adopt a second animal friend that follows and helps (finds items, warns of guards). 5) A photo mode with filters and stickers that saves to an in-game album. Keep everything working, save format v42 with migration, and test in a headless browser.
