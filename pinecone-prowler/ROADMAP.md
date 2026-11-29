@@ -579,5 +579,26 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - Squirrel staff scurry around the treehouse, and there's a sign outside.
 - 7 badges, 2 places, 3 trophy-room items. Save format v38.
 
-## Possible next prompt (Slice 39, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 39: Mystery manor**. 1) A spooky manor on a hill with many rooms to explore. 2) A whodunit mystery with clues, suspects and an accusation. 3) Secret passages and puzzle locks. 4) A friendly ghost who gives side quests. 5) A detective outfit and magnifying glass. Keep everything working, save format v39 with migration, and test in a headless browser.
+## Done — Slice 39: Mystery manor (+ find & build, metal detector, hands with fingers, nicer graphics)
+- **Hollowell Manor** in the north of Whispering Woods: a gloomy mansion with towers, flickering windows and bats. You need a disguise to get in.
+  - Six rooms of different sizes: Foyer, Library, Dining Hall, Conservatory, Attic, and the Hidden Study.
+- **The Case of the Hollowell Diamond:**
+  - Pick up the magnifying glass in the foyer and clues start sparkling: boot prints, a betting slip, the butler's silver log, muddy shears, a stopped clock, a mysterious painting.
+  - Interview 5 suspects: Butler Barnaby, Cook Prudence, Maid Clementine, Nephew Reginald, Gardener Thorne.
+  - Accuse the culprit to the ghost (you need enough evidence). Solving it gives 3,000 coins and a golden magnifying glass.
+- **Puzzles:**
+  - Pull the library books in the painting's colour order (red, blue, green) to open a secret passage to the Hidden Study, where a train ticket waits.
+  - Crack the attic safe with the stopped clock's time (4-1-7) to find the diamond.
+- **Lady Hollowell's ghost** floats around the foyer. Side quests: light her 4 candles (1,000 coins and a ghostly lantern) and find her music box (800).
+- **Detective coat & deerstalker** outfit (800) on the foyer coat rack.
+- **Find & build:**
+  - Gather branches, stones and scrap metal around the valley (27 spots that refill daily).
+  - Build at the workbench by the cabin: birdhouse (with songbirds), garden bench (sit to refill stamina), lamp post (glows at night), garden gnome, totem pole, stone fire pit (free toasted marshmallow daily), mailbox (a daily fan letter with coins), scarecrow.
+  - Each build fills one of 8 yard spots around the cabin.
+- **Metal detector** (4 scrap + 1 stone): beeps faster near buried treasure, with a ring above Moss. Dig up 8 hidden caches for coins, an antique compass and a gold doubloon.
+- **Moss has hands:** real hands with 4 fingers, little nails and a thumb instead of round paws.
+- **Nicer graphics:** fireflies at night, falling leaves in autumn, floating dust motes by day, a warm golden-hour tint at dawn and dusk, and a soft vignette. These are off in low-graphics mode.
+- 7 badges, 1 place, 4 trophy-room items. Save format v39.
+
+## Possible next prompt (Slice 40, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 40: Pinewick Olympics**. 1) A week-long games event with sprint, long jump, swimming and archery mini-games. 2) Rival athletes with personalities and a medal table. 3) An opening ceremony with a torch relay through the valley. 4) Training gear to buy that improves your scores. 5) A podium and medal case for the cabin. Keep everything working, save format v40 with migration, and test in a headless browser.
