@@ -191,7 +191,7 @@ const TSTYLE={
 
 // ================= save
 const SAVE_KEY='riftforged-save-v1';
-function newSave(){return{bank:{core:0,part:0,salvage:0,steel:2,meteor:0,silver:0,plasma:0,grav:0,nanite:0,amber:0,ivory:0},weapons:[{base:'sword',res:false}],equipped:0,mods:{},slots:[null,null],buckler:false,bucklerOn:false,schem:{},techs:{},rig:{power:0,blink:0,hp:0},rifts:[false,false,false],buried:[],intel:[false,false,false],ammo:12,stats:{runs:0,kills:0,deaths:0},report:null,v:2,tutorialDone:false,mastery:{},echo:{best:{},history:[]},story:{seen:[],aldric:0,aldricGift:false,aldricBlade:false,duel1:false,duel2:false,spared:0,firstEra:{}}};}
+function newSave(){return{bank:{core:0,part:0,salvage:0,steel:2,meteor:0,silver:0,plasma:0,grav:0,nanite:0,amber:0,ivory:0},weapons:[{base:'sword',res:false}],equipped:0,mods:{},slots:[null,null],buckler:false,bucklerOn:false,schem:{},techs:{},rig:{power:0,blink:0,hp:0},rifts:[false,false,false],buried:[],intel:[false,false,false],ammo:12,stats:{runs:0,kills:0,deaths:0},report:null,v:2,daily:{date:'',best:null,attempts:0,streak:0,lastClear:''},tutorialDone:false,mastery:{},echo:{best:{},history:[]},story:{seen:[],aldric:0,aldricGift:false,aldricBlade:false,duel1:false,duel2:false,spared:0,firstEra:{}}};}
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}}
 function load(){try{const s=localStorage.getItem(SAVE_KEY);if(!s)return null;const o=JSON.parse(s);const base=newSave();const r=Object.assign(base,o,{bank:Object.assign(base.bank,o.bank||{}),rig:Object.assign(base.rig,o.rig||{})});if(o.tutorialDone===undefined)r.tutorialDone=true;return sanitizeSave(r)}catch(e){return null}}
 let S=newSave();
@@ -208,19 +208,20 @@ const DIFF={story:{n:'Story',d:'Enemies hit for half and you have 50% more HP',e
 const SET=(()=>{const d={diff:'normal',shake:1,flash:true,reduce:false,contrast:false,keys:{}};try{const o=JSON.parse(localStorage.getItem(SET_KEY)||'{}');const r=Object.assign(d,o,{keys:Object.assign({},o&&o.keys||{})});if(!DIFF[r.diff])r.diff='normal';r.shake=clamp(+r.shake||0,0,1);return r}catch(e){return d}})();
 function saveSet(){try{localStorage.setItem(SET_KEY,JSON.stringify(SET))}catch(e){}}
 const KB=a=>SET.keys[a]||DEFAULT_KEYS[a];
+function hasBuckler(){return G.loadout?!!G.loadout.buckler:!!(S.buckler&&S.bucklerOn)}
 function keyLabel(c){if(!c)return '?';if(c.startsWith('Key'))return c.slice(3);if(c.startsWith('Digit'))return c.slice(5);if(c.startsWith('Numpad'))return 'Num '+c.slice(6);return({Space:'Space',ShiftLeft:'Shift',ShiftRight:'R-Shift',ControlLeft:'Ctrl',ControlRight:'R-Ctrl',AltLeft:'Alt',AltRight:'R-Alt',Enter:'Enter',Tab:'Tab',Backquote:'`',CapsLock:'Caps',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'}[c])||c.replace(/(Left|Right)$/,'')}
 const fillKeys=t=>t.replace(/\{(\w+)\}/g,(m,a)=>keyLabel(KB(a)));
 const padTip=t=>t.replace(/\bJUMP\b/g,'A').replace(/\bTETHER\b/g,'Y').replace(/\bBLINK\b/g,'B').replace(/\bRECALL\b/g,'Back').replace(/\bATTACK\b/g,'X').replace('Pull the stick down','Push the stick down');
 
 
 function weaponStats(){
-  const w=S.weapons[S.equipped]||S.weapons[0];const b=BASES[w.base];
-  const mods=S.slots.filter(m=>m&&S.mods[m]);
+  const LO=G.loadout,w=LO?LO.w:(S.weapons[S.equipped]||S.weapons[0]);const b=BASES[w.base];
+  const mods=LO?LO.mods.filter(m=>MODS[m]):S.slots.filter(m=>m&&S.mods[m]);
   const s={base:w.base,name:(w.res?'Resonant ':'')+b.n,type:b.type,dmg:b.dmg,wind:b.wind,rec:b.rec,range:b.range,arc:b.arc,kb:b.kb,res:w.res,mods,weight:b.weight,power:0,heatPer:0};
   if(w.res)s.dmg*=1.4;
   const ml=masteryLv(w.base);s.mlv=ml;s.dmg*=1+.04*(ml-1);if(ml>1)s.name+=' · Lv'+ml;
   for(const m of mods){const d=MODS[m];s.weight+=d.weight;s.power+=d.power;s.heatPer+=d.heat}
-  if(S.buckler&&S.bucklerOn){s.weight+=BUCKLER.weight;s.power+=BUCKLER.power}
+  if(hasBuckler()){s.weight+=BUCKLER.weight;s.power+=BUCKLER.power}
   const has=m=>mods.includes(m);
   if(has('rail')){if(b.type==='melee'){s.wind*=.7;s.rec*=.7}else s.dmg*=2}
   if(has('phase')&&w.base==='great')s.dmg*=1.35;
@@ -364,7 +365,7 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;mouse.down=false;mouse.rdown=false;if(P)P.charging=false});
 
 // ================= game state
-const G={mode:'title',paused:false,time:0,hitstop:0,shake:0,banner:null,prompt:null,tab:'jump',intelShow:null,zoomP:0,warnT:0,touch:false,radio:null,radioQ:[],scene:null,allyT:0,pad:false,cover:false,rebinding:null};
+const G={mode:'title',paused:false,time:0,hitstop:0,shake:0,banner:null,prompt:null,tab:'jump',intelShow:null,zoomP:0,warnT:0,touch:false,radio:null,radioQ:[],scene:null,allyT:0,pad:false,cover:false,rebinding:null,loadout:null};
 let M=null,P=null,run=null,cam={x:0,y:0};
 
 // ---------- tiles & physics
@@ -529,18 +530,19 @@ function mkBoss(tier,x,floorY){const b=BOSSES[tier];return Object.assign({},b,{b
 // ================= run lifecycle
 function startRun(era,echo){
   if(G.scene)endScene(true);
+  G.loadout=echo&&echo.daily?echo.loadout:null;
   if(era==='tutorial')genTutorial();else if(echo)genEchoArena(echo.tier);else genMap(era);G.ws=weaponStats();
   P={x:M.spawn.x,y:M.spawn.y,hw:11,hh:19,r:14,vx:0,vy:0,hp:maxHp(),maxHp:maxHp(),face:0,dir:1,atk:null,charge:0,charging:false,blinkCd:0,grapCd:0,grap:null,inv:1,heat:0,over:0,buck:0,blocking:false,ammo:S.ammo,shootCd:0,hist:[],histT:0,dig:null,hurt:0,onGround:false,coyote:0,jbuf:0,dropT:0,safe:{x:M.spawn.x,y:M.spawn.y},safeT:0,runT:0,sx:1,sy:1,lastMove:0,lastX:0};
   run={era,bag:{},paradox:0,recall:0,extractT:0,closing:false,kills:0,witnessT:0,echo:echo||null};
   cam={x:P.x,y:P.y};G.mode='play';G.paused=false;G.intelShow=null;G.intelShown=false;timers.length=0;G.hitstop=0;
   $('hub').classList.add('hidden');$('title').classList.add('hidden');$('dlg').classList.add('hidden');
-  if(echo&&echo.secret)banner('THE FROZEN RIFT','The ice cracks. Something ancient wakes.',3);else if(echo)banner('RIFT ECHO',BOSSES[echo.tier].n+' · '+(echo.mods.length?echo.mods.map(k=>ECHO_MODS[k].n).join(' · '):'no modifiers'),3);else if(era==='tutorial')banner('TEST RANGE','Calibrating your chrono-rig · Esc to skip training',3);else banner(ERA[era].n,ERA[era].year+' · Depth '+roman(depth())+' · head east →');sfx('blink');
+  if(echo&&echo.daily)banner('DAILY ECHO',echo.daily+' · '+BASES[echo.loadout.w.base].n+' · '+echo.mods.map(k=>ECHO_MODS[k].n).join(' · '),3);else if(echo&&echo.secret)banner('THE FROZEN RIFT','The ice cracks. Something ancient wakes.',3);else if(echo)banner('RIFT ECHO',BOSSES[echo.tier].n+' · '+(echo.mods.length?echo.mods.map(k=>ECHO_MODS[k].n).join(' · '):'no modifiers'),3);else if(era==='tutorial')banner('TEST RANGE','Calibrating your chrono-rig · Esc to skip training',3);else banner(ERA[era].n,ERA[era].year+' · Depth '+roman(depth())+' · head east →');sfx('blink');
   G.radio=null;G.radioQ=[];if(echo)applyEcho(echo);else storyRunStart(era);
 }
 function endRun(kind){
   const bagTxt=bagSummary(run.bag);
   let msg;
-  if(kind==='recall'||kind==='rift'||kind==='echo'){for(const k in run.bag)S.bank[k]=(S.bank[k]||0)+run.bag[k];msg=kind==='echo'&&run.echo&&run.echo.secret?'The First Alpha is gone. The oldest rift is sealed, and a new schematic hums in your pack.':kind==='echo'?('Rift Echo cleared in '+fmtTime(run.echoResult.t)+' · score '+run.echoResult.score.toLocaleString()+(run.echoResult.newBest?' · new best!':'')+(run.echoResult.first?' · first-clear bonus':'')):kind==='rift'?'Rift sealed. The zone stabilizes. Deeper time jumps unlocked (Depth '+roman(depth())+').':'Chrono-recall successful.'}
+  if(kind==='recall'||kind==='rift'||kind==='echo'){for(const k in run.bag)S.bank[k]=(S.bank[k]||0)+run.bag[k];msg=kind==='echo'&&run.echo&&run.echo.daily?('Daily Echo '+run.echo.daily+': '+fmtTime(run.echoResult.t)+' · score '+run.echoResult.score.toLocaleString()+(run.echoResult.newBest?' · your best today!':'')+(run.echoResult.first?' · daily reward claimed':'')):kind==='echo'&&run.echo&&run.echo.secret?'The First Alpha is gone. The oldest rift is sealed, and a new schematic hums in your pack.':kind==='echo'?('Rift Echo cleared in '+fmtTime(run.echoResult.t)+' · score '+run.echoResult.score.toLocaleString()+(run.echoResult.newBest?' · new best!':'')+(run.echoResult.first?' · first-clear bonus':'')):kind==='rift'?'Rift sealed. The zone stabilizes. Deeper time jumps unlocked (Depth '+roman(depth())+').':'Chrono-recall successful.'}
   else if(kind==='dead'){S.stats.deaths++;msg='You fell. The rig yanked your body back, but everything you carried was lost.'}
   else if(kind==='paradox'){msg='PARADOX COLLAPSE. Too many witnesses saw impossible technology; the timeline spat you out. Carried loot lost.'}
   else msg='Run aborted. Carried loot lost.';
@@ -548,7 +550,7 @@ function endRun(kind){
   if(run.era==='tutorial'){S.tutorialDone=true;msg=kind==='recall'?'Training complete. Rig calibrated and your loot is banked. First real target: scout the Rift Maw in 2041.':'Training skipped. First real target: scout the Rift Maw in 2041.'}
   S.ammo=Math.max(P.ammo,kind==='dead'?6:0);S.stats.runs++;S.stats.kills+=run.kills;
   S.report={msg,bag:(kind==='recall'||kind==='rift'||kind==='echo')?bagTxt:(bagTxt?'Lost: '+bagTxt:''),kind};
-  save();G.mode='hub';P.charging=false;mouse.down=false;
+  G.loadout=null;save();G.mode='hub';P.charging=false;mouse.down=false;
   if(kind==='rift'&&run.sealedTier===2&&S.rifts.every(Boolean)){$('hub').classList.add('hidden');playScene('finale',showVictory);return}
   G.tab=kind==='rift'?'jump':kind==='echo'?'echo':G.tab;showHub();
   const sid=hubSceneFor(kind);if(sid)setTimeout(()=>{if(G.mode==='hub'&&!G.scene)playScene(sid)},350);
@@ -728,7 +730,7 @@ function shootSidearm(){
   sfx('shoot');paradox(20,'gunfire');
 }
 function vent(){
-  if(!(S.buckler&&S.bucklerOn)||P.dead)return;
+  if(!hasBuckler()||P.dead)return;
   if(P.over>0){ftext(P.x,P.y-30,'OVERHEATED','#ff5a3a',12);return}
   if(P.buck<10){ftext(P.x,P.y-30,'Not enough stored heat — block energy attacks','#ff9a3c',12);return}
   const dmg=12+P.buck*.9,R=180;
@@ -849,7 +851,7 @@ function updPlayer(dt){
   if(P.over>0){P.over-=dt;P.heat=Math.max(0,P.heat-ws.dissip*1.5*dt);if(P.over<=0){P.over=0;P.heat=Math.min(P.heat,40);ftext(P.x,P.y-30,'Modules online','#6dffa8',12)}}
   else P.heat=Math.max(0,P.heat-ws.dissip*dt);
   const id=inputDir();
-  P.blocking=!!(mouse.rdown&&S.buckler&&S.bucklerOn&&!P.atk&&P.over<=0);
+  P.blocking=!!(mouse.rdown&&hasBuckler()&&!P.atk&&P.over<=0);
   if(P.blocking)P.charging=false;
   const zz=1+G.zoomP,wx=(mouse.x-W/2)/zz+cam.x,wy=(mouse.y-H/2)/zz+cam.y;
   if(!P.atk||!P.atk.hit)P.face=G.pad?padAim():G.touch?touchAim():Math.atan2(wy-(P.y-4),wx-P.x);
@@ -1244,7 +1246,7 @@ function drawPlayer(){
   ctx.fillStyle='#2c3e57';ctx.fillRect(-8,-12,16,20);ctx.fillStyle='#3ad6ff';ctx.fillRect(-8,-2,16,2);
   ctx.fillStyle='#d9e4f2';ctx.beginPath();ctx.arc(1,-18,7,0,TAU);ctx.fill();ctx.fillStyle='#3ad6ff';ctx.fillRect(3,-20,6,3);
   // buckler on back arm
-  if(S.buckler&&S.bucklerOn){ctx.fillStyle=P.blocking?'#ff7a3c':'#8a5a33';ctx.beginPath();ctx.arc(P.blocking?14:-2,P.blocking?-4:0,9,0,TAU);ctx.fill();ctx.strokeStyle=`rgba(255,${150-P.buck},60,${.4+P.buck/160})`;ctx.lineWidth=2;ctx.stroke();if(P.blocking){ctx.strokeStyle='rgba(255,154,60,.55)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,-4,30,-1.2,1.2);ctx.stroke()}}
+  if(hasBuckler()){ctx.fillStyle=P.blocking?'#ff7a3c':'#8a5a33';ctx.beginPath();ctx.arc(P.blocking?14:-2,P.blocking?-4:0,9,0,TAU);ctx.fill();ctx.strokeStyle=`rgba(255,${150-P.buck},60,${.4+P.buck/160})`;ctx.lineWidth=2;ctx.stroke();if(P.blocking){ctx.strokeStyle='rgba(255,154,60,.55)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,-4,30,-1.2,1.2);ctx.stroke()}}
   // weapon at shoulder, aimed in local space
   const la=dir>0?P.face:Math.PI-P.face;const phase=ws.mods.includes('phase')&&P.over<=0;
   let wa=la-1.1;if(P.charging)wa=la-2.2;
@@ -1278,10 +1280,10 @@ function bar(x,y,w,h,p,col,label,bg='rgba(0,0,0,.55)'){ctx.fillStyle=bg;ctx.fill
 function drawHUD(){
   const ws=G.ws,small=W<700;ctx.textBaseline='alphabetic';
   const x=16,bw=small?170:240;let y=16;
-  ctx.fillStyle='rgba(6,8,14,.6)';ctx.fillRect(8,8,bw+16,(S.buckler&&S.bucklerOn)?150:133);
+  ctx.fillStyle='rgba(6,8,14,.6)';ctx.fillRect(8,8,bw+16,hasBuckler()?150:133);
   bar(x,y,bw,16,P.hp/P.maxHp,'#ff4d6d',`HP ${Math.ceil(P.hp)}/${P.maxHp}`);y+=21;
   bar(x,y,bw,12,P.heat/100,P.over>0?(Math.floor(G.time*8)%2?'#ff3b3b':'#7a1d1d'):'#ffb347',P.over>0?'OVERHEAT':'HEAT');y+=17;
-  if(S.buckler&&S.bucklerOn){bar(x,y,bw,12,P.buck/100,'#ff7a3c',G.touch||G.pad?'THERMAL CHARGE':'THERMAL CHARGE  ['+keyLabel(KB('vent'))+'] vent');y+=17}
+  if(hasBuckler()){bar(x,y,bw,12,P.buck/100,'#ff7a3c',G.touch||G.pad?'THERMAL CHARGE':'THERMAL CHARGE  ['+keyLabel(KB('vent'))+'] vent');y+=17}
   ctx.font="700 12px 'Chakra Petch'";ctx.textAlign='left';
   ctx.fillStyle=P.blinkCd>0?'#5d6b80':'#3ad6ff';ctx.fillText(P.blinkCd>0?`BLINK ${P.blinkCd.toFixed(1)}s`:(G.touch||G.pad?'BLINK READY':'BLINK READY ['+keyLabel(KB('blink'))+']'),x,y+10);
   ctx.fillStyle='#cfd8e3';ctx.fillText(`SIDEARM ${P.ammo}${G.touch||G.pad?'':' ['+keyLabel(KB('sidearm'))+']'}`,x+(small?110:150),y+10);y+=16;
@@ -1346,7 +1348,7 @@ function layoutTouch(){
   B.push({id:'atk',x:W-178*s,y:H-58*s,r:R*1.15,label:'ATTACK',col:'#ff6a5a'});
   B.push({id:'teth',x:W-92*s,y:H-186*s,r:R,label:P&&P.grap?'RELEASE':'TETHER',col:'#3ad6ff'});
   B.push({id:'blink',x:W-196*s,y:H-162*s,r:R*.92,label:'BLINK',col:'#9fe8ff'});
-  if(S.buckler&&S.bucklerOn){B.push({id:'block',x:W-278*s,y:H-74*s,r:R*.85,label:'BLOCK',col:'#ff9a3c'});B.push({id:'vent',x:W-286*s,y:H-168*s,r:R*.75,label:'VENT',col:'#ff7a3c'})}
+  if(hasBuckler()){B.push({id:'block',x:W-278*s,y:H-74*s,r:R*.85,label:'BLOCK',col:'#ff9a3c'});B.push({id:'vent',x:W-286*s,y:H-168*s,r:R*.75,label:'VENT',col:'#ff7a3c'})}
   if(G.prompt)B.push({id:'use',x:W-120*s,y:H-270*s,r:R*.9,label:G.prompt.kind==='pad'?'RECALL':'USE',col:'#f2c14e'});
   B.push({id:'pause',x:W-30,y:top+30,r:20,label:'II',col:'#c9d2e0'});
   B.push({id:'recall',x:W-30,y:top+78,r:20,label:'R',col:'#3ad6ff'});
@@ -1636,7 +1638,7 @@ function drawStoryHUD(small){
 const ECHO_MODS={frenzy:{n:'Frenzied',d:'Alpha acts 25% faster',m:.5},brood:{n:'Brood',d:'Starts with minions, summons twice as often',m:.3},armored:{n:'Hardened',d:'+20% alpha armor',m:.4},storm:{n:'Rift Storm',d:'Energy bolts rain from the sky',m:.3},glass:{n:'Glass Rig',d:'Your max HP is halved',m:.6},noblink:{n:'Grounded',d:'Blink-dash offline',m:.4}};
 const MASTERY=[0,100,300,700,1500];
 function masteryLv(b){const x=(S.mastery||{})[b]||0;let l=1;for(let i=1;i<MASTERY.length;i++)if(x>=MASTERY[i])l=i+1;return l}
-function gainXP(n){if(!S.mastery)S.mastery={};const w=S.weapons[S.equipped];if(!w)return;const b=w.base,l0=masteryLv(b);S.mastery[b]=(S.mastery[b]||0)+n;const l1=masteryLv(b);
+function gainXP(n){if(!S.mastery)S.mastery={};const w=G.loadout?G.loadout.w:S.weapons[S.equipped];if(!w)return;const b=w.base,l0=masteryLv(b);S.mastery[b]=(S.mastery[b]||0)+n;const l1=masteryLv(b);
   if(l1>l0){G.ws=weaponStats();banner('MASTERY '+roman(l1),BASES[b].n+(l1>=5?' mastered: golden strikes unlocked':' · +4% damage'),2.6);stinger('forge')}}
 const echoMult=mods=>1+mods.reduce((a,k)=>a+ECHO_MODS[k].m,0);
 function fmtTime(t){const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(2)}
@@ -1664,7 +1666,7 @@ function echoTick(dt){
   if(mods.includes('storm')){run.stormT-=dt;if(run.stormT<=0){run.stormT=2.1;const x=clamp(P.x+rand(-180,180),M.arena.x0+40,M.arena.x1-40);
     M.proj.push({x,y:M.arena.top-30,vx:0,vy:430,r:8,dmg:10,from:'e',kind:'energy',life:3});M.fx.push({type:'line',x1:x,y1:M.arena.top,x2:x,y2:M.arena.floor,col:'rgba(255,90,90,.5)',life:.6,max:.6})}}
 }
-function echoClear(b){if(run.echo.secret){secretClear(b);return}
+function echoClear(b){if(run.echo.secret){secretClear(b);return}if(run.echo.daily){dailyClear(b);return}
   ring(b.x,b.y,420,'#ffffff',1.2,8);burst(b.x,b.y,b.color,80,500,1.4,5);shake(22);sfx('boom');stinger('complete');
   const e=run.echo,t=run.echoTime,score=Math.round(1000*(1+e.tier*.5)*echoMult(e.mods)*Math.max(.25,90/Math.max(30,t))*DIFF[SET.diff].score);
   if(!S.echo)S.echo={best:{},history:[]};const prev=S.echo.best[e.tier],first=!prev;let newBest=false;
@@ -1679,7 +1681,7 @@ function drawEchoHUD(small){
   if(!run||!run.echo)return;const left=run.echoT0-G.time;ctx.textAlign='center';
   if(left>0){ctx.font="900 76px Cinzel,serif";ctx.lineWidth=6;ctx.strokeStyle='rgba(0,0,0,.7)';const n=String(Math.ceil(left));ctx.strokeText(n,W/2,H*.48);ctx.fillStyle='#ffd36b';ctx.fillText(n,W/2,H*.48)}
   const y=small?(G.touch?40:104):108;ctx.font="700 24px 'Chakra Petch'";ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.7)';const tt='⏱ '+fmtTime(run.echoResult?run.echoResult.t:run.echoTime);ctx.strokeText(tt,W/2,y);ctx.fillStyle='#ffd36b';ctx.fillText(tt,W/2,y);
-  ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#c9d2e0';const ms=run.echo.mods.map(k=>ECHO_MODS[k].n).join(' · ')||'No modifiers';ctx.fillText(run.echo.secret?'THE FIRST ALPHA':'RIFT ECHO '+roman(run.echo.tier+1)+' · ×'+echoMult(run.echo.mods).toFixed(1)+' · '+ms,W/2,y+18);
+  ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#c9d2e0';const ms=run.echo.mods.map(k=>ECHO_MODS[k].n).join(' · ')||'No modifiers';ctx.fillText(run.echo.daily?'DAILY ECHO '+run.echo.daily+' · ×'+echoMult(run.echo.mods).toFixed(1)+' · '+ms:run.echo.secret?'THE FIRST ALPHA':'RIFT ECHO '+roman(run.echo.tier+1)+' · ×'+echoMult(run.echo.mods).toFixed(1)+' · '+ms,W/2,y+18);
 }
 function echoTab(){
   const mods=G.echoMods||(G.echoMods=[]),E=S.echo||{best:{},history:[]},mult=echoMult(mods);
@@ -1689,13 +1691,13 @@ function echoTab(){
   const top=E.history.slice().sort((a,b)=>b.score-a.score).slice(0,10);
   const hist=top.length?`<div class="scroll"><table class="lb"><thead><tr><th>#</th><th>Alpha</th><th>Time</th><th>Score</th><th>Modifiers</th></tr></thead><tbody>${top.map((h,i)=>`<tr><td>${i+1}</td><td>${BOSSES[h.tier].n}</td><td>${fmtTime(h.time)}</td><td>${h.score.toLocaleString()}</td><td class="dim">${h.mods.map(k=>ECHO_MODS[k].n).join(', ')||'None'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="dim">No echo clears yet. Seal a rift, then come back here.</p>';
   const mast=Object.keys(BASES).map(k=>{const l=masteryLv(k),x=(S.mastery||{})[k]||0,lo=MASTERY[l-1],hi=MASTERY[l]||lo+1;return statRow(BASES[k].n,'Lv '+l+(l>=5?' ★':''),l>=5?1:(x-lo)/(hi-lo),'#ffd36b')}).join('');
-  return `<p class="dim">Replay sealed rifts against remixed alphas. Stack modifiers to raise the score multiplier; faster clears score more. Every clear pays Rift Cores (more with modifiers) and mastery XP.</p>
+  return dailyCardHtml()+`<p class="dim" style="margin-top:16px">Replay sealed rifts against remixed alphas. Stack modifiers to raise the score multiplier; faster clears score more. Every clear pays Rift Cores (more with modifiers) and mastery XP.</p>
   <div class="grid"><div class="card"><h3>Modifiers · ×${mult.toFixed(1)} score</h3><div class="list">${modBtns}</div></div>${cards}</div>
   <div class="grid" style="margin-top:14px"><div class="card"><h3>Shared leaderboard</h3><p class="dim" style="font-size:13px">Everyone you share this game with, best run per player.</p><div id="sharedBoard">${sharedHtml()}</div></div><div class="card"><h3>This device</h3>${hist}</div><div class="card"><h3>Weapon mastery</h3><p class="dim" style="font-size:13px">Kills, alphas, Kestrel and echoes train the frame you carry. Each level: +4% damage. Level 5: golden strikes.</p>${mast}</div></div>`;
 }
 
 // ================= shared leaderboard (artifact db; falls back to device-only)
-const SB={state:'init',db:null,uid:null,docs:[],mine:null,readOnly:false,name:'',q:Promise.resolve(),err:''};
+const SB={state:'init',db:null,uid:null,docs:[],mine:null,readOnly:false,name:'',q:Promise.resolve(),err:'',daily:[],dailyMine:null,dailyState:'init'};
 try{SB.name=localStorage.getItem('riftforged-name')||''}catch(e){}
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cleanName=n=>String(n==null?'':n).replace(/[\u0000-\u001f\u007f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,16);
@@ -1723,6 +1725,7 @@ async function initShared(){
       SB.docs=docs;if(!snap.metadata||!snap.metadata.fromCache)clearTimeout(timer);SB.state='live';renderShared()},
     err=>{clearTimeout(timer);SB.state='error';SB.err=(err&&err.code)||'unavailable';renderShared()})}
   catch(e){clearTimeout(timer);SB.state='error';renderShared()}
+  try{db.collection('daily').limit(500).onSnapshot(snap=>{const out=[];for(const d of snap.docs){const v=d.data()||{};const en=validDaily(v);if(!en)continue;en.id=d.id;en.name=cleanName(v.name)||'Warden';out.push(en);if(d.id===SB.uid)SB.dailyMine=en}SB.daily=out;SB.dailyState='live';renderShared()},err=>{SB.dailyState='error';renderShared()})}catch(e){SB.dailyState='error'}
 }
 function sharedWrite(){
   if(!SB.db||!SB.uid||SB.readOnly||!SB.mine)return;
@@ -1736,7 +1739,7 @@ function sharedPost(tier,rec){
   if(!cur||entry.score>cur.score||(entry.score===cur.score&&entry.time<cur.time)){best[tier]=entry;SB.mine={name:SB.name||'Warden',best};sharedWrite()}
 }
 function setName(n){n=cleanName(n);if(!n)return false;SB.name=n;saveName();if(SB.mine){SB.mine.name=n;sharedWrite()}return true}
-function renderShared(){const el=document.getElementById('sharedBoard');if(!el)return;const f=document.activeElement&&document.activeElement.id==='lbName';el.innerHTML=sharedHtml();if(f){const i=document.getElementById('lbName');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}
+function renderShared(){const db2=document.getElementById('dailyBoard');if(db2)db2.innerHTML=dailyBoardHtml();const el=document.getElementById('sharedBoard');if(!el)return;const f=document.activeElement&&document.activeElement.id==='lbName';el.innerHTML=sharedHtml();if(f){const i=document.getElementById('lbName');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}
 function sharedHtml(){
   if(SB.state==='init')return '<p class="dim">Connecting…</p>';
   if(SB.state==='off')return '<p class="dim">The shared board works when Riftforged is opened as the published Claude artifact. Here, only this device’s clears are kept.</p>';
@@ -1885,6 +1888,7 @@ function sanitizeSave(r){
   r.story=Object.assign({},base.story,obj(r.story)?r.story:{});if(!Array.isArray(r.story.seen))r.story.seen=[];if(!obj(r.story.firstEra))r.story.firstEra={};r.story.spared=clamp(Math.floor(+r.story.spared||0),0,2);r.story.aldric=Math.max(0,Math.floor(+r.story.aldric||0));
   if(!obj(r.echo))r.echo={best:{},history:[]};if(!obj(r.echo.best))r.echo.best={};if(!Array.isArray(r.echo.history))r.echo.history=[];
   r.stats=Object.assign({},base.stats,obj(r.stats)?r.stats:{});r.ammo=clamp(Math.floor(+r.ammo||0),0,999);r.buckler=!!r.buckler;r.bucklerOn=!!(r.buckler&&r.bucklerOn);
+  if(!obj(r.daily))r.daily=base.daily;r.daily=Object.assign({},base.daily,r.daily);r.daily.attempts=Math.max(0,Math.floor(+r.daily.attempts||0));r.daily.streak=Math.max(0,Math.floor(+r.daily.streak||0));if(r.daily.best!==null&&!obj(r.daily.best))r.daily.best=null;
   if(r.report!==null&&!obj(r.report))r.report=null;r.v=2;return r;
 }
 function exportCode(){return 'RF2:'+btoa(unescape(encodeURIComponent(JSON.stringify(S))))}
@@ -1899,6 +1903,57 @@ const CRASH={n:0,t:0,shown:false};
 function crashGuard(err){const now=performance.now();if(now-CRASH.t>3000)CRASH.n=0;CRASH.t=now;CRASH.n++;
   if(CRASH.n>=3&&!CRASH.shown&&G.mode==='play'){CRASH.shown=true;G.paused=true;const m=esc(String(err&&err.message||err).slice(0,240));
     try{openDlg(`<h2>Something broke</h2><p class="dim">The game hit an error it couldn’t recover from. Your banked progress is safe; what you’re carrying on this run may be lost.</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#0b0f16;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px">${m}</pre><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn chrono" data-crashhub>Return to hub</button><button class="btn" data-crashresume>Try to continue</button></div>`)}catch(e){}}}
+
+// ================= Daily Echo: one seeded challenge per UTC day
+const DAILY_LOADOUTS=[{base:'great',res:true,mods:['phase','rail']},{base:'hammer',res:false,mods:['grav','sink']},{base:'xbow',res:false,mods:['rail','phase']},{base:'flail',res:false,mods:['amber','grav']},{base:'sword',res:true,mods:['phase','sink']},{base:'hammer',res:true,mods:['grav','rime']},{base:'great',res:false,mods:['amber','sink']},{base:'xbow',res:true,mods:['grav','phase']}];
+const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
+function todayKey(){const d=G.__date?new Date(G.__date+'T12:00:00Z'):new Date();return d.toISOString().slice(0,10)}
+function dayShift(key,n){const d=new Date(key+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
+function seedRng(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}return()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);h^=h>>>16;return (h>>>0)/4294967296}}
+function dailyDef(date=todayKey()){const r=seedRng('riftforged-daily-'+date),tier=Math.floor(r()*3),keys=Object.keys(ECHO_MODS),n=2+Math.floor(r()*2),mods=[];
+  while(mods.length<n){const k=keys[Math.floor(r()*keys.length)];if(!mods.includes(k))mods.push(k)}
+  const lo=DAILY_LOADOUTS[Math.floor(r()*DAILY_LOADOUTS.length)];return{date,tier,mods,loadout:{w:{base:lo.base,res:lo.res},mods:lo.mods.slice(),buckler:r()<.4}}}
+function validDaily(v){if(!v||typeof v!=='object'||typeof v.date!=='string'||!DATE_RE.test(v.date))return null;const en=validEntry(v);if(!en)return null;const tier=Math.floor(+v.tier);if(!(tier>=0&&tier<=2))return null;return Object.assign(en,{date:v.date,tier})}
+function dailyClear(b){
+  ring(b.x,b.y,420,'#ffffff',1.2,8);burst(b.x,b.y,b.color,80,500,1.4,5);shake(22);sfx('boom');stinger('complete');
+  const e=run.echo,t=run.echoTime,score=Math.round(1000*(1+e.tier*.5)*echoMult(e.mods)*Math.max(.25,90/Math.max(30,t))*DIFF[SET.diff].score),D=S.daily;
+  if(D.date!==e.daily){D.date=e.daily;D.best=null;D.attempts=1}
+  const first=D.lastClear!==e.daily;let newBest=false;
+  if(!D.best||score>D.best.score||(score===D.best.score&&t<D.best.time)){D.best={score,time:+t.toFixed(3)};newBest=true}
+  if(first){D.streak=D.lastClear===dayShift(e.daily,-1)?D.streak+1:1;D.lastClear=e.daily;run.bag.core=(run.bag.core||0)+3+e.mods.length;gainXP(250)}
+  run.echoResult={t,score,newBest,first,cores:first?3+e.mods.length:0};
+  sharedDailyPost({date:e.daily,tier:e.tier,score,time:+t.toFixed(3),mods:e.mods.slice(),weapon:e.loadout.w.base});
+  banner(newBest?'NEW DAILY BEST':'DAILY CLEARED',fmtTime(t)+' · score '+score.toLocaleString()+(first?' · streak '+D.streak:''),4);
+  run.closing=true;run.extractT=4;P.inv=99;for(const en of M.enemies)if(!en.dead){en.dead=true;burst(en.x,en.y,en.color,10)}save();
+}
+function sharedDailyPost(rec){
+  if(!SB.db||!SB.uid||SB.readOnly)return;const m=SB.dailyMine;
+  if(m&&m.date===rec.date&&(m.score>rec.score||(m.score===rec.score&&m.time<=rec.time)))return;
+  const body=Object.assign({name:SB.name||'Warden',updated:Date.now()},rec);SB.dailyMine=Object.assign({id:SB.uid,name:body.name},rec);
+  SB.q=SB.q.then(()=>SB.db.doc('daily/'+SB.uid).set(body)).catch(e=>{const c=e&&e.code;if(c==='invalid_argument'||c==='not_granted'||c==='revoked')SB.readOnly=true;renderShared()});
+}
+function untilReset(){const now=G.__date?new Date(G.__date+'T12:00:00Z'):new Date(),n=new Date(now);n.setUTCHours(24,0,0,0);const m=Math.max(0,Math.round((n-now)/60000));return Math.floor(m/60)+'h '+(m%60)+'m'}
+function dailyCardHtml(){
+  const D=dailyDef(),b=BOSSES[D.tier],open=!!S.rifts[D.tier],mine=S.daily.date===D.date?S.daily:{best:null,attempts:0},lo=D.loadout;
+  const loTxt=(lo.w.res?'Resonant ':'')+BASES[lo.w.base].n+' + '+lo.mods.map(k=>MODS[k].n).join(' + ')+(lo.buckler?' + Thermal Buckler':'');
+  const alive=S.daily.lastClear===D.date||S.daily.lastClear===dayShift(D.date,-1)?S.daily.streak:0;
+  return `<div class="grid"><div class="card" style="border-top:3px solid #ffd36b"><div class="row"><h3 style="font-family:Cinzel;color:#ffd36b">Daily Echo · ${esc(D.date)}</h3><span class="tag">Resets in ${untilReset()}</span></div>
+  <p class="ui">Alpha: <b style="color:${b.color}">${b.n}</b></p>
+  <p class="ui" style="font-size:13px">Modifiers: ${D.mods.map(k=>`<span class="tag warn">${ECHO_MODS[k].n}</span>`).join(' ')} · ×${echoMult(D.mods).toFixed(1)}</p>
+  <p class="ui" style="font-size:13px">Everyone fights with: <b>${esc(loTxt)}</b></p>
+  <p class="dim" style="font-size:13px">Same fight for every player today. First clear each day pays ${3+D.mods.length} Rift Cores and mastery XP.</p>
+  <p class="ui" style="font-size:13px">Today: ${mine.best?`best <b>${mine.best.score.toLocaleString()}</b> in ${fmtTime(mine.best.time)}`:'no clear yet'} · ${mine.attempts} attempt${mine.attempts===1?'':'s'} · streak <b>${alive}</b> day${alive===1?'':'s'}</p>
+  ${open?'<button class="btn" style="border-color:#ffd36b;background:linear-gradient(180deg,#8a6a1c,#4a3608)" data-daily>Start today’s Daily Echo</button>':`<button class="btn" disabled>Seal Rift ${roman(D.tier+1)} to join today’s Daily</button>`}</div>
+  <div class="card"><h3>Today’s board</h3><div id="dailyBoard">${dailyBoardHtml()}</div></div></div>`;
+}
+function dailyBoardHtml(){
+  if(SB.state==='off')return '<p class="dim">The shared daily board works in the published Claude artifact. Your daily best is still tracked on this device.</p>';
+  if(SB.state==='init'||SB.dailyState==='init')return '<p class="dim">Connecting…</p>';
+  if(SB.dailyState==='error')return '<p class="dim">The daily board is unavailable right now.</p>';
+  const today=todayKey(),rows=SB.daily.filter(d=>d.date===today).sort((a,b)=>b.score-a.score||a.time-b.time).slice(0,10);
+  if(!rows.length)return '<p class="dim">No clears yet today. Set the pace.</p>';
+  return `<div class="scroll"><table class="lb"><thead><tr><th>#</th><th>Player</th><th>Time</th><th>Score</th></tr></thead><tbody>${rows.map((r,i)=>`<tr${r.id===SB.uid?' class="me"':''}><td>${i+1}</td><td>${esc(r.name)}${r.id===SB.uid?' <span class="tag good">you</span>':''}</td><td>${fmtTime(r.time)}</td><td>${r.score.toLocaleString()}</td></tr>`).join('')}</tbody></table></div>`;
+}
 
 // ================= hub UI
 function costHtml(c){return Object.entries(c).map(([k,v])=>`<span class="cost ${(S.bank[k]||0)>=v?'ok':'no'}"><i style="background:${RES[k].c}"></i>${v} ${RES[k].n}</span>`).join('')}
@@ -1932,7 +1987,7 @@ function tabBody(){
   if(G.tab==='echo')return echoTab();
   if(G.tab==='jump'){
     const t=S.rifts.indexOf(false),boss=t>=0?BOSSES[t]:null,ws=weaponStats();
-    const techy=ws.mods.filter(m=>m!=='sink').length>0||(S.buckler&&S.bucklerOn);
+    const techy=ws.mods.filter(m=>m!=='sink').length>0||hasBuckler();
     return `<div class="grid">
     <div class="card era-modern"><div class="row"><h3 style="font-family:Cinzel">Modern Ruins · 2041</h3><span class="tag">Depth ${roman(d)}</span></div><p class="dim">Collapsed skylines and rift zones. Monsters' phase-shifting hides shrug off bullets. Gather <b style="color:${RES.core.c}">rift cores</b>, <b style="color:${RES.part.c}">monster parts</b>, <b style="color:${RES.salvage.c}">salvaged electronics</b>. The alpha waits in the arena at the far east.</p>
     ${boss?`<p class="ui">Alpha target: <b style="color:${boss.color}">${boss.n}</b> (Rift ${roman(t+1)})</p><p class="dim" style="font-size:13px">${S.intel[t]?'Intel: '+boss.intel:'Unscanned. Get within range to analyze it.'}</p>`:''}
@@ -1950,7 +2005,7 @@ function tabBody(){
     <p class="ui" style="font-size:13px">Hazards: sabre-cats, frost wraiths whose shards chill you, slippery ice. Mammoths ignore you unless provoked.</p>
     <p class="dim" style="font-size:13px">${S.techs.flail?'<span class="tag good">Flail Forms learned</span>':'<span class="tag">Flail Forms: find the cave painting</span>'} ${S.schem.amber?'<span class="tag good">Amber Resonator schematic</span>':'<span class="tag">Amber shrine schematic</span>'}</p>
     ${d>=2?'<button class="btn" style="border-color:#9fe8ff;background:linear-gradient(180deg,#2d5a78,#173247)" data-jump="ice">Jump to 12,000 BCE</button>':'<button class="btn" disabled>Seal Rift I to unlock</button>'}</div></div>
-    <p class="dim ui" style="margin-top:12px">Loadout: <b style="color:#fff">${ws.name}</b>${ws.mods.length?' + '+ws.mods.map(m=>MODS[m].n).join(' + '):''}${S.buckler&&S.bucklerOn?' + Thermal Buckler':''} · Ammo ${S.ammo} · <button class="btn sm" data-jump="tutorial">Replay training</button></p>`;
+    <p class="dim ui" style="margin-top:12px">Loadout: <b style="color:#fff">${ws.name}</b>${ws.mods.length?' + '+ws.mods.map(m=>MODS[m].n).join(' + '):''}${hasBuckler()?' + Thermal Buckler':''} · Ammo ${S.ammo} · <button class="btn sm" data-jump="tutorial">Replay training</button></p>`;
   }
   if(G.tab==='loadout'){
     const ws=weaponStats(),cap=powerCap();
@@ -1961,7 +2016,7 @@ function tabBody(){
     return `<div class="grid">
     <div class="card"><h3>Weapon frame</h3><div class="list">${weapons}</div><p class="dim" style="font-size:13px">${BASES[ws.base].desc}${ws.res?' Resonance-hardened: +40% damage, 50% armor piercing.':''}</p></div>
     <div class="card"><h3>Futuristic modules</h3>${slots}<div class="list" style="margin-top:6px">${modList}</div>
-    <div class="slot ${S.buckler&&S.bucklerOn?'filled':''}"><span class="ui">${S.buckler?`<b>Thermal Buckler</b> <span class="dim" style="font-size:12px">off-hand · ⚡1 · wt 2</span>`:'<span class="dim">Off-hand: Thermal Buckler (not fabricated)</span>'}</span>${S.buckler?`<button class="btn sm" data-buck>${S.bucklerOn?'Unequip':'Equip'}</button>`:''}</div></div>
+    <div class="slot ${hasBuckler()?'filled':''}"><span class="ui">${S.buckler?`<b>Thermal Buckler</b> <span class="dim" style="font-size:12px">off-hand · ⚡1 · wt 2</span>`:'<span class="dim">Off-hand: Thermal Buckler (not fabricated)</span>'}</span>${S.buckler?`<button class="btn sm" data-buck>${S.bucklerOn?'Unequip':'Equip'}</button>`:''}</div></div>
     <div class="card"><h3>${ws.name}</h3>
     ${statRow('Power',ws.power+' / '+cap,ws.power/cap,ws.power>cap?'#ff4d6d':'#3ad6ff')}
     ${(()=>{const l=masteryLv(ws.base),x=(S.mastery||{})[ws.base]||0,lo=MASTERY[l-1],hi=MASTERY[l]||lo+1;return statRow('Mastery','Lv '+l+(l>=5?' ★':' · '+(hi-x)+' XP'),l>=5?1:(x-lo)/(hi-lo),'#ffd36b')})()}
@@ -1995,6 +2050,7 @@ $('hub').addEventListener('click',e=>{
   if(t.hasAttribute('data-lbname')){const i=document.getElementById('lbName');if(setName(i?i.value:''))toast('Leaderboard name saved');renderShared();return}
   if(ds.tab){G.tab=ds.tab;renderHub();return}
   if(ds.replay){playScene(ds.replay,null,true);return}
+  if(t.hasAttribute('data-daily')){const D=dailyDef();if(!S.rifts[D.tier])return;if(S.daily.date!==D.date){S.daily.date=D.date;S.daily.best=null;S.daily.attempts=0}S.daily.attempts++;S.report=null;save();startRun('modern',{tier:D.tier,mods:D.mods,daily:D.date,loadout:D.loadout});return}
   if(ds.emod){const m=G.echoMods||(G.echoMods=[]);const i=m.indexOf(ds.emod);if(i>=0)m.splice(i,1);else m.push(ds.emod);renderHub();return}
   if(ds.echo!==undefined){S.report=null;save();startRun(+ds.echo===3?'ice':'modern',{tier:+ds.echo,mods:(G.echoMods||[]).slice()});return}
   if(ds.jump){S.report=null;save();startRun(ds.jump);return}
