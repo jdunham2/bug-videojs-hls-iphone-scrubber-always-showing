@@ -145,6 +145,7 @@ const MODS={
   grav:{n:'Gravity Core',power:2,heat:20,weight:1,cost:{grav:3,plasma:1},depth:1,desc:'Charged attacks launch foes skyward, then slam them down in an AOE shockwave. Warhammer: huge radius. Crossbow: bolts open a gravity well.'},
   sink:{n:'Cryo Heat Sink',power:1,heat:0,weight:1,cost:{nanite:1,salvage:3},depth:1,desc:'+90% heat dissipation. Overheat recovers in half the time.'},
   phase:{n:'Phase Edge',power:2,heat:12,weight:0,cost:{nanite:3,plasma:1},depth:2,desc:'Weapon shifts out of phase: ignores carapace armor. Greatsword: +35% damage. Crossbow: bolts pierce.'},
+  rime:{n:'Rime Heart',power:2,heat:18,weight:1,cost:{amber:4,core:3,nanite:2},depth:3,desc:'Charged attacks flash-freeze foes for 2s. Frozen foes take +30% damage.'},
   amber:{n:'Amber Resonator',power:2,heat:15,weight:1,cost:{amber:3,plasma:1,nanite:1},depth:2,desc:'Kills shatter into rift-amber pulses that hit nearby foes, chaining through packs.'},
   rail:{n:'Rail Accelerator',power:3,heat:24,weight:2,cost:{plasma:2,nanite:1,salvage:2},depth:2,desc:'Crossbow: hypersonic bolts, x2 damage, pin foes (to walls for bonus). Melee: mag-assisted swings, 30% faster.'},
 };
@@ -173,6 +174,7 @@ const BOSSES=[
   {k:'maw',n:'RIFT MAW',hp:650,r:46,hw:52,hh:38,spd:150,armor:.15,color:'#ff3d6e',dmg:22,intel:'Phase-hide absorbs kinetic rounds entirely. Light armor. Charges along the ground (jump or blink over it) and leaps at you. Summons rift hounds when wounded.'},
   {k:'tyrant',n:'CARAPACE TYRANT',hp:1200,r:52,hw:58,hh:46,spd:85,armor:.75,color:'#b07cff',dmg:28,intel:'75% carapace armor: Phase Edge or resonance-hardened steel strongly advised. Ground slams send shockwaves along the floor: jump them. Spawns crawlers.'},
   {k:'mother',n:'THE RIFTMOTHER',hp:1700,r:46,hw:40,hh:40,spd:150,armor:.45,color:'#ff9df0',dmg:24,fly:true,intel:'Flies. Radial energy barrages (a Thermal Buckler drinks them). Ascends to the rift ceiling: swing up on the beams, shoot bolts, or a Gravity strike drags her down hard.'},
+  {k:'colossus',n:'RIME COLOSSUS',hp:2200,r:58,hw:56,hh:52,spd:70,armor:.6,color:'#bfefff',dmg:26,intel:'The First Alpha. A glacier-hard shell turns most blows: crack it below half health and it gets fast. Ice spikes erupt where the floor glows, its breath chills, and stomps send shockwaves you can jump.'},
 ];
 const ERA={
   modern:{n:'MODERN RUINS',year:'2041',acc:'#c060ff',sky:['#120e22','#3d2c4a','#6a4a5a']},
@@ -469,6 +471,7 @@ function genMap(era){
     for(let i=0;i<6+d;i++){const s=cave&&i%3?floorSpot(cave.c0,cave.c1):floorSpot(20,lastC);if(s)m.brk.push({x:s.x,y:s.y-18,r:18,hp:45,kind:'amber',drops:{amber:[1,2]}})}
     for(let i=0;i<6;i++){const s=floorSpot(10,lastC);if(s)m.brk.push({x:s.x,y:s.y-14,r:18,hp:30,kind:'bones',drops:{ivory:[1,1],med:[0,0,.2]}})}
     if(cave){const s=floorSpot(cave.c0+2,cave.c1-2);if(s)m.inter.push({x:s.x,y:s.y-34,r:26,kind:'painting',label:'Study the cave painting'})}
+    if(cave&&S.rifts.every(Boolean)&&!S.story.colossus){let s=null;for(let i=0;i<30&&!s;i++){const c=floorSpot(cave.c0+3,cave.c1-1);if(c&&!m.inter.some(o=>Math.abs(o.x-c.x)<160))s=c}if(s)m.inter.push({x:s.x,y:s.y-42,r:30,kind:'frozenrift',label:'Touch the frozen rift'})}
     {const s=floorSpot(Math.floor(cols*.18),Math.floor(cols*.48));if(s)m.inter.push({x:s.x,y:s.y-16,r:22,kind:'shrine',label:'Touch the amber shrine'})}
   }else{
     for(const s of segs)if(s.c0>20&&Math.random()<.22&&m.zones.filter(z=>z.type==='rad').length<4+d)m.zones.push({type:'rad',x:s.c0*T,y:(s.h-2)*T,w:(s.c1-s.c0+1)*T,h:2*T});
@@ -530,13 +533,13 @@ function startRun(era,echo){
   run={era,bag:{},paradox:0,recall:0,extractT:0,closing:false,kills:0,witnessT:0,echo:echo||null};
   cam={x:P.x,y:P.y};G.mode='play';G.paused=false;G.intelShow=null;G.intelShown=false;timers.length=0;G.hitstop=0;
   $('hub').classList.add('hidden');$('title').classList.add('hidden');$('dlg').classList.add('hidden');
-  if(echo)banner('RIFT ECHO',BOSSES[echo.tier].n+' · '+(echo.mods.length?echo.mods.map(k=>ECHO_MODS[k].n).join(' · '):'no modifiers'),3);else if(era==='tutorial')banner('TEST RANGE','Calibrating your chrono-rig · Esc to skip training',3);else banner(ERA[era].n,ERA[era].year+' · Depth '+roman(depth())+' · head east →');sfx('blink');
+  if(echo&&echo.secret)banner('THE FROZEN RIFT','The ice cracks. Something ancient wakes.',3);else if(echo)banner('RIFT ECHO',BOSSES[echo.tier].n+' · '+(echo.mods.length?echo.mods.map(k=>ECHO_MODS[k].n).join(' · '):'no modifiers'),3);else if(era==='tutorial')banner('TEST RANGE','Calibrating your chrono-rig · Esc to skip training',3);else banner(ERA[era].n,ERA[era].year+' · Depth '+roman(depth())+' · head east →');sfx('blink');
   G.radio=null;G.radioQ=[];if(echo)applyEcho(echo);else storyRunStart(era);
 }
 function endRun(kind){
   const bagTxt=bagSummary(run.bag);
   let msg;
-  if(kind==='recall'||kind==='rift'||kind==='echo'){for(const k in run.bag)S.bank[k]=(S.bank[k]||0)+run.bag[k];msg=kind==='echo'?('Rift Echo cleared in '+fmtTime(run.echoResult.t)+' · score '+run.echoResult.score.toLocaleString()+(run.echoResult.newBest?' · new best!':'')+(run.echoResult.first?' · first-clear bonus':'')):kind==='rift'?'Rift sealed. The zone stabilizes. Deeper time jumps unlocked (Depth '+roman(depth())+').':'Chrono-recall successful.'}
+  if(kind==='recall'||kind==='rift'||kind==='echo'){for(const k in run.bag)S.bank[k]=(S.bank[k]||0)+run.bag[k];msg=kind==='echo'&&run.echo&&run.echo.secret?'The First Alpha is gone. The oldest rift is sealed, and a new schematic hums in your pack.':kind==='echo'?('Rift Echo cleared in '+fmtTime(run.echoResult.t)+' · score '+run.echoResult.score.toLocaleString()+(run.echoResult.newBest?' · new best!':'')+(run.echoResult.first?' · first-clear bonus':'')):kind==='rift'?'Rift sealed. The zone stabilizes. Deeper time jumps unlocked (Depth '+roman(depth())+').':'Chrono-recall successful.'}
   else if(kind==='dead'){S.stats.deaths++;msg='You fell. The rig yanked your body back, but everything you carried was lost.'}
   else if(kind==='paradox'){msg='PARADOX COLLAPSE. Too many witnesses saw impossible technology; the timeline spat you out. Carried loot lost.'}
   else msg='Run aborted. Carried loot lost.';
@@ -578,7 +581,7 @@ function hitEnemy(e,dmg,o){
   if(e.boss&&e.k==='mother'&&e.asc>0&&o.grav){e.asc=0;e.stun=2.8;e.fall=true;e.vy=500;ftext(e.x,e.y-e.hh-20,'DRAGGED DOWN','#5cf0ff',18);shake(10)}
   const pen=o.pen||0;let d=dmg*(1-e.armor*(1-pen));
   if(o.kinetic)d*=e.kin;
-  if(e.pinned>0)d*=1.5;
+  if(e.pinned>0)d*=1.5;if(e.frozen>0)d*=1.3;
   if(e.boss&&e.stun>0)d*=1.3;
   e.hp-=d;e.flash=.12;
   let col='#fff';if(pen>=1&&e.armor>.2)col='#3ad6ff';else if(e.armor*(1-pen)>.4)col='#9aa3b2';
@@ -594,6 +597,7 @@ function hitEnemy(e,dmg,o){
   if(o.pin&&!e.boss&&!e.air){const dir=Math.cos(a)>=0?1:-1;let wallX=null;for(let s=0;s<=40;s+=4){if(solidPt(e.x+dir*(e.hw+s),e.y)){wallX=e.x+dir*(e.hw+s);break}}
     if(wallX!==null){const tc=Math.floor(wallX/T);e.x=dir>0?tc*T-e.hw-.5:(tc+1)*T+e.hw+.5;e.pinned=2.6;e.stun=2.6;e.vx=e.vy=0;ftext(e.x,e.y-e.hh-28,'PINNED TO WALL','#ffd08a',14)}
     else{e.stun=Math.max(e.stun,1.3);ftext(e.x,e.y-e.hh-28,'PINNED','#ffd08a',14)}}
+  if(o.charged&&P&&!e.dead&&activeMods().includes('rime')){e.stun=Math.max(e.stun,e.boss?.6:2);e.frozen=2;e.wind=0;ftext(e.x,e.y-e.hh-44,'FROZEN','#bfefff',14);burst(e.x,e.y,'#e8faff',12,160,.4)}
   burst(e.x,e.y,o.plasma?'#ff7a3c':pen>=1?'#3ad6ff':e.color,o.charged?16:8,220,.4);
   G.hitstop=Math.max(G.hitstop,o.charged?.08:.04);if(o.charged&&!SET.reduce)G.zoomP=Math.max(G.zoomP,.07);shake(o.charged?7:3);sfx(o.charged||o.hammer?'heavy':'hit');
   if(e.rival&&e.hp<=0){e.hp=1;if(!e.defeated)rivalDefeated(e);return}
@@ -745,6 +749,7 @@ function onKeyUp(code){if(G.mode!=='play'||!P)return;if((code===KB('jump')||code
 // ================= interactions
 function interact(it){
   if(it.kind==='dig'){P.dig={t:0,it};return}
+  if(it.kind==='frozenrift'){G.secretGo=false;playScene('firstRift',()=>{if(G.secretGo&&G.mode==='play'){for(const k in run.bag)S.bank[k]=(S.bank[k]||0)+run.bag[k];run.bag={};save();startRun('ice',{tier:3,mods:[],secret:true})}});return}
   if(it.kind==='painting'){it.used=true;if(!S.techs.flail){S.techs.flail=true;save();stinger('schematic');banner('CAVE PAINTING','A figure in your armor, swinging a chained weight. You learned Flail Forms.',4);radio('varn',"That painting is twelve thousand years old. And that's my rig on the figure. We are not talking about this.",7)}else banner('CAVE PAINTING','Ochre and soot. Someone was here before you. Or after.');return}
   if(it.kind==='shrine'){it.used=true;burst(it.x,it.y,'#ffb020',30,220,.7);if(!S.schem.amber){S.schem.amber=true;save();stinger('schematic');banner('SCHEMATIC ACQUIRED','Amber Resonator: fabricate it at the Chrono-Hub',3.5)}else{spawnDrops(it.x,it.y,{amber:[2,3]});banner('AMBER SHRINE','The resin hums. Shards break loose.')}return}
   if(it.kind==='pad'){if(run.recall<=0){run.recall=.001;sfx('ui')}return}
@@ -810,7 +815,7 @@ function update(dt){
   if(M.boss&&!M.boss.dead)updBoss(M.boss,dt*(run.echo&&run.echo.mods.includes('frenzy')?1.25:1));
   const live=M.enemies.filter(e=>!e.dead&&!e.air&&!e.pinned);
   for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){const a=live[i],b=live[j];const dx=b.x-a.x;if(Math.abs(dx)<a.hw+b.hw-4&&Math.abs(b.y-a.y)<a.hh+b.hh){const p=(a.hw+b.hw-4-Math.abs(dx))/2*Math.sign(dx||1);a.x-=p*.5;b.x+=p*.5;if(hitSolid(a))a.x+=p*.5;if(hitSolid(b))b.x-=p*.5}}
-  updProj(dt);updWaves(dt);updPick(dt);updNPC(dt);updZones(dt);
+  updProj(dt);updWaves(dt);updSpikes(dt);updPick(dt);updNPC(dt);updZones(dt);
   for(const f of M.fx){f.life-=dt;if(f.type==='p'){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vx*=.92;f.vy=f.vy*.92+(f.grav||0)*dt}}
   M.fx=M.fx.filter(f=>f.life>0);
   for(const t of M.texts){t.life-=dt;t.y+=t.vy*dt;t.vy*=.95}M.texts=M.texts.filter(t=>t.life>0);
@@ -877,7 +882,7 @@ function updPlayer(dt){
 }
 function overlapsPlayer(e,pad=0){return Math.abs(e.x-P.x)<e.hw+P.hw+pad&&Math.abs(e.y-P.y)<e.hh+P.hh+pad}
 function updEnemy(e,dt){
-  e.flash=Math.max(0,e.flash-dt);
+  e.flash=Math.max(0,e.flash-dt);if(e.frozen>0)e.frozen-=dt;
   if(e.air){e.airT+=dt;e.vy+=GRAV*1.3*dt;moveBody(e,dt);if(e.onGround&&e.airT>.15){e.air=false;e.stun=Math.max(e.stun,.6);e.vx=0;shock(e.x,e.y+e.hh-6,e.slamR,e.slamDmg,null)}if(e.y>M.h+50)e.dead=true;return}
   if(e.pinned>0){e.pinned-=dt;e.stun=Math.max(e.stun,e.pinned);if(e.pinned<=0)e.stun=0;return}
   if(e.rival){updRival(e,dt);return}
@@ -932,11 +937,12 @@ function enemyStrike(e){
 function fireAt(e,a){const laser=e.proj==='laser',s=laser?540:350;M.proj.push({x:e.x+Math.cos(a)*e.r,y:e.y+Math.sin(a)*e.r,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:laser?4:7,dmg:e.dmg,from:'e',kind:e.proj,life:2.5});sfx('shoot')}
 function bossShot(b,a,s=300,r=8){M.proj.push({x:b.x+Math.cos(a)*b.r*.8,y:b.y+Math.sin(a)*b.r*.8,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r,dmg:b.dmg*.6,from:'e',kind:'energy',life:4})}
 function updBoss(b,dt){
-  b.flash=Math.max(0,b.flash-dt);
+  b.flash=Math.max(0,b.flash-dt);if(b.frozen>0)b.frozen-=dt;
   if(run.echo&&G.time<run.echoT0)return;
   const A=M.arena,dx=P.x-b.x,dy=P.y-b.y,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
   if(!b.aggro){if(P.x>A.x0+80&&!P.dead){b.aggro=true;banner(b.n,'Alpha rift creature · Rift '+roman(b.tier+1));bossRadio(b);b.st=1.5;b.state='chase'}else return}
   if(P.dead)return;
+  if(b.k==='colossus'){updColossus(b,dt,A,dx,dy);return}
   const confine=()=>{if(b.x<A.x0+b.hw+40){b.x=A.x0+b.hw+40;if(b.vx<0)b.vx=0;b.hitWall=-1}if(b.x>A.x1-b.hw-10){b.x=A.x1-b.hw-10;if(b.vx>0)b.vx=0;b.hitWall=1}};
   const summon=(t,n)=>{for(let i=0;i<n;i++){const x=clamp(b.x+rand(-200,200),A.x0+60,A.x1-60),et=ETYPES[t];const e=mkEnemy(t,x,et.fly?b.y-120:A.floor-et.hh-1);e.aggro=true;M.enemies.push(e);burst(x,e.y,'#c060ff',12)}ring(b.x,b.y,b.r+50,'#c060ff',.5)};
   if(b.k!=='mother'){
@@ -1054,6 +1060,7 @@ function render(){
   for(const e of M.enemies)if(vis(e.x,e.y,60))drawEnemy(e);
   if(b&&!b.dead&&vis(b.x,b.y,140))drawBossEnt(b);
   if(allyActive()){const px=M.arena.x0+5*T,py=M.arena.floor-6*T-19;drawHumanoid(px,py,1,{body:'#2e2a3a',head:'#5a3d30',legs:'#1a1620',hh:19,hood:'#ff8a3d'});ctx.fillStyle='#ff8a3d';ctx.font="700 11px 'Chakra Petch'";ctx.textAlign='center';ctx.fillText('KESTREL',px,py-32)}
+  drawSpikes();
   for(const w of M.waves){ctx.fillStyle=SET.contrast?'#ffe14d':'#b07cff';ctx.beginPath();ctx.moveTo(w.x-18,w.y);ctx.quadraticCurveTo(w.x,w.y-34,w.x+18,w.y);ctx.fill()}
   drawTether();drawPlayer();
   for(const p of M.proj)if(vis(p.x,p.y))drawProj(p);
@@ -1135,6 +1142,7 @@ function drawInter(it){
   if(it.kind==='chest'){ctx.fillStyle='#6b4528';ctx.fillRect(-14,-6,28,18);ctx.fillStyle='#8a5a33';ctx.fillRect(-14,-10,28,6);ctx.fillStyle='#f2c14e';ctx.fillRect(-14,-1,28,3);ctx.fillRect(-3,-4,6,8)}
   if(it.kind==='smith'){ctx.fillStyle='#2b2b30';ctx.fillRect(-20,-2,36,10);ctx.fillRect(-8,8,14,4);ctx.fillRect(-12,4,22,4);ctx.fillStyle='#4a3020';ctx.fillRect(-58,-14,26,26);ctx.fillStyle=`rgba(255,140,40,${.6+.3*Math.sin(t*8)})`;ctx.fillRect(-54,-8,18,12)}
   if(it.kind==='cairn'){for(let i=0;i<5;i++){ctx.fillStyle='#8f8a80';const x=-36+i*18,h=26+((i*7)%3)*10;ctx.fillRect(x,14-h,12,h)}ctx.strokeStyle=`rgba(192,96,255,${.3+.3*Math.sin(t*2)})`;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,10,40,8,0,0,TAU);ctx.stroke()}
+  if(it.kind==='frozenrift'){ctx.fillStyle='rgba(170,220,245,.85)';ctx.beginPath();ctx.moveTo(-34,40);ctx.lineTo(-40,-10);ctx.lineTo(-18,-46);ctx.lineTo(12,-52);ctx.lineTo(38,-18);ctx.lineTo(34,40);ctx.closePath();ctx.fill();ctx.strokeStyle='#e8faff';ctx.lineWidth=2;ctx.stroke();ctx.save();ctx.globalAlpha=.65+.25*Math.sin(t*2);ctx.strokeStyle='#c060ff';ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(0,-4,9,26,0,0,TAU);ctx.stroke();ctx.fillStyle='#2a0a3a';ctx.beginPath();ctx.ellipse(0,-4,5,20,0,0,TAU);ctx.fill();ctx.restore();ctx.fillStyle='rgba(255,255,255,.5)';ctx.fillRect(-24,-20,4,30);ctx.fillRect(18,-30,3,20)}
   if(it.kind==='painting'){ctx.fillStyle='rgba(60,40,30,.5)';ctx.fillRect(-46,-26,92,52);ctx.strokeStyle='#c4622a';ctx.fillStyle='#c4622a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(-24,-12,4,0,TAU);ctx.fill();ctx.beginPath();ctx.moveTo(-24,-8);ctx.lineTo(-24,8);ctx.moveTo(-24,8);ctx.lineTo(-30,20);ctx.moveTo(-24,8);ctx.lineTo(-18,20);ctx.moveTo(-24,-2);ctx.lineTo(-10,-10);ctx.stroke();ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-10,-10);ctx.quadraticCurveTo(0,-22,8,-14);ctx.stroke();ctx.beginPath();ctx.arc(10,-12,5,0,TAU);ctx.fill();ctx.fillStyle='#3ad6ff';ctx.fillRect(-27,-14,6,2);ctx.fillStyle='#7a3d1c';ctx.beginPath();ctx.ellipse(28,8,14,8,0,0,TAU);ctx.fill();ctx.fillRect(18,12,3,8);ctx.fillRect(34,12,3,8)}
   if(it.kind==='shrine'){ctx.fillStyle='#5a6a80';ctx.fillRect(-16,6,32,10);ctx.shadowColor='#ffb020';ctx.shadowBlur=16+Math.sin(t*3)*6;ctx.fillStyle='#ffb020';ctx.beginPath();ctx.moveTo(0,-26);ctx.lineTo(10,0);ctx.lineTo(0,8);ctx.lineTo(-10,0);ctx.closePath();ctx.fill();ctx.fillStyle='#ffd88a';ctx.beginPath();ctx.moveTo(-12,-6);ctx.lineTo(-6,4);ctx.lineTo(-14,6);ctx.fill();ctx.shadowBlur=0}
   if(it.kind==='pad'){ctx.fillStyle='#16303a';ctx.fillRect(-32,6,64,8);ctx.fillStyle='#3ad6ff';ctx.fillRect(-32,6,64,2);ctx.strokeStyle=`rgba(58,214,255,${.5+.4*Math.sin(t*4)})`;ctx.lineWidth=2;for(let i=0;i<3;i++){ctx.beginPath();ctx.ellipse(0,8-((t*30+i*16)%48),26,6,0,0,TAU);ctx.stroke()}}
@@ -1192,13 +1200,14 @@ function drawEnemy(e){
   }
   ctx.restore();drawEnemyBar(e);
 }
-function drawEnemyBar(e){if(e.hp<e.maxHp){const w=e.r*2.2;ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(e.x-w/2,e.y-e.hh-14,w,4);ctx.fillStyle=e.armor>.4?'#b98cff':'#ff4d6d';ctx.fillRect(e.x-w/2,e.y-e.hh-14,w*Math.max(0,e.hp/e.maxHp),4)}}
+function drawEnemyBar(e){if(e.frozen>0){ctx.fillStyle='rgba(180,235,255,.42)';ctx.fillRect(e.x-e.hw-3,e.y-e.hh-3,e.hw*2+6,e.hh*2+6);ctx.strokeStyle='#e8faff';ctx.lineWidth=1;ctx.strokeRect(e.x-e.hw-3,e.y-e.hh-3,e.hw*2+6,e.hh*2+6)}if(e.hp<e.maxHp){const w=e.r*2.2;ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(e.x-w/2,e.y-e.hh-14,w,4);ctx.fillStyle=e.armor>.4?'#b98cff':'#ff4d6d';ctx.fillRect(e.x-w/2,e.y-e.hh-14,w*Math.max(0,e.hp/e.maxHp),4)}}
 function drawBossEnt(b){
   const c=b.flash>0?'#fff':b.color,t=G.time;
   ctx.save();ctx.translate(b.x,b.y);
   if(b.k==='maw'){ctx.scale(b.dir,1);const run=Math.abs(b.vx)>30?Math.sin(t*14):0;ctx.strokeStyle=c;ctx.lineWidth=10;ctx.lineCap='round';for(const lx of[-30,-12,14,32]){ctx.beginPath();ctx.moveTo(lx,10);ctx.lineTo(lx+run*12*(lx>0?1:-1),b.hh);ctx.stroke()}ctx.lineCap='butt';ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(-4,-4,52,30,0,0,TAU);ctx.fill();ctx.fillStyle='rgba(0,0,0,.25)';for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(-40+i*14,-30);ctx.lineTo(-34+i*14,-48-((i*5)%3)*6);ctx.lineTo(-28+i*14,-30);ctx.fill()}
     const open=b.state==='bite'||b.state==='charge'||b.state==='leap'?14:4;ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(30,-26);ctx.lineTo(70,-14-open);ctx.lineTo(66,-4);ctx.lineTo(30,0);ctx.fill();ctx.beginPath();ctx.moveTo(30,4);ctx.lineTo(62,10+open*.5);ctx.lineTo(30,18);ctx.fill();ctx.fillStyle='#fff';for(let i=0;i<4;i++){ctx.beginPath();ctx.moveTo(38+i*8,-6);ctx.lineTo(41+i*8,2);ctx.lineTo(44+i*8,-6);ctx.fill()}ctx.fillStyle='#ffe14d';ctx.beginPath();ctx.arc(40,-18,5,0,TAU);ctx.fill()}
   else if(b.k==='tyrant'){ctx.scale(b.dir,1);ctx.strokeStyle=c;ctx.lineWidth=8;for(let i=0;i<4;i++){const lx=-40+i*26,s=Math.abs(b.vx)>10?Math.sin(t*8+i)*8:0;ctx.beginPath();ctx.moveTo(lx,10);ctx.lineTo(lx+s-10,b.hh);ctx.stroke()}ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(0,0,58,44,0,Math.PI,0);ctx.lineTo(58,14);ctx.lineTo(-58,14);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.4)';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='rgba(255,255,255,.16)';for(let i=0;i<4;i++){ctx.beginPath();ctx.ellipse(-36+i*24,-12,9,26,0,0,TAU);ctx.fill()}ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(48,-20);ctx.lineTo(92,-34);ctx.lineTo(56,-6);ctx.fill();ctx.beginPath();ctx.moveTo(50,6);ctx.lineTo(92,14);ctx.lineTo(54,14);ctx.fill();ctx.fillStyle='#ff4dff';ctx.beginPath();ctx.arc(46,-8,6,0,TAU);ctx.fill()}
+  else if(b.k==='colossus')drawColossus(b,c,t);
   else{ctx.rotate(t*.5);for(let i=0;i<6;i++){ctx.rotate(TAU/6);ctx.fillStyle=`rgba(255,157,240,${.35+.2*Math.sin(t*3+i)})`;ctx.beginPath();ctx.ellipse(b.r*.9,0,b.r*.7,b.r*.22,0,0,TAU);ctx.fill()}ctx.fillStyle=c;ctx.beginPath();ctx.arc(0,0,b.r*.7,0,TAU);ctx.fill();ctx.fillStyle='#1a0020';ctx.beginPath();ctx.arc(0,0,b.r*.35,0,TAU);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,b.r*.12+Math.sin(t*5)*2,0,TAU);ctx.fill()}
   ctx.restore();
   if(b.stun>0){ctx.fillStyle='#ffd08a';ctx.font="700 14px 'Chakra Petch'";ctx.textAlign='center';ctx.fillText('STUNNED',b.x,b.y-b.hh-18)}
@@ -1284,7 +1293,7 @@ function drawHUD(){
   if(!keysB.length){ctx.fillStyle='#5d6b80';ctx.fillText('—',16,by+10)}
   if(!small&&!G.touch){const mw=260,mh=mw*M.rows/M.cols,mx=W-mw-16,my=16,s=mw/M.w;ctx.fillStyle='rgba(5,7,10,.75)';ctx.fillRect(mx,my,mw,mh);ctx.imageSmoothingEnabled=false;ctx.drawImage(M.mini,mx,my,mw,mh);ctx.imageSmoothingEnabled=true;
     if(M.rift){ctx.fillStyle=b&&!b.dead?'#c060ff':'#6dffa8';ctx.fillRect(mx+M.rift.x*s-2,my+M.rift.y*s-4,4,8)}
-    for(const it of M.inter){if(it.used)continue;ctx.fillStyle={dig:'#d6b8ff',cache:'#3ad6ff',chest:'#f2c14e',smith:'#ff9a3c',cairn:'#c060ff',painting:'#c4622a',shrine:'#ffb020',pad:'#3ad6ff'}[it.kind]||'#fff';ctx.fillRect(mx+it.x*s-2,my+it.y*s-2,4,4)}
+    for(const it of M.inter){if(it.used)continue;ctx.fillStyle={dig:'#d6b8ff',cache:'#3ad6ff',chest:'#f2c14e',smith:'#ff9a3c',cairn:'#c060ff',painting:'#c4622a',shrine:'#ffb020',pad:'#3ad6ff',frozenrift:'#c060ff'}[it.kind]||'#fff';ctx.fillRect(mx+it.x*s-2,my+it.y*s-2,4,4)}
     for(const e of M.enemies){ctx.fillStyle='rgba(255,77,109,.9)';ctx.fillRect(mx+e.x*s-1,my+e.y*s-1,2,2)}
     ctx.fillStyle='#fff';ctx.fillRect(mx+P.x*s-2,my+P.y*s-3,4,6);ctx.strokeStyle='rgba(255,255,255,.3)';ctx.strokeRect(mx+.5,my+.5,mw-1,mh-1)}
   if(!small&&!G.touch&&!G.pad){ctx.textAlign='right';ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#c9d2e0';ctx.fillText(`A/D move · ${keyLabel(KB('jump'))} jump · S drop · LMB swing (hold = charged) · RMB block · ${keyLabel(KB('blink'))} blink · ${keyLabel(KB('tether'))} tether · ${keyLabel(KB('sidearm'))} sidearm · ${keyLabel(KB('vent'))} vent · ${keyLabel(KB('interact'))} interact · ${keyLabel(KB('recall'))} recall`,W-16,H-14)}
@@ -1473,6 +1482,18 @@ const SCENES={
     else if(sp===1)l.push(ln('kestrel',"Some of us made it out. Some. That's more than I expected from you."));
     else l.push(ln('varn',"Kestrel's channel is just static now. I keep checking it anyway."));
     l.push(ln('varn',"Come home, Warden. The forge can cool for a while."));return l}},
+  firstRift:{title:'The frozen rift',lines:()=>[
+    ln('varn',"Warden, stop. That isn't ice. It's a rift, frozen solid. Fourteen thousand years older than the first one in our records."),
+    ln('varn',"The amber, the painting, the meteor in 1346. It all leads here. Something came through, and the glacier swallowed it."),
+    S.story.spared>0?ln('kestrel',"The Ashline archives call it the First Alpha. Every rift since is an echo of this one. Wake it and end it, Warden. For both our timelines."):ln('varn',"If it wakes on its own, everything we sealed tears open again. If we end it now, it ends everywhere."),
+    ln('you',"The ice hums under your glove. Varn is waiting.",{choice:[
+      {label:'Break the ice',fn:()=>{G.secretGo=true},then:[ln('varn',"Banking what you're carrying. Recall is hot if you need it. Go.")]},
+      {label:'Not yet',then:[ln('varn',"Understood. It's waited this long.")]}]})]},
+  firstRiftEnd:{title:'The first loop',lines:()=>[
+    ln('varn',"It's gone. The amber is going dark across all four eras. I can watch it happen in the readings."),
+    ln('varn',"And Warden, the painting in the cave changed. The figure is still there. But now it's walking away."),
+    S.story.spared>0?ln('kestrel',"The Ashline grid just stabilized on its own. No rift feed. Whatever you did down there, you did it for everyone."):ln('varn',"I think that's what closing a loop looks like."),
+    ln('varn',"I pulled a schematic out of its core: the Rime Heart. Charged hits flash-freeze whatever they touch. Fabricate it at the hub.")]},
   ald1:{title:'Aldric',lines:[
     ln('aldric',"You walk like a soldier and dress like a madman. Where'd you come from? No. Don't tell me. I sleep better not knowing."),
     ln('aldric',"I'm Aldric. If you've silver, I've lessons. Hammers, crossbows, the old forms. Steel listens to those who listen to it.")]},
@@ -1531,6 +1552,7 @@ const FIRST_RADIO={
 function storyRunStart(era){
   const st=S.story;if(era==='tutorial')return;
   if(!st.firstEra[era]){st.firstEra[era]=1;save();for(const l of FIRST_RADIO[era])radio(l[0],l[1])}
+  if(era==='ice'&&S.rifts.every(Boolean)&&!st.colossus)radio('varn',"Warden, my readings in the Frozen Caves are wrong. Something old and cold is down there. Find it.",7);
   const lvl=(S.rifts[0]&&!st.duel1)?1:(S.rifts[1]&&st.duel1&&!st.duel2)?2:0;
   if(lvl){spawnRival(lvl);radio('varn',lvl===1?"Warden, there's a second chrono-signature in this era. It's her. Ahead of you.":"Kestrel's here again, and her rig's running hotter. Careful.",6)}
 }
@@ -1538,6 +1560,7 @@ function spawnRival(lvl){let s=null,best=-1;for(let i=0;i<24;i++){const c=floorS
 function rivalDefeated(e){gainXP(80);e.defeated=true;e.stun=99;e.vx=0;e.wind=0;run.kills++;ftext(e.x,e.y-e.hh-30,'KESTREL YIELDS','#ff8a3d',18);shake(8);
   setTimeoutGame(.7,()=>{if(P.dead)return;playScene(e.lvl===1?'duel1end':'duel2end',()=>{S.story[e.lvl===1?'duel1':'duel2']=true;save();for(let i=0;i<6;i++)M.fx.push({type:'ghost',x:e.x,y:e.y-i*14,life:.4,max:.4});burst(e.x,e.y,'#ff8a3d',30,260,.6);sfx('blink');e.dead=true;M.rival=null})})}
 function hubSceneFor(kind){const seen=S.story.seen;
+  if(kind==='echo'&&run.echo&&run.echo.secret)return 'firstRiftEnd';
   if(run.era==='tutorial')return seen.includes('tutorialDone')?null:'tutorialDone';
   if(kind==='rift')return run.sealedTier===0?'sealed1':run.sealedTier===1?'sealed2':null;
   if(kind==='dead'&&!seen.includes('death1'))return 'death1';
@@ -1549,6 +1572,7 @@ function aldricScene(){const st=S.story;st.aldric++;save();let id;
 function bossRadio(b){G.radioQ=[];G.radio=null;
   if(b.tier===0)radio('varn',"There it is. Watch the charge: once it commits, it can't turn.");
   else if(b.tier===1)radio('varn',"Carapace Tyrant. If your blade isn't phasing, you're just knocking on its door.");
+  else if(b.tier===3)radio('varn',"The First Alpha. That shell is glacier-hard: crack it and it gets fast. Watch the floor.",6.5);
   else{radio('varn',"That's the Riftmother. The source. Everything else was her children.");radio('kestrel',S.story.spared>0?"I ran the math again. There might be another way to power the Ashline. Go. I've got your back.":"I can't stop you. So I'll just watch.",6.5)}}
 const allyActive=()=>{const b=M&&M.boss;return !!(b&&b.k==='mother'&&b.aggro&&!b.dead&&S.story.spared>0&&M.arena)};
 function storyTick(dt){
@@ -1613,20 +1637,20 @@ const echoMult=mods=>1+mods.reduce((a,k)=>a+ECHO_MODS[k].m,0);
 function fmtTime(t){const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(2)}
 function genEchoArena(tier){
   const cols=44,rows=30,AF=24,A=2;
-  const m={era:'modern',d:depth(),cols,rows,g:new Uint8Array(cols*rows),zones:[],brk:[],inter:[],npcs:[],enemies:[],pick:[],proj:[],waves:[],fx:[],texts:[],boss:null,arena:null,rift:null,w:cols*T,h:rows*T};M=m;
+  const m={era:tier===3?'ice':'modern',d:depth(),cols,rows,g:new Uint8Array(cols*rows),zones:[],brk:[],inter:[],npcs:[],enemies:[],pick:[],proj:[],waves:[],spikes:[],fx:[],texts:[],boss:null,arena:null,rift:null,w:cols*T,h:rows*T};M=m;
   const set=(c,r,v)=>{if(c>=0&&c<cols&&r>=0&&r<rows)m.g[r*cols+c]=v};
   for(let c=0;c<cols;c++)for(let r=AF;r<rows;r++)set(c,r,10);for(let r=0;r<rows;r++){set(0,r,10);set(cols-1,r,10)}
-  const beam=(c0,len,r)=>{for(let x=c0;x<c0+len;x++)set(x,r,11)},plat=(c0,len,r)=>{for(let x=c0;x<c0+len;x++)if(!m.g[r*cols+x])set(x,r,1)};
+  const beam=(c0,len,r)=>{for(let x=c0;x<c0+len;x++)set(x,r,tier===3?16:11)},plat=(c0,len,r)=>{for(let x=c0;x<c0+len;x++)if(!m.g[r*cols+x])set(x,r,1)};
   beam(A+4,7,AF-10);beam(A+16,8,AF-11);beam(A+28,7,AF-10);plat(A+6,5,AF-3);plat(A+26,5,AF-3);plat(A+15,6,AF-6);plat(A+3,5,AF-6);plat(A+30,5,AF-6);plat(A+17,4,AF-8);
   m.arena={x0:T,x1:(cols-1)*T,floor:AF*T,top:(AF-13)*T};m.rift={x:(A+19)*T,y:(AF-6)*T};
   m.boss=mkBoss(tier,m.rift.x+240,AF*T);m.spawn={x:5*T,y:AF*T-20};finishMap(m);return m;
 }
 function applyEcho(e){
   const b=M.boss,mods=e.mods;run.warned=true;run.echoT0=G.time+3;run.echoTime=0;run.stormT=2;
-  b.hp=b.maxHp=b.maxHp*1.4;b.poise=b.maxPoise=b.maxHp*.15;
+  if(!e.secret)b.hp=b.maxHp=b.maxHp*1.4;b.poise=b.maxPoise=b.maxHp*.15;
   if(mods.includes('armored'))b.armor=Math.min(.9,b.armor+.2);
   if(mods.includes('glass')){P.maxHp=Math.round(P.maxHp/2);P.hp=P.maxHp}
-  if(mods.includes('brood')){const t=['hound','crawler','spitter'][b.tier],et=ETYPES[t];for(let i=0;i<3;i++){const en=mkEnemy(t,b.x-160+i*110,et.fly?b.y-140:M.arena.floor-et.hh-1);en.aggro=true;en.atkCd=4;M.enemies.push(en)}}
+  if(mods.includes('brood')){const t=['hound','crawler','spitter','wraith'][b.tier],et=ETYPES[t];for(let i=0;i<3;i++){const en=mkEnemy(t,b.x-160+i*110,et.fly?b.y-140:M.arena.floor-et.hh-1);en.aggro=true;en.atkCd=4;M.enemies.push(en)}}
 }
 function echoTick(dt){
   if(!run.echo||run.closing||G.time<run.echoT0)return;
@@ -1635,7 +1659,7 @@ function echoTick(dt){
   if(mods.includes('storm')){run.stormT-=dt;if(run.stormT<=0){run.stormT=2.1;const x=clamp(P.x+rand(-180,180),M.arena.x0+40,M.arena.x1-40);
     M.proj.push({x,y:M.arena.top-30,vx:0,vy:430,r:8,dmg:10,from:'e',kind:'energy',life:3});M.fx.push({type:'line',x1:x,y1:M.arena.top,x2:x,y2:M.arena.floor,col:'rgba(255,90,90,.5)',life:.6,max:.6})}}
 }
-function echoClear(b){
+function echoClear(b){if(run.echo.secret){secretClear(b);return}
   ring(b.x,b.y,420,'#ffffff',1.2,8);burst(b.x,b.y,b.color,80,500,1.4,5);shake(22);sfx('boom');stinger('complete');
   const e=run.echo,t=run.echoTime,score=Math.round(1000*(1+e.tier*.5)*echoMult(e.mods)*Math.max(.25,90/Math.max(30,t))*DIFF[SET.diff].score);
   if(!S.echo)S.echo={best:{},history:[]};const prev=S.echo.best[e.tier],first=!prev;let newBest=false;
@@ -1650,13 +1674,13 @@ function drawEchoHUD(small){
   if(!run||!run.echo)return;const left=run.echoT0-G.time;ctx.textAlign='center';
   if(left>0){ctx.font="900 76px Cinzel,serif";ctx.lineWidth=6;ctx.strokeStyle='rgba(0,0,0,.7)';const n=String(Math.ceil(left));ctx.strokeText(n,W/2,H*.48);ctx.fillStyle='#ffd36b';ctx.fillText(n,W/2,H*.48)}
   const y=small?(G.touch?40:104):108;ctx.font="700 24px 'Chakra Petch'";ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.7)';const tt='⏱ '+fmtTime(run.echoResult?run.echoResult.t:run.echoTime);ctx.strokeText(tt,W/2,y);ctx.fillStyle='#ffd36b';ctx.fillText(tt,W/2,y);
-  ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#c9d2e0';const ms=run.echo.mods.map(k=>ECHO_MODS[k].n).join(' · ')||'No modifiers';ctx.fillText('RIFT ECHO '+roman(run.echo.tier+1)+' · ×'+echoMult(run.echo.mods).toFixed(1)+' · '+ms,W/2,y+18);
+  ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#c9d2e0';const ms=run.echo.mods.map(k=>ECHO_MODS[k].n).join(' · ')||'No modifiers';ctx.fillText(run.echo.secret?'THE FIRST ALPHA':'RIFT ECHO '+roman(run.echo.tier+1)+' · ×'+echoMult(run.echo.mods).toFixed(1)+' · '+ms,W/2,y+18);
 }
 function echoTab(){
   const mods=G.echoMods||(G.echoMods=[]),E=S.echo||{best:{},history:[]},mult=echoMult(mods);
   const modBtns=Object.entries(ECHO_MODS).map(([k,m])=>`<button class="sel ${mods.includes(k)?'on':''}" data-emod="${k}" aria-pressed="${mods.includes(k)}"><span><b>${m.n}</b> <span class="dim" style="font-size:12px">${m.d}</span></span><span class="tag ${mods.includes(k)?'warn':''}">+${Math.round(m.m*100)}%</span></button>`).join('');
-  const cards=BOSSES.map((b,i)=>{const open=S.rifts[i],best=E.best[i];
-    return `<div class="card era-modern"><div class="row"><h3 style="font-family:Cinzel;color:${b.color}">${b.n}</h3><span class="tag">Echo ${roman(i+1)}</span></div>${open?`<p class="dim" style="font-size:13px">The rift remembers. Its alpha returns 40% tougher, straight into the arena, after a 3-second countdown.</p><p class="ui">${best?`Best score <b>${best.score.toLocaleString()}</b> · fastest <b>${fmtTime(best.bestTime)}</b><br><span class="dim" style="font-size:12px">${best.mods.length?best.mods.map(k=>ECHO_MODS[k].n).join(', '):'No modifiers'}</span>`:'<span class="dim">Not cleared yet. First clear pays +3 bonus Rift Cores.</span>'}</p><button class="btn rift" data-echo="${i}">Enter Echo ${roman(i+1)} · ×${mult.toFixed(1)}</button>`:`<p class="dim">Seal Rift ${roman(i+1)} to unlock its echo.</p><button class="btn" disabled>Locked</button>`}</div>`}).join('');
+  const cards=BOSSES.map((b,i)=>{const open=i<3?!!S.rifts[i]:!!S.story.colossus,best=E.best[i];
+    return `<div class="card era-modern"><div class="row"><h3 style="font-family:Cinzel;color:${b.color}">${i===3&&!open?'???':b.n}</h3><span class="tag">Echo ${roman(i+1)}</span></div>${open?`<p class="dim" style="font-size:13px">The rift remembers. Its alpha returns 40% tougher, straight into the arena, after a 3-second countdown.</p><p class="ui">${best?`Best score <b>${best.score.toLocaleString()}</b> · fastest <b>${fmtTime(best.bestTime)}</b><br><span class="dim" style="font-size:12px">${best.mods.length?best.mods.map(k=>ECHO_MODS[k].n).join(', '):'No modifiers'}</span>`:'<span class="dim">Not cleared yet. First clear pays +3 bonus Rift Cores.</span>'}</p><button class="btn rift" data-echo="${i}">Enter Echo ${roman(i+1)} · ×${mult.toFixed(1)}</button>`:`<p class="dim">${i<3?'Seal Rift '+roman(i+1)+' to unlock its echo.':'A fourth signal, frozen somewhere in time.'}</p><button class="btn" disabled>Locked</button>`}</div>`}).join('');
   const top=E.history.slice().sort((a,b)=>b.score-a.score).slice(0,10);
   const hist=top.length?`<div class="scroll"><table class="lb"><thead><tr><th>#</th><th>Alpha</th><th>Time</th><th>Score</th><th>Modifiers</th></tr></thead><tbody>${top.map((h,i)=>`<tr><td>${i+1}</td><td>${BOSSES[h.tier].n}</td><td>${fmtTime(h.time)}</td><td>${h.score.toLocaleString()}</td><td class="dim">${h.mods.map(k=>ECHO_MODS[k].n).join(', ')||'None'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="dim">No echo clears yet. Seal a rift, then come back here.</p>';
   const mast=Object.keys(BASES).map(k=>{const l=masteryLv(k),x=(S.mastery||{})[k]||0,lo=MASTERY[l-1],hi=MASTERY[l]||lo+1;return statRow(BASES[k].n,'Lv '+l+(l>=5?' ★':''),l>=5?1:(x-lo)/(hi-lo),'#ffd36b')}).join('');
@@ -1688,7 +1712,7 @@ async function initShared(){
   try{db.collection('echo').limit(500).onSnapshot(snap=>{
       const docs=[];
       for(const d of snap.docs){const v=d.data()||{},name=cleanName(v.name)||'Warden',best={};
-        for(const t of['0','1','2']){const en=validEntry(v.best&&typeof v.best==='object'?v.best[t]:null);if(en)best[t]=en}
+        for(const t of['0','1','2','3']){const en=validEntry(v.best&&typeof v.best==='object'?v.best[t]:null);if(en)best[t]=en}
         docs.push({id:d.id,name,best});
         if(d.id===SB.uid){SB.mine={name,best};if(!SB.name&&cleanName(v.name)){SB.name=name;saveName()}}}
       SB.docs=docs;if(!snap.metadata||!snap.metadata.fromCache)clearTimeout(timer);SB.state='live';renderShared()},
@@ -1715,7 +1739,7 @@ function sharedHtml(){
   if(SB.uid&&!SB.readOnly)head=`<div class="row" style="justify-content:flex-start;gap:8px;margin:6px 0 4px"><label class="ui" for="lbName">Your name</label><input id="lbName" maxlength="16" autocomplete="nickname" value="${esc(SB.name)}" placeholder="Pick a name"><button class="btn sm" data-lbname>Save</button></div>${SB.name?'':'<p class="ui" style="color:var(--forge);font-size:13px">Pick a name so friends know whose run is whose. Until then you post as “Warden”.</p>'}`;
   else head=`<p class="dim" style="font-size:13px">${SB.uid?'Your access level lets you view the board, but not post to it.':'Sign in to post your own runs. You can still view the board.'}</p>`;
   const status=SB.state==='loading'?'<p class="dim">Loading the shared board…</p>':SB.state==='slow'?'<p class="dim">Can’t reach the shared board yet. It will appear when the connection answers.</p>':SB.state==='error'?'<p class="dim">The shared board is unavailable right now. Your runs are still saved on this device.</p>':'';
-  const tables=[0,1,2].map(t=>{const rows=SB.docs.filter(d=>d.best[t]).map(d=>Object.assign({id:d.id,name:d.name},d.best[t])).sort((a,b)=>b.score-a.score||a.time-b.time).slice(0,10);
+  const tables=[0,1,2,3].filter(t=>t<3||S.story.colossus||SB.docs.some(d=>d.best[t])).map(t=>{const rows=SB.docs.filter(d=>d.best[t]).map(d=>Object.assign({id:d.id,name:d.name},d.best[t])).sort((a,b)=>b.score-a.score||a.time-b.time).slice(0,10);
     return `<h3 style="font-family:Cinzel;color:${BOSSES[t].color};margin-top:14px">Echo ${roman(t+1)} · ${BOSSES[t].n}</h3>${rows.length?`<div class="scroll"><table class="lb"><thead><tr><th>#</th><th>Player</th><th>Time</th><th>Score</th><th>Weapon</th><th>Modifiers</th></tr></thead><tbody>${rows.map((r,i)=>`<tr${r.id===SB.uid?' class="me"':''}><td>${i+1}</td><td>${esc(r.name)}${r.id===SB.uid?' <span class="tag good">you</span>':''}</td><td>${fmtTime(r.time)}</td><td>${r.score.toLocaleString()}</td><td>${r.weapon?esc(BASES[r.weapon].n):'—'}</td><td class="dim">${r.mods.map(k=>esc(ECHO_MODS[k].n)).join(', ')||'None'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="dim" style="font-size:13px">No shared clears yet. Be the first.</p>'}`}).join('');
   return head+status+(SB.state==='live'||SB.docs.length?tables:'');
 }
@@ -1777,10 +1801,54 @@ function pollPad(){
   PAD.prev=Object.assign(cur,{ay});
 }
 
+// ================= secret boss: the Rime Colossus (First Alpha)
+function updColossus(b,dt,A,dx,dy){
+  b.vy=Math.min(1200,b.vy+GRAV*dt);
+  const confine=()=>{b.x=clamp(b.x,A.x0+b.hw+40,A.x1-b.hw-10)};
+  if(!b.p2&&b.hp<b.maxHp*.5){b.p2=true;b.armor=Math.max(.1,b.armor-.45);b.spd*=1.5;b.stun=1.2;b.state='chase';banner('SHELL SHATTERED','The First Alpha is exposed, and faster',2.4);burst(b.x,b.y,'#e8faff',60,420,1,5,700);shake(16);sfx('boom')}
+  if(b.stun>0){b.stun-=dt;b.vx*=Math.pow(.01,dt);moveBody(b,dt);confine();return}
+  b.st-=dt;b.dir=dx>0?1:-1;b.face=Math.atan2(dy,dx);
+  if((b.hp<b.maxHp*.7&&!b.sum1)||(b.hp<b.maxHp*.35&&!b.sum2)){if(!b.sum1)b.sum1=true;else b.sum2=true;for(let i=0;i<2;i++){const e=mkEnemy('wraith',clamp(b.x+(i?160:-160),A.x0+60,A.x1-60),b.y-160);e.aggro=true;M.enemies.push(e);burst(e.x,e.y,'#bff0ff',12)}ring(b.x,b.y,b.r+60,'#bfefff',.5)}
+  if(b.p2){b.blz=(b.blz===undefined?1.6:b.blz)-dt;if(b.blz<=0){b.blz=1.5;const x=clamp(P.x+rand(-200,200),A.x0+40,A.x1-40);M.proj.push({x,y:A.top-30,vx:rand(-60,60),vy:420,r:7,dmg:9,from:'e',kind:'ice',life:3})}}
+  const fast=b.p2?.7:1;let want=0;
+  switch(b.state){
+    case 'chase':want=b.dir*b.spd;if(Math.abs(dx)<b.hw+P.hw+24&&Math.abs(dy)<b.hh+P.hh&&b.st<=.8){b.state='stomp';b.wt=.8*fast}else if(b.st<=0){const r=Math.random();if(r<.4){b.state='spikes';b.wt=.5;b.spN=b.p2?5:3}else if(r<.75){b.state='breath';b.wt=.8*fast}else{b.state='stomp';b.wt=.9*fast}}break;
+    case 'spikes':b.wt-=dt;if(b.wt<=0){for(let i=0;i<b.spN;i++){const x=clamp(P.x+(i-(b.spN-1)/2)*90+rand(-15,15),A.x0+30,A.x1-30);M.spikes.push({x,t:.75+i*.08,life:.4})}sfx('over');b.state='chase';b.st=rand(2,3)*fast}break;
+    case 'breath':b.wt-=dt;if(b.wt<=0){const a=Math.atan2(P.y-(b.y-b.hh*.5),P.x-b.x);for(let i=-3;i<=3;i++)M.proj.push({x:b.x+b.dir*b.hw*.8,y:b.y-b.hh*.5,vx:Math.cos(a+i*.1)*420,vy:Math.sin(a+i*.1)*420,r:6,dmg:b.dmg*.45,from:'e',kind:'ice',life:2});sfx('shoot');b.state='chase';b.st=rand(2,3)*fast}break;
+    case 'stomp':b.wt-=dt;if(b.wt<=0){const fy=b.y+b.hh;for(const sg of[-1,1])M.waves.push({x:b.x+sg*b.hw,y:fy,vx:sg*480,life:1.4,dmg:b.dmg*.8});ring(b.x,fy,140,'#bfefff',.4,6);burst(b.x,fy,'#e8faff',30,380,.5,3,600);shake(14);sfx('boom');if(Math.abs(dx)<b.hw+P.hw+30&&Math.abs(dy)<b.hh+P.hh)hurtPlayer(b.dmg,Math.atan2(b.y-P.y,b.x-P.x),'melee');b.state='chase';b.st=rand(2,3.2)*fast}break;
+  }
+  if(b.state!=='chase')b.vx*=Math.pow(.001,dt);else b.vx+=(want-b.vx)*Math.min(1,dt*5);
+  moveBody(b,dt);confine();
+  if(b.state==='chase'&&overlapsPlayer(b,-6))hurtPlayer(b.dmg*.5,Math.atan2(b.y-P.y,b.x-P.x),'melee');
+}
+function updSpikes(dt){if(!M.spikes||!M.spikes.length||!M.arena)return;const fy=M.arena.floor;
+  for(const sp of M.spikes){sp.t-=dt;if(sp.t<=0&&!sp.fired){sp.fired=true;burst(sp.x,fy-20,'#e8faff',10,220,.4,3,500);sfx('clank')}
+    if(sp.fired){sp.life-=dt;if(!sp.hit&&!P.dead&&Math.abs(P.x-sp.x)<P.hw+18&&P.y+P.hh>fy-130){sp.hit=true;hurtPlayer(14,-Math.PI/2,'melee');P.vy=-520}}}
+  M.spikes=M.spikes.filter(sp=>!sp.fired||sp.life>0)}
+function drawSpikes(){if(!M.spikes||!M.arena)return;const fy=M.arena.floor;
+  for(const sp of M.spikes){if(!sp.fired){const a=.25+.35*Math.abs(Math.sin(G.time*14));ctx.fillStyle=SET.contrast?`rgba(255,225,77,${a+.2})`:`rgba(190,240,255,${a})`;ctx.fillRect(sp.x-20,fy-6,40,6)}
+    else{const k=Math.min(1,(.4-sp.life)*8);ctx.fillStyle='#dff6ff';ctx.beginPath();ctx.moveTo(sp.x-20,fy);ctx.lineTo(sp.x-7,fy-120*k);ctx.lineTo(sp.x,fy-64*k);ctx.lineTo(sp.x+8,fy-132*k);ctx.lineTo(sp.x+20,fy);ctx.closePath();ctx.fill();ctx.strokeStyle='#8fd0f0';ctx.lineWidth=1.5;ctx.stroke()}}}
+function drawColossus(b,c,t){
+  ctx.scale(b.dir,1);const hw=b.hw,hh=b.hh,st=Math.abs(b.vx)>10?Math.sin(t*5):0,body=b.flash>0?'#fff':b.p2?'#3d5d7e':'#6fa8cf';
+  ctx.fillStyle='#2f4c6c';ctx.strokeStyle='#14263a';ctx.lineWidth=3;for(const lx of[-hw*.6+st*6,hw*.18-st*6]){ctx.fillRect(lx,hh*.2,hw*.42,hh*.8);ctx.strokeRect(lx,hh*.2,hw*.42,hh*.8)}
+  ctx.fillStyle=body;ctx.beginPath();ctx.moveTo(-hw,hh*.3);ctx.lineTo(-hw*.8,-hh*.8);ctx.lineTo(hw*.7,-hh*.95);ctx.lineTo(hw,hh*.3);ctx.closePath();ctx.fill();ctx.strokeStyle='#14263a';ctx.lineWidth=3.5;ctx.stroke();
+  if(!b.p2){ctx.fillStyle='rgba(255,255,255,.6)';for(const[x,y,sc]of[[-.5,-.5,1],[0,-.72,1.3],[.4,-.3,1],[-.2,0,.8]]){ctx.beginPath();ctx.moveTo(x*hw-10*sc,y*hh+14*sc);ctx.lineTo(x*hw,y*hh-24*sc);ctx.lineTo(x*hw+10*sc,y*hh+14*sc);ctx.fill()}}
+  else{ctx.strokeStyle='#bfefff';ctx.lineWidth=2;for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(0,-hh*.35);ctx.lineTo(Math.cos(i*1.3)*hw*.8,-hh*.35+Math.sin(i*1.3)*hh*.6);ctx.stroke()}ctx.fillStyle=`rgba(192,96,255,${.6+.3*Math.sin(t*6)})`;ctx.beginPath();ctx.arc(0,-hh*.35,17,0,TAU);ctx.fill()}
+  ctx.fillStyle=body;ctx.fillRect(hw*.42,-hh*1.25,hw*.58,hh*.46);ctx.strokeStyle='#14263a';ctx.lineWidth=3;ctx.strokeRect(hw*.42,-hh*1.25,hw*.58,hh*.46);ctx.fillStyle=b.state==='breath'?'#ffffff':'#7fe0ff';ctx.fillRect(hw*.76,-hh*1.1,9,6);
+  const arm=b.state==='stomp'?-1.3+Math.min(1,(.9-(b.wt||0))*2)*1.7:Math.sin(t*2)*.2;ctx.save();ctx.translate(hw*.55,-hh*.6);ctx.rotate(arm);ctx.fillStyle='#4f7da3';ctx.fillRect(-11,0,22,hh*.95);ctx.strokeStyle='#14263a';ctx.lineWidth=3;ctx.strokeRect(-11,0,22,hh*.95);ctx.restore();
+}
+function secretClear(b){
+  ring(b.x,b.y,460,'#e8faff',1.4,8);burst(b.x,b.y,'#e8faff',90,520,1.5,5);burst(b.x,b.y,'#c060ff',40,400,1.2,4);shake(24);sfx('boom');stinger('seal');
+  S.story.colossus=true;S.schem.rime=true;run.bag.core=(run.bag.core||0)+5;run.bag.amber=(run.bag.amber||0)+4;gainXP(300);
+  run.echoResult={t:run.echoTime,score:0,newBest:false,first:true,cores:5};
+  banner('THE FIRST ALPHA FALLS','The oldest rift collapses. Recalling in 4s…',4);
+  run.closing=true;run.extractT=4;P.inv=99;for(const en of M.enemies)if(!en.dead){en.dead=true;burst(en.x,en.y,en.color,10)}save();
+}
+
 // ================= hub UI
 function costHtml(c){return Object.entries(c).map(([k,v])=>`<span class="cost ${(S.bank[k]||0)>=v?'ok':'no'}"><i style="background:${RES[k].c}"></i>${v} ${RES[k].n}</span>`).join('')}
 function objective(){
-  const t=S.rifts.indexOf(false);if(t<0)return 'All rifts sealed. Rift Echoes are open: replay the alphas with modifiers and chase a better score.';
+  const t=S.rifts.indexOf(false);if(t<0)return S.story.colossus?'All rifts sealed, the First Alpha included. Chase Echo scores and master every weapon.':'All rifts sealed. But Varn has picked up something old and cold in the Glacial Age\u2019s Frozen Caves. Rift Echoes are open too.';
   const heavy=S.weapons.some(w=>w.base!=='sword'||w.res);
   if(t===0){
     if(!S.intel[0])return 'Scout the Modern Ruins: run and swing east to the rift arena at the far end and let your rig scan the Rift Maw. Recall (R) if outmatched.';
@@ -1856,7 +1924,7 @@ function tabBody(){
   if(G.tab==='fab'){
     const items=[...Object.entries(MODS).map(([k,m])=>({k,...m})),{k:'buckler',...BUCKLER}];
     return `<p class="dim">Future tech, fabricated from Far-Future salvage. Each needs its schematic, found in data caches (deeper schematics appear at higher depth).</p><div class="grid">${items.map(m=>{const have=m.k==='buckler'?S.buckler:S.mods[m.k],sch=S.schem[m.k];
-      return `<div class="card"><div class="row"><h3>${m.n}</h3>${have?'<span class="tag good">Fabricated</span>':sch?'<span class="tag warn">Schematic</span>':`<span class="tag bad">${m.k==='amber'?'Schematic: amber shrine, Glacial Age':'No schematic · Depth '+roman(m.depth)}</span>`}</div><p class="dim">${m.desc}</p><p class="ui" style="font-size:13px">⚡ ${m.power} power${m.heat!==undefined?' · 🔥 '+m.heat+' heat':''} · wt ${m.weight}</p><div>${costHtml(m.cost)}</div>${have?'':`<button class="btn chrono" data-fab="${m.k}" ${sch&&canAfford(m.cost)?'':'disabled'}>Fabricate</button>`}</div>`}).join('')}</div>`;
+      return `<div class="card"><div class="row"><h3>${m.n}</h3>${have?'<span class="tag good">Fabricated</span>':sch?'<span class="tag warn">Schematic</span>':`<span class="tag bad">${m.k==='amber'?'Schematic: amber shrine, Glacial Age':m.k==='rime'?'Schematic: ???':'No schematic · Depth '+roman(m.depth)}</span>`}</div><p class="dim">${m.desc}</p><p class="ui" style="font-size:13px">⚡ ${m.power} power${m.heat!==undefined?' · 🔥 '+m.heat+' heat':''} · wt ${m.weight}</p><div>${costHtml(m.cost)}</div>${have?'':`<button class="btn chrono" data-fab="${m.k}" ${sch&&canAfford(m.cost)?'':'disabled'}>Fabricate</button>`}</div>`}).join('')}</div>`;
   }
   if(G.tab==='rig'){
     return `<p class="dim">Upgrade the prototype chrono-rig with rift cores harvested from rift creatures.</p><div class="grid">${RIG.map(u=>{const l=S.rig[u.k],maxed=l>=u.max,c=maxed?null:u.cost(l);
@@ -1873,7 +1941,7 @@ $('hub').addEventListener('click',e=>{
   if(ds.tab){G.tab=ds.tab;renderHub();return}
   if(ds.replay){playScene(ds.replay,null,true);return}
   if(ds.emod){const m=G.echoMods||(G.echoMods=[]);const i=m.indexOf(ds.emod);if(i>=0)m.splice(i,1);else m.push(ds.emod);renderHub();return}
-  if(ds.echo!==undefined){S.report=null;save();startRun('modern',{tier:+ds.echo,mods:(G.echoMods||[]).slice()});return}
+  if(ds.echo!==undefined){S.report=null;save();startRun(+ds.echo===3?'ice':'modern',{tier:+ds.echo,mods:(G.echoMods||[]).slice()});return}
   if(ds.jump){S.report=null;save();startRun(ds.jump);return}
   if(ds.act==='title'){showTitle();return}
   if(ds.equip!==undefined){S.equipped=+ds.equip;save();renderHub();return}
