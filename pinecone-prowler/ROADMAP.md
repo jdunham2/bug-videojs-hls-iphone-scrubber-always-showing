@@ -326,5 +326,16 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Friendship scrapbook: a 📒 button on the map shows every friend you've met with a portrait, hearts, birthday and favourite foods.
 - 2 new den items, 8 badges. Save format v28.
 
-## Possible next prompt (Slice 29, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 29: Mysteries and legends**. 1) A legendary creature hunt across all regions with footprints, sightings and a final photo. 2) A haunted lighthouse night mystery in Port Aurora. 3) A secret underground cave network linking the valley, desert and jungle. 4) A detective notebook that collects clues for every mystery. 5) Hidden rooms behind bookshelves in some homes. Keep everything working, save format v29 with migration, and test in a headless browser.
+## Done — Slice 29: Mysteries and legends + more people and quests
+- The legend of the Glimmerstag, a stag made of starlight:
+  - **Hoofprints:** glowing prints are hidden in 6 regions (Whispering Woods, Frostpine Pass, the Red Canyon, the jungle ruins, Sunfall Isle and the Cloudtop Isles). Each one gives a clue and a brief shimmering sighting.
+  - **The photo:** with all 6 found, go to the clearing below the Snow Peaks summit at night to photograph the Glimmerstag, for 3,000 coins and a glowing stag statue.
+- The haunted lighthouse (Port Aurora, at night): a green ghost light and moaning. Search around the lighthouse for 3 clues (wet boots, a harmonica, a green lantern), then name the culprit in your detective notebook from four suspects. Wrong guesses are allowed.
+- The Glowstone Caves: secret entrances in the valley, the Red Canyon and the jungle ruins lead to a glowing cave hub. Tunnels between entrances you've found let you travel underground between all three regions. Inside: crystals (gems, once a day), glowcap mushrooms (a new ingredient with a glowing cave stew recipe) and an ancient painting of the Glimmerstag.
+- Hidden rooms: homes now have a bookshelf. In some homes (Granny Beth, Old Tom, Professor Nimbus, Old Prospector Pete and about one in five others) an odd book swings the shelf open to a secret room with a treasure chest (coins and antiques: a crystal ball, a gramophone, an old map).
+- Detective notebook: a 🔎 button on the map tracks every mystery's clues and progress, and is where you name the lighthouse culprit.
+- More people and quests: 8 new characters (Folklorist Wren, Spelunker Dee, Librarian Opal, Mail carrier Rosie, Sculptor Hugo, Twins Ada & Ida, Ghost-tour guide Vesper, Old miner Abe) and 8 new quests: The Glimmerstag, Deep Down, Behind the Books, Special Delivery, Crystal Vision, Kite Chase, Ghost Light and Spooky Stories.
+- 5 new den items, 6 badges. Save format v29.
+
+## Possible next prompt (Slice 30, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 30: Grand finale tour**. 1) A "world tour" quest chain that visits every region with a special task in each. 2) A museum hall of fame showing your biggest achievements. 3) Rare golden variants of fish, gems and animals to find. 4) A town festival where every friend you've made comes to Pinewick at once. 5) An epilogue credits sequence with stats from your whole adventure. Keep everything working, save format v30 with migration, and test in a headless browser.
