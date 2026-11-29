@@ -223,5 +223,21 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Storm-at-sea rescue: after Round the Bay, Admiral Kestrel sends you after the lost fishing boat Little Gull. The storm darkens the sea, adds rain and pushes your boat around. Follow the beacon signal meter, reach the boat, and tow it back to the pier within 3 minutes for 4,000 coins and the crew's signed lifebuoy.
 - 5 new den treasures, 11 new badges. Save format v21.
 
-## Possible next prompt (Slice 22, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 22: Snow peaks and sky**. 1) A far-north mountain range reached by a winding pass road, with a ski resort town and a gondola. 2) Hot-air balloon rides that float over the whole world map, with photo spots. 3) A yeti cousin character with a multi-part friendship story. 4) Ice fishing derby and dog-sled races. 5) An avalanche rescue mission. Keep everything working, save format v22 with migration, and test in a headless browser.
+## Done — Slice 22: Snow peaks and sky + every building has an inside + talk to everyone
+- Doors fixed: Moss now walks straight in when he pushes into any door (hold up for a moment), and walks out by stepping onto the EXIT mat. Every door has a small bobbing ▲ marker. (Before, doors only worked with E and many buildings had no door, so walking into them just bumped a wall.)
+- Every building can be entered:
+  - Shared home, shop, office and lobby rooms are dressed up per building, each with its own resident or keeper.
+  - New doors: about 120 houses, shops, cafés and offices across Big City, Port Aurora and Frostpine, plus the valley's lakeside cottage, ridge cabin and bird hide.
+  - Homes give a snack once a day, offices pay 25 coins for filing once a day, and shops and cafés sell snacks.
+  - Places that used to pop a menu (rest stops, car dealers, train stations, hotel, police HQ, restaurant, city hall, tailor, Skyline Tower, Aurora's dealer, mall, inn, market, airport and air charter) now open into a room, and the old menu is at the counter.
+- Talk to everyone: every person in the valley can be talked to (when disguised; otherwise they scream), and so can the pedestrians walking around Big City and Port Aurora.
+- Frostpine Pass: a winding road north from the Long Road (about 2,500 ft), going from grass to deep snow, with snowy pines. It leads to Frostpine, a ski town of 9 buildings: Frostpine Lodge (sleep and cocoa), Ski Patrol HQ, Cocoa Corner, Alpine Outfitters (honey) and homes. There's also a frozen lake, sled-dog kennels, a balloon field, mountains on the skyline and four townsfolk.
+- The gondola to the Snow Peaks summit (15 coins once, then free), with moving cabins.
+- Hot-air balloon rides (200 coins) from Pinewick to Frostpine or back. You float over the den, lake, campground, woods, town, ski hill and the pass. Press E or 📷 at 7 photo spots to save real screenshots to the photo book.
+- Yuki the yeti cousin, a 5-part friendship story: honey, the town lights at night, an ice-derby win, a balloon ride, and then a snow globe and 2,500 coins.
+- Ice fishing derby (tap the hole whose bobber dips; 45 s; beat three rivals for 400 coins and a trophy) and dog-sled race (steer, hold MUSH using stamina, dodge trees; 350 coins and a trophy for 1st).
+- Avalanche rescue: Chief Sven sends you up the slopes in the snow with a beacon meter to dig out 3 buried skiers in 150 s. You get 3,000 coins and an avalanche beacon the first time, then a 400-coin daily drill.
+- 4 new den items, 9 new badges. Save format v22.
+
+## Possible next prompt (Slice 23, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 23: Desert and canyon**. 1) A southern desert reached by a dusty road, with a canyon, an oasis town and cactus gardens. 2) Off-road dune buggy you can buy, with a canyon rally race. 3) A fossil dig with a dinosaur skeleton to assemble for the museum. 4) A desert night sky with constellations to photograph and a stargazing guide. 5) A lost-explorer rescue in a sandstorm. Keep everything working, save format v23 with migration, and test in a headless browser.
