@@ -304,5 +304,17 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Fixes: going to the sky no longer marks the jungle as discovered or brings the jungle mist along.
 - 2 new den items, 10 badges. Save format v26.
 
-## Possible next prompt (Slice 27, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 27: Neighbours and seasons**. 1) Neighbours who visit your den and leave gifts, plus a mailbox with letters from friends you've made. 2) Better graphics for the valley's own buildings (diner, store, clinic, lodge) to match the new city look. 3) A garden at the den where you plant herbs, berries and pumpkins that grow over days. 4) A town calendar with birthdays for every named friend. 5) A cooking contest at the Pinewick fair judged on your best recipes. Keep everything working, save format v27 with migration, and test in a headless browser.
+## Done — Slice 27: Neighbours and seasons
+- Fix: walking into a building no longer gets Moss stuck. In 8 rooms (diner, store, clinic, Bait & Tackle, town hall, diner kitchen, and the shared office and lobby rooms), Moss appeared right on top of a potted plant, booth or desk. Every room now keeps a clear walkway from the door to the counter, Moss is moved to an open spot if he ever arrives inside furniture, and a safety check nudges him free if he's ever stuck for more than half a second. Checked automatically for all 21 rooms.
+- Neighbour visits: on some days a neighbour or friend (Birchwood residents, Baker Hazel, Fisher Finn and others) waits outside your den from 9 AM to 6 PM with a gift: food, coins or seeds.
+- Letters from faraway friends: once you've met them, Yuki, Mayor Rook, Admiral Kestrel, Professor Bones, Chief Mako, Old Pirate Pete and others send letters to your den mailbox, sometimes with coins, snacks or seeds tucked inside. (The existing friendship letters still arrive too.)
+- Den garden: 4 plots and a seed box beside the den. Herb seeds take 1 day, berries 2 and pumpkins 3; water once a day (rain counts) and harvest. Pumpkins are a new pot ingredient with 2 new recipes (pumpkin pie and pumpkin soup).
+- Calendar: a 📅 button on the map shows all 28 days of the year with birthdays for 56 named friends and every event (holidays, the fair, the city festival, meteor showers and seasonal events). Give a newer friend any snack on their birthday for a thank-you and 80 coins.
+- Cooking contest at the Pinewick fair (day 28, 9 AM to 6 PM): serve up to 3 cooked dishes. Judges score taste, variety and the judge's favourite dish of the day against three rivals; 1st gets 1,000 coins and a blue ribbon for the den.
+- Graphics and seasons:
+  - **Valley buildings:** the original buildings (shack, ranger station, diner, store, post office, golf club, bait shop, lodge, clinic, police, arcade, town hall) get the new look, with roof trim, door awnings, door lamps with a night glow, flower planters, hanging baskets, benches and chimney smoke.
+  - **Seasonal decorations:** every home and building changes with the seasons, with snow on roofs and icicles in winter, pumpkins in autumn and flowers in spring.
+- 6 new badges. Save format v27.
+
+## Possible next prompt (Slice 28, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 28: Pets and pals**. 1) Adopt more pets (a kitten, a raccoon, a duck) that follow you and help find things. 2) A pet show at the fair. 3) Invite friends to dinner at your den and cook for them. 4) A treehouse you can build next to the den, room by room. 5) A friendship scrapbook with every friend's portrait and favourite things. Keep everything working, save format v28 with migration, and test in a headless browser.
