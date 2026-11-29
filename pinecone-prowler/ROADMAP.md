@@ -481,7 +481,7 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - **Papa Moose Pizza**, whose delivery job is 3 houses in 120 seconds: 150 coins each plus speed tips. It also sells pizza.
   - **Willow Furniture Outlet**: grandfather clock, pinball machine, beanbag, lava lamp, rainbow rug.
 - **New jobs:**
-  - **Bellhop at the Grand Hotel** (Big City): carry bags for **1,000 coins every press**. Click or mash E/Space as fast as you like. The job is hidden until you type staff code **1234** at the front desk.
+  - **Bellhop at the Grand Hotel** (Big City): carry bags for **1,000 coins every press**. Click or mash E/Space as fast as you like. The job is hidden until you type staff code **1234** at the front desk, and it locks again whenever you leave the hotel.
   - **Window washing** at Skyline Tower: tap smudges for 25 coins each in 25 seconds.
   - **Dog walking** in the city park: lead 3 pups past 3 flags in 90 seconds (350 coins).
   - **Pizza delivery** (above).
@@ -532,5 +532,26 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - The haunted house opens only in autumn, and counts double then.
 - 6 badges, 1 place. Save format v36.
 
-## Possible next prompt (Slice 37, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 37: Under the sea**. 1) A submarine you can buy and pilot below the waves off Port Aurora. 2) An underwater city with fish NPCs, shops and quests. 3) Coral reefs to explore with treasure chests and pearls. 4) A giant friendly whale you can ride. 5) A deep-sea creature photo album. Keep everything working, save format v37 with migration, and test in a headless browser.
+## Done — Slice 37: Under the sea (+ unique store stock, hotel code re-locks)
+- **Submarine:** buy one at Nautilus Subs by the far Port Aurora pier (12,000).
+  - Dive into **the Coral Deep**, a whole new underwater region with sun rays, kelp forests, drifting bubbles and a dark abyss to the east.
+  - Drive back to the glowing light column to surface. You can't get out of the sub in open water.
+- **Coral reefs:** 4 reefs full of coral. Drive over sunken treasure chests (120–420 coins, refill daily) and oysters (60% chance of a pearl).
+- **Coralia**, a city under a glass dome:
+  - Dock at the airlock to walk around.
+  - Fish folk to chat with: Octavia the octopus, Old Shelly the turtle, Puff the pufferfish, Captain Crabbs.
+  - Coral Café (kelp salad, bubble tea, coral cake), the Pearl Exchange (sell pearls or trade them for a ship in a bottle or a pearl lamp), Mayor Finnegan's Shell, and the Deep-Sea Photo Lab.
+- **Mayor's quests:** recover the Golden Trident from the darkest reef (1,500 coins and a trident for the trophy room), then cheer up Bluebell the whale (1,000).
+- **Bluebell the whale:** a giant blue whale who swims the open water. Pull up beside her to climb on her back for a ride.
+- **Deep-sea album:** press **P** in the sub to photograph 8 creatures (anglerfish, moon jellyfish, giant squid, sea turtle, seahorse, manta ray, reef octopus, lantern shrimp). Completing it gives 3,000 coins and a trophy.
+- **Every store sells different things:** each named shop and café has its own themed stock.
+  - Corner Deli (giant pickles), Sweet Tooth Candy (lollipops, gummies, chocolate), Fresh Market, Toy Chest (toy train, rubber duck, paper crown), Flower Power (sunflowers, bonsai).
+  - Book Nook: 5 funny books to read; collect 3 and a book stack appears in the cabin.
+  - Hat Rack: top hat, cowboy hat, bobble beanie, party hat and paper crown. Moss wears hats when he has no outfit on.
+  - Cafés: coffee, muffins, croissants, bagels, scones, tea, cake.
+  - Unnamed stores get their own random mix.
+- **Grand Hotel:** the staff code locks again as soon as you leave, so you re-enter 1234 each visit.
+- 8 badges, 3 places, 10 new items. Save format v37.
+
+## Possible next prompt (Slice 38, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 38: Space camp**. 1) A rocket launch site in the desert where Moss trains as an astronaut (mini-games). 2) Blast off to a moon base with low-gravity bouncing. 3) Moon rocks, craters and a lost rover to repair. 4) Alien critters to befriend and photograph. 5) A space shop and a cosmic trophy for the cabin. Keep everything working, save format v38 with migration, and test in a headless browser.
