@@ -629,7 +629,7 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - **🆘 Help, I'm stuck!** button by the Menu button: moves Moss to the nearest safe spot in the same area (room door, dome airlock, or the cabin as a last resort).
 - **Save safety:**
   - Automatic rolling backups (up to 4, every ~4 minutes and before restores or new games).
-  - Settings → **💾 Saves & backups**: restore any backup, make a **compressed save code** (gzip, so big saves stay short), copy it, download a save file, or load from a code or file.
+  - Settings → **💾 Saves & backups**: restore any backup, make a **compressed save code** (gzip, so big saves stay short), copy it, download a save file (through the artifact's downloads permission inside claude.ai), or load from a code or file.
   - **New game** asks "Start over?" when a save exists, and backs it up first.
 - 2 badges. Save format v40.
 
