@@ -287,5 +287,22 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Fixes: the volcano lookout no longer hijacks the Whispering Woods lookout tower, and every Sunfall door, X and sign is on dry land.
 - 2 new snacks, 1 outfit, 8 den items, 10 badges. Save format v25.
 
-## Possible next prompt (Slice 26, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 26: Sky high**. 1) A floating sky island reached by hot-air balloon upgrade, with cloud bridges. 2) A weather-control machine puzzle on the sky island. 3) A pilot licence and stunt-flying challenges with the seaplane. 4) A space observatory with a meteor-shower night event. 5) A photo album "journal" that sorts every photo by region. Keep everything working, save format v26 with migration, and test in a headless browser.
+## Done — Slice 26: Sky high + more people, quests, cooking, homes and better graphics
+- Better graphics:
+  - **Homes:** every home is redrawn with siding, a shingled roof, a gable window, a chimney with drifting smoke, a panelled door with a porch light, shuttered windows with curtains and flower boxes, flowerbeds, and a warm glow at night.
+  - **Town and city buildings:** every building in Big City, Port Aurora, Frostpine, Sandy Springs and Sunfall is redrawn with a roof parapet, framed windows with sills and reflections, lit windows at night, curtains and flower boxes on homes, striped awnings and display windows on shops and cafés, glass fronts on offices, door frames with lamps, rooftop AC units, water towers and blinking antennas, and a name sign on every shop.
+  - **Room interiors:** shared rooms now have curtains plus framed pictures and a clock (homes), whiteboards and charts (offices), sale banners and goods (shops), and chandeliers (lobbies).
+- Birchwood Lane: a new street of 6 walk-in houses off the Long Road east of Pinewick. Each has a garden, path, mailbox and picket fence, and a named resident outside to chat with (Mrs. Maple, Mr. Okonkwo, Granny Beth, Lars Svenson, Lucia Rivera and Old Tom).
+- More people: 18 new characters across the world (Baker Hazel, Fisher Finn, Gardener Olive, Street artist Jules, Keeper Ingo, Ice sculptor Tove, Prospector Jeb, Botanist Priya, Captain Moira, the Birchwood neighbours and three sky folk).
+- 10 new side quests: Bake Sale, Fancy Fish, Herb Garden, Mural Tour, Sky Tart, Turquoise Fever, Jungle Feast, Under the Weather, Star Catcher and Welcome Wagon.
+- More to find, cook and eat: wild herb patches in 10 places and cloudberry bushes in the sky. Six new pot ingredients (herbs, honey, mango, coconut, prickly pear, cloudberry) and 10 new recipes (20 in all), from herb-crusted fish to sky-high pie.
+- The Cloudtop Isles: buy a sky burner upgrade for the hot-air balloon (5,000) and fly up to three floating islands joined by fluffy cloud bridges, with drifting clouds, waterfalls spilling off the edges and a balloon ride home.
+  - **Weather machine:** a gear puzzle where each lever turns its gear and the next. Fix it, then make the whole world sunny or rainy (snowy in winter) whenever you like.
+  - **Space Observatory:** photograph the Moon, Saturn, Jupiter and Mars. On meteor-shower nights (the 4th night of each week), shooting stars streak across the sky everywhere, and a tap-the-meteors mini-game pays for photos (15+ wins a meteorite).
+- Pilot licence and stunt flying: seaplane owners take a ring-course licence test at Aurora Air Charter, then Bronze, Silver and Gold stunt courses (Gold gives golden pilot wings).
+- Photo journal: a 📖 button on the map opens your photos sorted by region. Photos now remember where they were taken, and the album holds up to 36.
+- Fixes: going to the sky no longer marks the jungle as discovered or brings the jungle mist along.
+- 2 new den items, 10 badges. Save format v26.
+
+## Possible next prompt (Slice 27, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 27: Neighbours and seasons**. 1) Neighbours who visit your den and leave gifts, plus a mailbox with letters from friends you've made. 2) Better graphics for the valley's own buildings (diner, store, clinic, lodge) to match the new city look. 3) A garden at the den where you plant herbs, berries and pumpkins that grow over days. 4) A town calendar with birthdays for every named friend. 5) A cooking contest at the Pinewick fair judged on your best recipes. Keep everything working, save format v27 with migration, and test in a headless browser.
