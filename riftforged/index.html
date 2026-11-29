@@ -86,6 +86,11 @@ kbd{font:700 12px 'Chakra Petch',sans-serif;background:#1e2636;border:1px solid 
 .sbox .hint{font:600 12px 'Chakra Petch',sans-serif;color:var(--dim);margin-top:8px}
 .choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 @media (max-width:600px){.sbox{gap:12px;padding:12px}.sbox .pt{flex-basis:54px;height:54px}.sbox .tx{font-size:15px}}
+.scroll{overflow-x:auto}
+.lb{width:100%;border-collapse:collapse;font:600 13px 'Chakra Petch',sans-serif}
+.lb th,.lb td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.lb th{color:var(--dim);font-weight:600}
+.lb td:last-child{white-space:normal;min-width:140px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b1f2c;border:1px solid var(--forge);color:#fff;padding:10px 16px;border-radius:8px;font:700 14px 'Chakra Petch',sans-serif;z-index:20;pointer-events:none;transition:opacity .3s}
 .hidden{display:none!important}
 .touchnote{display:none}
@@ -181,7 +186,7 @@ const TSTYLE={
 
 // ================= save
 const SAVE_KEY='riftforged-save-v1';
-function newSave(){return{bank:{core:0,part:0,salvage:0,steel:2,meteor:0,silver:0,plasma:0,grav:0,nanite:0,amber:0,ivory:0},weapons:[{base:'sword',res:false}],equipped:0,mods:{},slots:[null,null],buckler:false,bucklerOn:false,schem:{},techs:{},rig:{power:0,blink:0,hp:0},rifts:[false,false,false],buried:[],intel:[false,false,false],ammo:12,stats:{runs:0,kills:0,deaths:0},report:null,tutorialDone:false,story:{seen:[],aldric:0,aldricGift:false,aldricBlade:false,duel1:false,duel2:false,spared:0,firstEra:{}}};}
+function newSave(){return{bank:{core:0,part:0,salvage:0,steel:2,meteor:0,silver:0,plasma:0,grav:0,nanite:0,amber:0,ivory:0},weapons:[{base:'sword',res:false}],equipped:0,mods:{},slots:[null,null],buckler:false,bucklerOn:false,schem:{},techs:{},rig:{power:0,blink:0,hp:0},rifts:[false,false,false],buried:[],intel:[false,false,false],ammo:12,stats:{runs:0,kills:0,deaths:0},report:null,tutorialDone:false,mastery:{},echo:{best:{},history:[]},story:{seen:[],aldric:0,aldricGift:false,aldricBlade:false,duel1:false,duel2:false,spared:0,firstEra:{}}};}
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}}
 function load(){try{const s=localStorage.getItem(SAVE_KEY);if(!s)return null;const o=JSON.parse(s);const base=newSave();const r=Object.assign(base,o,{bank:Object.assign(base.bank,o.bank||{}),rig:Object.assign(base.rig,o.rig||{})});if(o.tutorialDone===undefined)r.tutorialDone=true;return r}catch(e){return null}}
 let S=newSave();
@@ -196,6 +201,7 @@ function weaponStats(){
   const mods=S.slots.filter(m=>m&&S.mods[m]);
   const s={base:w.base,name:(w.res?'Resonant ':'')+b.n,type:b.type,dmg:b.dmg,wind:b.wind,rec:b.rec,range:b.range,arc:b.arc,kb:b.kb,res:w.res,mods,weight:b.weight,power:0,heatPer:0};
   if(w.res)s.dmg*=1.4;
+  const ml=masteryLv(w.base);s.mlv=ml;s.dmg*=1+.04*(ml-1);if(ml>1)s.name+=' · Lv'+ml;
   for(const m of mods){const d=MODS[m];s.weight+=d.weight;s.power+=d.power;s.heatPer+=d.heat}
   if(S.buckler&&S.bucklerOn){s.weight+=BUCKLER.weight;s.power+=BUCKLER.power}
   const has=m=>mods.includes(m);
@@ -501,30 +507,30 @@ function mkEnemy(type,x,y){const t=ETYPES[type],dm=1+(depth()-1)*.35;const e=Obj
 function mkBoss(tier,x,floorY){const b=BOSSES[tier];return Object.assign({},b,{boss:true,tier,x,y:floorY-b.hh-(b.fly?200:0),vx:0,vy:0,hp:b.hp,maxHp:b.hp,kin:0,state:'chase',st:2,sumCd:8,ascCd:12,asc:0,stun:0,air:false,aggro:false,poise:b.hp*.15,maxPoise:b.hp*.15,flash:0,face:Math.PI,dir:-1,biteCd:0,cdir:-1,hitP:false,wave:0,dead:false,fall:false,onGround:false})}
 
 // ================= run lifecycle
-function startRun(era){
+function startRun(era,echo){
   if(G.scene)endScene(true);
-  if(era==='tutorial')genTutorial();else genMap(era);G.ws=weaponStats();
+  if(era==='tutorial')genTutorial();else if(echo)genEchoArena(echo.tier);else genMap(era);G.ws=weaponStats();
   P={x:M.spawn.x,y:M.spawn.y,hw:11,hh:19,r:14,vx:0,vy:0,hp:maxHp(),maxHp:maxHp(),face:0,dir:1,atk:null,charge:0,charging:false,blinkCd:0,grapCd:0,grap:null,inv:1,heat:0,over:0,buck:0,blocking:false,ammo:S.ammo,shootCd:0,hist:[],histT:0,dig:null,hurt:0,onGround:false,coyote:0,jbuf:0,dropT:0,safe:{x:M.spawn.x,y:M.spawn.y},safeT:0,runT:0,sx:1,sy:1,lastMove:0,lastX:0};
-  run={era,bag:{},paradox:0,recall:0,extractT:0,closing:false,kills:0,witnessT:0};
+  run={era,bag:{},paradox:0,recall:0,extractT:0,closing:false,kills:0,witnessT:0,echo:echo||null};
   cam={x:P.x,y:P.y};G.mode='play';G.paused=false;G.intelShow=null;G.intelShown=false;timers.length=0;G.hitstop=0;
   $('hub').classList.add('hidden');$('title').classList.add('hidden');$('dlg').classList.add('hidden');
-  if(era==='tutorial')banner('TEST RANGE','Calibrating your chrono-rig · Esc to skip training',3);else banner(ERA[era].n,ERA[era].year+' · Depth '+roman(depth())+' · head east →');sfx('blink');
-  G.radio=null;G.radioQ=[];storyRunStart(era);
+  if(echo)banner('RIFT ECHO',BOSSES[echo.tier].n+' · '+(echo.mods.length?echo.mods.map(k=>ECHO_MODS[k].n).join(' · '):'no modifiers'),3);else if(era==='tutorial')banner('TEST RANGE','Calibrating your chrono-rig · Esc to skip training',3);else banner(ERA[era].n,ERA[era].year+' · Depth '+roman(depth())+' · head east →');sfx('blink');
+  G.radio=null;G.radioQ=[];if(echo)applyEcho(echo);else storyRunStart(era);
 }
 function endRun(kind){
   const bagTxt=bagSummary(run.bag);
   let msg;
-  if(kind==='recall'||kind==='rift'){for(const k in run.bag)S.bank[k]=(S.bank[k]||0)+run.bag[k];msg=kind==='rift'?'Rift sealed. The zone stabilizes. Deeper time jumps unlocked (Depth '+roman(depth())+').':'Chrono-recall successful.'}
+  if(kind==='recall'||kind==='rift'||kind==='echo'){for(const k in run.bag)S.bank[k]=(S.bank[k]||0)+run.bag[k];msg=kind==='echo'?('Rift Echo cleared in '+fmtTime(run.echoResult.t)+' · score '+run.echoResult.score.toLocaleString()+(run.echoResult.newBest?' · new best!':'')+(run.echoResult.first?' · first-clear bonus':'')):kind==='rift'?'Rift sealed. The zone stabilizes. Deeper time jumps unlocked (Depth '+roman(depth())+').':'Chrono-recall successful.'}
   else if(kind==='dead'){S.stats.deaths++;msg='You fell. The rig yanked your body back, but everything you carried was lost.'}
   else if(kind==='paradox'){msg='PARADOX COLLAPSE. Too many witnesses saw impossible technology; the timeline spat you out. Carried loot lost.'}
   else msg='Run aborted. Carried loot lost.';
   if(run.era==='tutorial'&&kind==='recall')stinger('complete');
   if(run.era==='tutorial'){S.tutorialDone=true;msg=kind==='recall'?'Training complete. Rig calibrated and your loot is banked. First real target: scout the Rift Maw in 2041.':'Training skipped. First real target: scout the Rift Maw in 2041.'}
   S.ammo=Math.max(P.ammo,kind==='dead'?6:0);S.stats.runs++;S.stats.kills+=run.kills;
-  S.report={msg,bag:(kind==='recall'||kind==='rift')?bagTxt:(bagTxt?'Lost: '+bagTxt:''),kind};
+  S.report={msg,bag:(kind==='recall'||kind==='rift'||kind==='echo')?bagTxt:(bagTxt?'Lost: '+bagTxt:''),kind};
   save();G.mode='hub';P.charging=false;mouse.down=false;
-  if(S.rifts.every(Boolean)){$('hub').classList.add('hidden');playScene('finale',showVictory);return}
-  G.tab=kind==='rift'?'jump':G.tab;showHub();
+  if(kind==='rift'&&run.sealedTier===2&&S.rifts.every(Boolean)){$('hub').classList.add('hidden');playScene('finale',showVictory);return}
+  G.tab=kind==='rift'?'jump':kind==='echo'?'echo':G.tab;showHub();
   const sid=hubSceneFor(kind);if(sid)setTimeout(()=>playScene(sid),350);
 }
 function bagSummary(bag){return RES_ORDER.filter(k=>bag[k]).map(k=>bag[k]+' '+RES[k].n).join(', ')}
@@ -578,8 +584,8 @@ function hitEnemy(e,dmg,o){
   if(e.hp<=0){if(!e.boss&&e.ai!=='none'&&P&&activeMods().includes('amber')&&(o.amberN||0)<4){const n=(o.amberN||0)+1,x=e.x,y=e.y;setTimeoutGame(.12,()=>amberPulse(x,y,n))}killEnemy(e)}
 }
 function killEnemy(e){e.dead=true;burst(e.x,e.y,e.color,22,260,.7,4,600);if(e.boss){bossDown(e);return}
-  if(e.type==='dummy'&&M.gate){for(const[c,r]of M.gate){M.g[r*M.cols+c]=0;burst(c*T+20,r*T+20,'#6dffa8',8,160,.4)}M.gate=[];stinger('forge');banner('GATE OPEN','Heavy hits break what light ones cannot',2.2);sfx('boom')}run.kills++;spawnDrops(e.x,e.y,e.drops)}
-function bossDown(b){
+  if(e.type==='dummy'&&M.gate){for(const[c,r]of M.gate){M.g[r*M.cols+c]=0;burst(c*T+20,r*T+20,'#6dffa8',8,160,.4)}M.gate=[];stinger('forge');banner('GATE OPEN','Heavy hits break what light ones cannot',2.2);sfx('boom')}run.kills++;spawnDrops(e.x,e.y,e.drops);if(e.ai!=='none')gainXP(Math.max(3,Math.round(e.maxHp/8)))}
+function bossDown(b){if(run.echo){echoClear(b);return}gainXP(150);
   ring(b.x,b.y,420,'#ffffff',1.2,8);burst(b.x,b.y,b.color,80,500,1.4,5);shake(22);sfx('boom');
   banner('RIFT SEALED',b.n+' destroyed. Recalling in 4s…',4);
   stinger('seal');run.sealedTier=b.tier;S.rifts[b.tier]=true;run.closing=true;run.extractT=4;P.inv=99;
@@ -624,7 +630,7 @@ function resolveAttack(){
     const range=ws.range*(a.charged?1.12:1);let hits=0;
     for(const e of allTargets()){const d=Math.hypot(e.x-P.x,e.y-P.y);if(d>range+e.r||e.air)continue;const an=Math.atan2(e.y-P.y,e.x-P.x);if(Math.abs(angDiff(an,a.face))>ws.arc/2&&d>e.r+P.r+6)continue;const fl=ws.base==='flail'?(d>range*.55?1.5:.6):1;if(fl>1&&ws.base==='flail')ftext(e.x,e.y-e.hh-26,'TIP!','#ffd08a',12);hitEnemy(e,dmg*fl,{pen,kb:ws.kb*(a.charged?1.5:1)*(fl>1?1.2:.6),ang:an,grav,hammer,charged:a.charged});hits++}
     for(const b of M.brk){if(b.dead)continue;const d=Math.hypot(b.x-P.x,b.y-P.y);if(d>range+b.r)continue;const an=Math.atan2(b.y-P.y,b.x-P.x);if(Math.abs(angDiff(an,a.face))>ws.arc/2&&d>b.r+P.r)continue;hitBreak(b,dmg)}
-    const col=has('phase')?'#3ad6ff':grav?'#5cf0ff':has('rail')?'#ffd08a':ws.res?'#d6b8ff':'#ffffff';
+    const col=has('phase')?'#3ad6ff':grav?'#5cf0ff':has('rail')?'#ffd08a':ws.res?'#d6b8ff':(ws.mlv>=5?'#ffd36b':'#ffffff');
     M.fx.push({type:'swing',x:P.x,y:P.y-4,ang:a.face,arc:ws.arc,range,col,life:.16,max:.16,charged:a.charged,phase:has('phase')});
     if(grav&&hammer&&!hits){let sx=P.x+Math.cos(a.face)*range*.7,sy=P.y+Math.sin(a.face)*range*.7;if(P.onGround)sy=P.y+P.hh-6;shock(sx,sy,120,dmg*.5,null)}
   }else{
@@ -635,6 +641,7 @@ function resolveAttack(){
 }
 function inputDir(){return{x:(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),y:(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)}}
 function blink(){
+  if(run.echo&&run.echo.mods.includes('noblink')){if(P.blinkCd<=0){ftext(P.x,P.y-30,'BLINK OFFLINE','#ff6070',12);P.blinkCd=.5}return}
   if(P.blinkCd>0||P.dead)return;
   const id=inputDir();const a=(id.x||id.y)?Math.atan2(id.y,id.x):(Math.cos(P.face)>=0?0:Math.PI);
   const sx=P.x,sy=P.y;let L=0;
@@ -790,7 +797,7 @@ function update(dt){
   for(let i=timers.length-1;i>=0;i--){timers[i].t-=dt;if(timers[i].t<=0){const f=timers[i].f;timers.splice(i,1);f()}}
   updPlayer(dt);
   for(const e of M.enemies)if(!e.dead)updEnemy(e,dt);
-  if(M.boss&&!M.boss.dead)updBoss(M.boss,dt);
+  if(M.boss&&!M.boss.dead)updBoss(M.boss,dt*(run.echo&&run.echo.mods.includes('frenzy')?1.25:1));
   const live=M.enemies.filter(e=>!e.dead&&!e.air&&!e.pinned);
   for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){const a=live[i],b=live[j];const dx=b.x-a.x;if(Math.abs(dx)<a.hw+b.hw-4&&Math.abs(b.y-a.y)<a.hh+b.hh){const p=(a.hw+b.hw-4-Math.abs(dx))/2*Math.sign(dx||1);a.x-=p*.5;b.x+=p*.5;if(hitSolid(a))a.x+=p*.5;if(hitSolid(b))b.x-=p*.5}}
   updProj(dt);updWaves(dt);updPick(dt);updNPC(dt);updZones(dt);
@@ -800,7 +807,7 @@ function update(dt){
   M.enemies=M.enemies.filter(e=>!e.dead);M.brk=M.brk.filter(b=>!b.dead);
   if(G.banner){G.banner.life-=dt;if(G.banner.life<=0)G.banner=null}
   if(!G.radio&&G.radioQ.length){G.radio=G.radioQ.shift();G.radio.life=G.radio.dur;sfx('ui')}if(G.radio){G.radio.life-=dt;if(G.radio.life<=0)G.radio=null}
-  storyTick(dt);
+  storyTick(dt);echoTick(dt);
   if(G.intelShow){G.intelShow.life-=dt;if(G.intelShow.life<=0)G.intelShow=null}
   G.shake=Math.max(0,G.shake-dt*30);G.zoomP=Math.max(0,G.zoomP-dt*.35);G.warnT=Math.max(0,G.warnT-dt);
   if(M.arena&&M.boss&&!M.boss.dead&&!run.warned&&P.x>M.arena.x0-700){run.warned=true;G.warnT=3.2;banner('⚠ WARNING','Alpha rift signature ahead: '+M.boss.n+'. Check your HP and heat.',3.2);sfx('over')}
@@ -810,7 +817,7 @@ function update(dt){
   cam.x=M.w<W?M.w/2:clamp(cam.x,W/2,M.w-W/2);cam.y=M.h<H?M.h/2:clamp(cam.y,H/2,M.h-H/2);
   if(run.era==='medieval'){run.paradox=Math.max(0,run.paradox-dt*3.5);run.witnessT=Math.max(0,run.witnessT-dt)}
   if(run.recall>0&&!P.dead){run.recall+=dt;if(run.recall>=2.5){run.recall=0;endRun('recall');return}}
-  if(run.closing){run.extractT-=dt;if(run.extractT<=0){endRun('rift');return}}
+  if(run.closing){run.extractT-=dt;if(run.extractT<=0){endRun(run.echo?'echo':'rift');return}}
   G.prompt=null;if(!P.dead)for(const it of M.inter){if(it.used)continue;if(Math.abs(it.x-P.x)<it.r+30&&Math.abs(it.y-P.y)<60){G.prompt=it;break}}
   if(P.dig){if(G.prompt!==P.dig.it)P.dig=null;else{P.dig.t+=dt;if(Math.random()<.3)burst(P.dig.it.x,P.dig.it.y+10,'#8a6a45',2,90,.4,3,500);if(P.dig.t>=1.6){finishDig(P.dig.it);P.dig=null}}}
   const b=M.boss;
@@ -916,6 +923,7 @@ function fireAt(e,a){const laser=e.proj==='laser',s=laser?540:350;M.proj.push({x
 function bossShot(b,a,s=300,r=8){M.proj.push({x:b.x+Math.cos(a)*b.r*.8,y:b.y+Math.sin(a)*b.r*.8,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r,dmg:b.dmg*.6,from:'e',kind:'energy',life:4})}
 function updBoss(b,dt){
   b.flash=Math.max(0,b.flash-dt);
+  if(run.echo&&G.time<run.echoT0)return;
   const A=M.arena,dx=P.x-b.x,dy=P.y-b.y,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
   if(!b.aggro){if(P.x>A.x0+80&&!P.dead){b.aggro=true;banner(b.n,'Alpha rift creature · Rift '+roman(b.tier+1));bossRadio(b);b.st=1.5;b.state='chase'}else return}
   if(P.dead)return;
@@ -1295,7 +1303,7 @@ function drawWorldExtras(){
 function wrapLines(t,mw){const words=t.split(' '),out=[];let line='';for(const w of words){const test=line?line+' '+w:w;if(ctx.measureText(test).width>mw&&line){out.push(line);line=w}else line=test}if(line)out.push(line);return out}
 function drawHUDExtras(small){
   let nextY=150;
-  drawStoryHUD(small);
+  drawStoryHUD(small);drawEchoHUD(small);
   if(M.tips){const c=Math.floor(P.x/T),tp=M.tips.find(t=>c>=t.c0&&c<=t.c1);if(tp){const txt=G.touch?tp.t2:tp.t,fs=small?14:16;ctx.font=`700 ${fs}px 'Chakra Petch'`;const maxw=Math.min(W-32,620),lines=wrapLines(txt,maxw-28),tw=Math.min(maxw,Math.max(...lines.map(l=>ctx.measureText(l).width))+40),h=26+lines.length*(fs+4),y=(small||W/2-tw/2<285)?148:76;
     ctx.fillStyle='rgba(6,14,20,.88)';ctx.fillRect(W/2-tw/2,y,tw,h);ctx.strokeStyle='#6dffa8';ctx.lineWidth=1;ctx.strokeRect(W/2-tw/2+.5,y+.5,tw-1,h-1);
     ctx.textAlign='center';ctx.fillStyle='#6dffa8';ctx.font="700 11px 'Chakra Petch'";ctx.fillText('TRAINING '+tp.n+' / 6',W/2,y+15);ctx.fillStyle='#fff';ctx.font=`700 ${fs}px 'Chakra Petch'`;lines.forEach((l,i)=>ctx.fillText(l,W/2,y+33+i*(fs+4)));nextY=y+h+10}}
@@ -1517,7 +1525,7 @@ function storyRunStart(era){
   if(lvl){spawnRival(lvl);radio('varn',lvl===1?"Warden, there's a second chrono-signature in this era. It's her. Ahead of you.":"Kestrel's here again, and her rig's running hotter. Careful.",6)}
 }
 function spawnRival(lvl){let s=null,best=-1;for(let i=0;i<24;i++){const c=floorSpot(Math.floor(M.cols*.3),Math.floor(M.cols*(M.era==='medieval'?.68:.5)));if(!c)continue;const dmin=M.npcs.reduce((m,n)=>Math.min(m,Math.abs(n.x-c.x)),1e9);if(dmin>best){best=dmin;s=c}if(dmin>900)break}if(!s)return;const e=mkEnemy('kestrel',s.x,s.y-21);e.rival=true;e.lvl=lvl;e.cd={bolt:1,blink:2,teth:4};if(lvl>1){e.hp*=1.3;e.maxHp=e.hp;e.dmg*=1.3;e.spd*=1.1}M.enemies.push(e);M.rival=e}
-function rivalDefeated(e){e.defeated=true;e.stun=99;e.vx=0;e.wind=0;run.kills++;ftext(e.x,e.y-e.hh-30,'KESTREL YIELDS','#ff8a3d',18);shake(8);
+function rivalDefeated(e){gainXP(80);e.defeated=true;e.stun=99;e.vx=0;e.wind=0;run.kills++;ftext(e.x,e.y-e.hh-30,'KESTREL YIELDS','#ff8a3d',18);shake(8);
   setTimeoutGame(.7,()=>{if(P.dead)return;playScene(e.lvl===1?'duel1end':'duel2end',()=>{S.story[e.lvl===1?'duel1':'duel2']=true;save();for(let i=0;i<6;i++)M.fx.push({type:'ghost',x:e.x,y:e.y-i*14,life:.4,max:.4});burst(e.x,e.y,'#ff8a3d',30,260,.6);sfx('blink');e.dead=true;M.rival=null})})}
 function hubSceneFor(kind){const seen=S.story.seen;
   if(run.era==='tutorial')return seen.includes('tutorialDone')?null:'tutorialDone';
@@ -1550,13 +1558,15 @@ function updRival(e,dt){
       else{const n=L2?3:1;for(let i=0;i<n;i++){const a=Math.atan2(dy,dx)+(i-(n-1)/2)*.12;M.proj.push({x:e.x+Math.cos(a)*16,y:e.y-4+Math.sin(a)*16,vx:Math.cos(a)*720,vy:Math.sin(a)*720,r:4,dmg:e.dmg*.8,from:'e',kind:'bolt',life:1.6})}sfx('bolt')}}
     moveBody(e,dt);return}
   const sees=los(e.x,e.y-6,P.x,P.y);
-  if(Math.abs(dx)<66&&Math.abs(dy)<54&&e.atkCd<=0){e.wind=L2?.22:.3;e.act='slash';e.atkCd=L2?.7:.95}
-  else if(d>170&&d<600&&e.cd.bolt<=0&&sees){e.wind=.35;e.act='bolt';e.cd.bolt=L2?1.5:2.2}
+  if(e.lastAct===undefined)e.lastAct=G.time;
+  if(Math.abs(dx)<66&&Math.abs(dy)<54&&e.atkCd<=0){e.wind=L2?.22:.3;e.act='slash';e.atkCd=L2?.7:.95;e.lastAct=G.time}
+  else if(d>170&&d<600&&e.cd.bolt<=0&&sees){e.wind=.35;e.act='bolt';e.cd.bolt=L2?1.5:2.2;e.lastAct=G.time}
+  else if(G.time-e.lastAct>2){e.lastAct=G.time;rivalBlinkNear(e,dx)}
   else if(e.cd.teth<=0&&d>220&&d<460&&sees){e.cd.teth=L2?5:7;P.grap=null;P.vx=-Math.sign(dx)*720;P.vy=-280;M.fx.push({type:'line',x1:e.x,y1:e.y-6,x2:P.x,y2:P.y,col:'#ff8a3d',life:.3,max:.3});ftext(P.x,P.y-40,'YANKED BY KESTREL','#ff8a3d',14);sfx('zip')}
   else if(e.cd.blink<=0&&(d<80||(d>400&&Math.random()<.02))){e.cd.blink=L2?2.2:3.2;const ox=e.x,oy=e.y;e.x=P.x+Math.sign(dx||1)*110;e.y=P.y;if(hitSolid(e)){e.x=ox;e.y=oy}else{for(let i=0;i<5;i++)M.fx.push({type:'ghost',x:ox+(e.x-ox)*i/5,y:oy+(e.y-oy)*i/5,life:.3,max:.4});sfx('blink')}}
   const want=Math.abs(dx)>60?e.dir*e.spd:(Math.abs(dx)<36?-e.dir*e.spd*.6:0);
   if(want&&e.onGround&&wallAhead(e,Math.sign(want)))e.vy=-680;
-  if(e.onGround&&dy<-80&&Math.abs(dx)<260&&Math.random()<dt*2)e.vy=-700;
+  if(e.onGround&&dy<-45&&Math.abs(dx)<260&&Math.random()<dt*3)e.vy=-700;
   e.vx+=(want-e.vx)*Math.min(1,dt*(e.onGround?10:3));const ox0=e.x;moveBody(e,dt);
   e.stuckT=(want&&Math.abs(e.x-ox0)<want*dt*.25*Math.sign(want))?(e.stuckT||0)+dt:0;
   if(e.stuckT>.9||(!sees&&d<500&&(e.stuckT||0)>.4)||d>950||e.y>M.h+50){e.stuckT=0;rivalBlinkNear(e,dx)}
@@ -1583,10 +1593,72 @@ function drawStoryHUD(small){
     ctx.textAlign='left';ctx.fillStyle=c.col;ctx.fillText(c.n.toUpperCase()+' · COMMS',x+56,y+18);ctx.fillStyle='#e8ecf2';ctx.font="500 14px Inter,sans-serif";lines.forEach((l,i)=>ctx.fillText(l,x+56,y+36+i*18));ctx.globalAlpha=1}
 }
 
+// ================= endgame: Rift Echoes + weapon mastery
+const ECHO_MODS={frenzy:{n:'Frenzied',d:'Alpha acts 25% faster',m:.5},brood:{n:'Brood',d:'Starts with minions, summons twice as often',m:.3},armored:{n:'Hardened',d:'+20% alpha armor',m:.4},storm:{n:'Rift Storm',d:'Energy bolts rain from the sky',m:.3},glass:{n:'Glass Rig',d:'Your max HP is halved',m:.6},noblink:{n:'Grounded',d:'Blink-dash offline',m:.4}};
+const MASTERY=[0,100,300,700,1500];
+function masteryLv(b){const x=(S.mastery||{})[b]||0;let l=1;for(let i=1;i<MASTERY.length;i++)if(x>=MASTERY[i])l=i+1;return l}
+function gainXP(n){if(!S.mastery)S.mastery={};const w=S.weapons[S.equipped];if(!w)return;const b=w.base,l0=masteryLv(b);S.mastery[b]=(S.mastery[b]||0)+n;const l1=masteryLv(b);
+  if(l1>l0){G.ws=weaponStats();banner('MASTERY '+roman(l1),BASES[b].n+(l1>=5?' mastered: golden strikes unlocked':' · +4% damage'),2.6);stinger('forge')}}
+const echoMult=mods=>1+mods.reduce((a,k)=>a+ECHO_MODS[k].m,0);
+function fmtTime(t){const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(2)}
+function genEchoArena(tier){
+  const cols=44,rows=30,AF=24,A=2;
+  const m={era:'modern',d:depth(),cols,rows,g:new Uint8Array(cols*rows),zones:[],brk:[],inter:[],npcs:[],enemies:[],pick:[],proj:[],waves:[],fx:[],texts:[],boss:null,arena:null,rift:null,w:cols*T,h:rows*T};M=m;
+  const set=(c,r,v)=>{if(c>=0&&c<cols&&r>=0&&r<rows)m.g[r*cols+c]=v};
+  for(let c=0;c<cols;c++)for(let r=AF;r<rows;r++)set(c,r,10);for(let r=0;r<rows;r++){set(0,r,10);set(cols-1,r,10)}
+  const beam=(c0,len,r)=>{for(let x=c0;x<c0+len;x++)set(x,r,11)},plat=(c0,len,r)=>{for(let x=c0;x<c0+len;x++)if(!m.g[r*cols+x])set(x,r,1)};
+  beam(A+4,7,AF-10);beam(A+16,8,AF-11);beam(A+28,7,AF-10);plat(A+6,5,AF-3);plat(A+26,5,AF-3);plat(A+15,6,AF-6);plat(A+3,5,AF-6);plat(A+30,5,AF-6);plat(A+17,4,AF-8);
+  m.arena={x0:T,x1:(cols-1)*T,floor:AF*T,top:(AF-13)*T};m.rift={x:(A+19)*T,y:(AF-6)*T};
+  m.boss=mkBoss(tier,m.rift.x+240,AF*T);m.spawn={x:5*T,y:AF*T-20};finishMap(m);return m;
+}
+function applyEcho(e){
+  const b=M.boss,mods=e.mods;run.warned=true;run.echoT0=G.time+3;run.echoTime=0;run.stormT=2;
+  b.hp=b.maxHp=b.maxHp*1.4;b.poise=b.maxPoise=b.maxHp*.15;
+  if(mods.includes('armored'))b.armor=Math.min(.9,b.armor+.2);
+  if(mods.includes('glass')){P.maxHp=Math.round(P.maxHp/2);P.hp=P.maxHp}
+  if(mods.includes('brood')){const t=['hound','crawler','spitter'][b.tier],et=ETYPES[t];for(let i=0;i<3;i++){const en=mkEnemy(t,b.x-160+i*110,et.fly?b.y-140:M.arena.floor-et.hh-1);en.aggro=true;en.atkCd=4;M.enemies.push(en)}}
+}
+function echoTick(dt){
+  if(!run.echo||run.closing||G.time<run.echoT0)return;
+  run.echoTime+=dt;const mods=run.echo.mods;
+  if(mods.includes('brood')&&M.boss&&!M.boss.dead)M.boss.sumCd-=dt;
+  if(mods.includes('storm')){run.stormT-=dt;if(run.stormT<=0){run.stormT=2.1;const x=clamp(P.x+rand(-180,180),M.arena.x0+40,M.arena.x1-40);
+    M.proj.push({x,y:M.arena.top-30,vx:0,vy:430,r:8,dmg:10,from:'e',kind:'energy',life:3});M.fx.push({type:'line',x1:x,y1:M.arena.top,x2:x,y2:M.arena.floor,col:'rgba(255,90,90,.5)',life:.6,max:.6})}}
+}
+function echoClear(b){
+  ring(b.x,b.y,420,'#ffffff',1.2,8);burst(b.x,b.y,b.color,80,500,1.4,5);shake(22);sfx('boom');stinger('complete');
+  const e=run.echo,t=run.echoTime,score=Math.round(1000*(1+e.tier*.5)*echoMult(e.mods)*Math.max(.25,90/Math.max(30,t)));
+  if(!S.echo)S.echo={best:{},history:[]};const prev=S.echo.best[e.tier],first=!prev;let newBest=false;
+  if(!prev||score>prev.score){S.echo.best[e.tier]={score,time:t,mods:e.mods.slice(),bestTime:Math.min(t,prev?prev.bestTime:1e9)};newBest=true}else if(t<prev.bestTime)prev.bestTime=t;
+  S.echo.history.unshift({tier:e.tier,time:t,score,mods:e.mods.slice(),date:Date.now()});S.echo.history=S.echo.history.slice(0,20);
+  const cores=1+e.mods.length+(first?3:0);run.bag.core=(run.bag.core||0)+cores;run.bag.part=(run.bag.part||0)+3;gainXP(200);
+  run.echoResult={t,score,newBest,first,cores};
+  banner(newBest?'NEW BEST ECHO':'ECHO CLEARED',fmtTime(t)+' · score '+score.toLocaleString()+(first?' · first-clear bonus':''),4);
+  run.closing=true;run.extractT=4;P.inv=99;for(const en of M.enemies)if(!en.dead){en.dead=true;burst(en.x,en.y,en.color,10)}save();
+}
+function drawEchoHUD(small){
+  if(!run||!run.echo)return;const left=run.echoT0-G.time;ctx.textAlign='center';
+  if(left>0){ctx.font="900 76px Cinzel,serif";ctx.lineWidth=6;ctx.strokeStyle='rgba(0,0,0,.7)';const n=String(Math.ceil(left));ctx.strokeText(n,W/2,H*.48);ctx.fillStyle='#ffd36b';ctx.fillText(n,W/2,H*.48)}
+  const y=small?(G.touch?40:104):108;ctx.font="700 24px 'Chakra Petch'";ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.7)';const tt='⏱ '+fmtTime(run.echoResult?run.echoResult.t:run.echoTime);ctx.strokeText(tt,W/2,y);ctx.fillStyle='#ffd36b';ctx.fillText(tt,W/2,y);
+  ctx.font="600 12px 'Chakra Petch'";ctx.fillStyle='#c9d2e0';const ms=run.echo.mods.map(k=>ECHO_MODS[k].n).join(' · ')||'No modifiers';ctx.fillText('RIFT ECHO '+roman(run.echo.tier+1)+' · ×'+echoMult(run.echo.mods).toFixed(1)+' · '+ms,W/2,y+18);
+}
+function echoTab(){
+  const mods=G.echoMods||(G.echoMods=[]),E=S.echo||{best:{},history:[]},mult=echoMult(mods);
+  const modBtns=Object.entries(ECHO_MODS).map(([k,m])=>`<button class="sel ${mods.includes(k)?'on':''}" data-emod="${k}" aria-pressed="${mods.includes(k)}"><span><b>${m.n}</b> <span class="dim" style="font-size:12px">${m.d}</span></span><span class="tag ${mods.includes(k)?'warn':''}">+${Math.round(m.m*100)}%</span></button>`).join('');
+  const cards=BOSSES.map((b,i)=>{const open=S.rifts[i],best=E.best[i];
+    return `<div class="card era-modern"><div class="row"><h3 style="font-family:Cinzel;color:${b.color}">${b.n}</h3><span class="tag">Echo ${roman(i+1)}</span></div>${open?`<p class="dim" style="font-size:13px">The rift remembers. Its alpha returns 40% tougher, straight into the arena, after a 3-second countdown.</p><p class="ui">${best?`Best score <b>${best.score.toLocaleString()}</b> · fastest <b>${fmtTime(best.bestTime)}</b><br><span class="dim" style="font-size:12px">${best.mods.length?best.mods.map(k=>ECHO_MODS[k].n).join(', '):'No modifiers'}</span>`:'<span class="dim">Not cleared yet. First clear pays +3 bonus Rift Cores.</span>'}</p><button class="btn rift" data-echo="${i}">Enter Echo ${roman(i+1)} · ×${mult.toFixed(1)}</button>`:`<p class="dim">Seal Rift ${roman(i+1)} to unlock its echo.</p><button class="btn" disabled>Locked</button>`}</div>`}).join('');
+  const top=E.history.slice().sort((a,b)=>b.score-a.score).slice(0,10);
+  const hist=top.length?`<div class="scroll"><table class="lb"><thead><tr><th>#</th><th>Alpha</th><th>Time</th><th>Score</th><th>Modifiers</th></tr></thead><tbody>${top.map((h,i)=>`<tr><td>${i+1}</td><td>${BOSSES[h.tier].n}</td><td>${fmtTime(h.time)}</td><td>${h.score.toLocaleString()}</td><td class="dim">${h.mods.map(k=>ECHO_MODS[k].n).join(', ')||'None'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="dim">No echo clears yet. Seal a rift, then come back here.</p>';
+  const mast=Object.keys(BASES).map(k=>{const l=masteryLv(k),x=(S.mastery||{})[k]||0,lo=MASTERY[l-1],hi=MASTERY[l]||lo+1;return statRow(BASES[k].n,'Lv '+l+(l>=5?' ★':''),l>=5?1:(x-lo)/(hi-lo),'#ffd36b')}).join('');
+  return `<p class="dim">Replay sealed rifts against remixed alphas. Stack modifiers to raise the score multiplier; faster clears score more. Every clear pays Rift Cores (more with modifiers) and mastery XP.</p>
+  <div class="grid"><div class="card"><h3>Modifiers · ×${mult.toFixed(1)} score</h3><div class="list">${modBtns}</div></div>${cards}</div>
+  <div class="grid" style="margin-top:14px"><div class="card"><h3>Leaderboard · this device</h3>${hist}</div><div class="card"><h3>Weapon mastery</h3><p class="dim" style="font-size:13px">Kills, alphas, Kestrel and echoes train the frame you carry. Each level: +4% damage. Level 5: golden strikes.</p>${mast}</div></div>`;
+}
+
 // ================= hub UI
 function costHtml(c){return Object.entries(c).map(([k,v])=>`<span class="cost ${(S.bank[k]||0)>=v?'ok':'no'}"><i style="background:${RES[k].c}"></i>${v} ${RES[k].n}</span>`).join('')}
 function objective(){
-  const t=S.rifts.indexOf(false);if(t<0)return 'All rifts sealed.';
+  const t=S.rifts.indexOf(false);if(t<0)return 'All rifts sealed. Rift Echoes are open: replay the alphas with modifiers and chase a better score.';
   const heavy=S.weapons.some(w=>w.base!=='sword'||w.res);
   if(t===0){
     if(!S.intel[0])return 'Scout the Modern Ruins: run and swing east to the rift arena at the far end and let your rig scan the Rift Maw. Recall (R) if outmatched.';
@@ -1600,7 +1672,7 @@ function objective(){
 }
 function showHub(){$('hub').classList.remove('hidden');$('title').classList.add('hidden');$('dlg').classList.add('hidden');renderHub()}
 function renderHub(){
-  const tabs=[['jump','Time Jump'],['loadout','Loadout'],['forge','Forge'],['fab','Fabricate'],['rig','Chrono-Rig'],['codex','Codex']];
+  const tabs=[['jump','Time Jump'],['loadout','Loadout'],['forge','Forge'],['fab','Fabricate'],['rig','Chrono-Rig'],['echo','Rift Echoes'],['codex','Codex']];
   const bank=RES_ORDER.map(k=>`<span class="chip"><i style="background:${RES[k].c}"></i>${S.bank[k]||0} <span class="dim">${RES[k].n}</span></span>`).join('');
   const rep=S.report?`<div class="report"><b class="ui">${S.report.kind==='rift'?'✦ ':''}${S.report.msg}</b>${S.report.bag?`<div class="dim">${S.report.bag}</div>`:''}</div>`:'';
   const sealed=S.rifts.map((r,i)=>`<span class="tag ${r?'good':''}">Rift ${roman(i+1)} ${r?'sealed':'open'}</span>`).join(' ');
@@ -1612,6 +1684,7 @@ function renderHub(){
 function statRow(label,val,p,col){return `<div class="stat"><span>${label}</span><div class="meter"><b style="width:${clamp(p,0,1)*100}%;background:${col}"></b></div><span>${val}</span></div>`}
 function tabBody(){
   const d=depth();
+  if(G.tab==='echo')return echoTab();
   if(G.tab==='jump'){
     const t=S.rifts.indexOf(false),boss=t>=0?BOSSES[t]:null,ws=weaponStats();
     const techy=ws.mods.filter(m=>m!=='sink').length>0||(S.buckler&&S.bucklerOn);
@@ -1636,7 +1709,7 @@ function tabBody(){
   }
   if(G.tab==='loadout'){
     const ws=weaponStats(),cap=powerCap();
-    const weapons=S.weapons.map((w,i)=>`<button class="sel ${i===S.equipped?'on':''}" data-equip="${i}"><span>${w.res?'<b style="color:#d6b8ff">Resonant</b> ':''}${BASES[w.base].n}</span><span class="dim">${BASES[w.base].type==='ranged'?'ranged':'melee'} · wt ${BASES[w.base].weight}</span></button>`).join('');
+    const weapons=S.weapons.map((w,i)=>`<button class="sel ${i===S.equipped?'on':''}" data-equip="${i}"><span>${w.res?'<b style="color:#d6b8ff">Resonant</b> ':''}${BASES[w.base].n}</span><span class="dim">${BASES[w.base].type==='ranged'?'ranged':'melee'} · wt ${BASES[w.base].weight} · <b style="color:#ffd36b">Lv ${masteryLv(w.base)}</b></span></button>`).join('');
     const slots=S.slots.map((m,i)=>`<div class="slot ${m?'filled':''}"><span class="ui">${m?`<b>${MODS[m].n}</b><br><span class="dim" style="font-size:12px">⚡${MODS[m].power} power · 🔥${MODS[m].heat} heat · wt ${MODS[m].weight}</span>`:`<span class="dim">Module slot ${i+1} (empty)</span>`}</span>${m?`<button class="btn sm" data-unslot="${i}">Remove</button>`:''}</div>`).join('');
     const owned=Object.keys(S.mods);
     const modList=owned.length?owned.map(k=>{const inn=S.slots.includes(k);return `<button class="sel ${inn?'on':''}" data-mod="${k}"><span>${MODS[k].n}</span><span class="dim">⚡${MODS[k].power} ${inn?'· installed':''}</span></button>`}).join(''):'<p class="dim">No modules yet. Fabricate them from Far-Future schematics.</p>';
@@ -1646,6 +1719,7 @@ function tabBody(){
     <div class="slot ${S.buckler&&S.bucklerOn?'filled':''}"><span class="ui">${S.buckler?`<b>Thermal Buckler</b> <span class="dim" style="font-size:12px">off-hand · ⚡1 · wt 2</span>`:'<span class="dim">Off-hand: Thermal Buckler (not fabricated)</span>'}</span>${S.buckler?`<button class="btn sm" data-buck>${S.bucklerOn?'Unequip':'Equip'}</button>`:''}</div></div>
     <div class="card"><h3>${ws.name}</h3>
     ${statRow('Power',ws.power+' / '+cap,ws.power/cap,ws.power>cap?'#ff4d6d':'#3ad6ff')}
+    ${(()=>{const l=masteryLv(ws.base),x=(S.mastery||{})[ws.base]||0,lo=MASTERY[l-1],hi=MASTERY[l]||lo+1;return statRow('Mastery','Lv '+l+(l>=5?' ★':' · '+(hi-x)+' XP'),l>=5?1:(x-lo)/(hi-lo),'#ffd36b')})()}
     ${statRow('Damage',Math.round(ws.dmg),ws.dmg/80,'#ff6a5a')}
     ${statRow('Attack time',(ws.wind+ws.rec).toFixed(2)+'s',(ws.wind+ws.rec)/1.4,'#ffb347')}
     ${statRow('Weight',ws.weight,ws.weight/14,'#9fb4c8')}
@@ -1675,6 +1749,8 @@ $('hub').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;sfx('ui');const ds=t.dataset;
   if(ds.tab){G.tab=ds.tab;renderHub();return}
   if(ds.replay){playScene(ds.replay,null,true);return}
+  if(ds.emod){const m=G.echoMods||(G.echoMods=[]);const i=m.indexOf(ds.emod);if(i>=0)m.splice(i,1);else m.push(ds.emod);renderHub();return}
+  if(ds.echo!==undefined){S.report=null;save();startRun('modern',{tier:+ds.echo,mods:(G.echoMods||[]).slice()});return}
   if(ds.jump){S.report=null;save();startRun(ds.jump);return}
   if(ds.act==='title'){showTitle();return}
   if(ds.equip!==undefined){S.equipped=+ds.equip;save();renderHub();return}
