@@ -91,6 +91,8 @@ kbd{font:700 12px 'Chakra Petch',sans-serif;background:#1e2636;border:1px solid 
 .lb th,.lb td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 .lb th{color:var(--dim);font-weight:600}
 .lb td:last-child{white-space:normal;min-width:140px}
+.lb tr.me td{background:rgba(109,255,168,.09)}
+#lbName{font:16px Inter,sans-serif;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#0b0f16;color:var(--ink);width:180px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b1f2c;border:1px solid var(--forge);color:#fff;padding:10px 16px;border-radius:8px;font:700 14px 'Chakra Petch',sans-serif;z-index:20;pointer-events:none;transition:opacity .3s}
 .hidden{display:none!important}
 .touchnote{display:none}
@@ -336,7 +338,7 @@ function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=inne
 addEventListener('resize',resize);resize();
 const keys={};const mouse={x:0,y:0,down:false,rdown:false};
 const GAMEKEYS=['Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
-addEventListener('keydown',e=>{if((G.mode==='play'&&GAMEKEYS.includes(e.code))||(G.scene&&(e.code==='Space'||e.code==='Enter')))e.preventDefault();if(e.repeat)return;keys[e.code]=true;onKey(e.code)});
+addEventListener('keydown',e=>{const tg=e.target;if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA')&&tg.type!=='range'&&tg.type!=='checkbox'){if(e.key==='Enter'&&tg.id==='lbName'){setName(tg.value);renderShared()}return}if((G.mode==='play'&&GAMEKEYS.includes(e.code))||(G.scene&&(e.code==='Space'||e.code==='Enter')))e.preventDefault();if(e.repeat)return;keys[e.code]=true;onKey(e.code)});
 addEventListener('keyup',e=>{keys[e.code]=false;onKeyUp(e.code)});
 cv.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(G.touch&&(Math.abs(e.movementX||0)+Math.abs(e.movementY||0))>2)G.touch=false});
 cv.addEventListener('mousedown',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(e.button===0){mouse.down=true;beginCharge()}if(e.button===2)mouse.rdown=true;if(e.button===1){e.preventDefault();if(G.mode==='play'&&!G.paused)fireGrapple()}});
@@ -1630,7 +1632,7 @@ function echoClear(b){
   const e=run.echo,t=run.echoTime,score=Math.round(1000*(1+e.tier*.5)*echoMult(e.mods)*Math.max(.25,90/Math.max(30,t)));
   if(!S.echo)S.echo={best:{},history:[]};const prev=S.echo.best[e.tier],first=!prev;let newBest=false;
   if(!prev||score>prev.score){S.echo.best[e.tier]={score,time:t,mods:e.mods.slice(),bestTime:Math.min(t,prev?prev.bestTime:1e9)};newBest=true}else if(t<prev.bestTime)prev.bestTime=t;
-  S.echo.history.unshift({tier:e.tier,time:t,score,mods:e.mods.slice(),date:Date.now()});S.echo.history=S.echo.history.slice(0,20);
+  S.echo.history.unshift({tier:e.tier,time:t,score,mods:e.mods.slice(),date:Date.now()});S.echo.history=S.echo.history.slice(0,20);sharedPost(e.tier,{time:t,score,mods:e.mods});
   const cores=1+e.mods.length+(first?3:0);run.bag.core=(run.bag.core||0)+cores;run.bag.part=(run.bag.part||0)+3;gainXP(200);
   run.echoResult={t,score,newBest,first,cores};
   banner(newBest?'NEW BEST ECHO':'ECHO CLEARED',fmtTime(t)+' · score '+score.toLocaleString()+(first?' · first-clear bonus':''),4);
@@ -1652,7 +1654,62 @@ function echoTab(){
   const mast=Object.keys(BASES).map(k=>{const l=masteryLv(k),x=(S.mastery||{})[k]||0,lo=MASTERY[l-1],hi=MASTERY[l]||lo+1;return statRow(BASES[k].n,'Lv '+l+(l>=5?' ★':''),l>=5?1:(x-lo)/(hi-lo),'#ffd36b')}).join('');
   return `<p class="dim">Replay sealed rifts against remixed alphas. Stack modifiers to raise the score multiplier; faster clears score more. Every clear pays Rift Cores (more with modifiers) and mastery XP.</p>
   <div class="grid"><div class="card"><h3>Modifiers · ×${mult.toFixed(1)} score</h3><div class="list">${modBtns}</div></div>${cards}</div>
-  <div class="grid" style="margin-top:14px"><div class="card"><h3>Leaderboard · this device</h3>${hist}</div><div class="card"><h3>Weapon mastery</h3><p class="dim" style="font-size:13px">Kills, alphas, Kestrel and echoes train the frame you carry. Each level: +4% damage. Level 5: golden strikes.</p>${mast}</div></div>`;
+  <div class="grid" style="margin-top:14px"><div class="card"><h3>Shared leaderboard</h3><p class="dim" style="font-size:13px">Everyone you share this game with, best run per player.</p><div id="sharedBoard">${sharedHtml()}</div></div><div class="card"><h3>This device</h3>${hist}</div><div class="card"><h3>Weapon mastery</h3><p class="dim" style="font-size:13px">Kills, alphas, Kestrel and echoes train the frame you carry. Each level: +4% damage. Level 5: golden strikes.</p>${mast}</div></div>`;
+}
+
+// ================= shared leaderboard (artifact db; falls back to device-only)
+const SB={state:'init',db:null,uid:null,docs:[],mine:null,readOnly:false,name:'',q:Promise.resolve(),err:''};
+try{SB.name=localStorage.getItem('riftforged-name')||''}catch(e){}
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cleanName=n=>String(n==null?'':n).replace(/[\u0000-\u001f\u007f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,16);
+function saveName(){try{localStorage.setItem('riftforged-name',SB.name)}catch(e){}}
+function validEntry(e){if(!e||typeof e!=='object')return null;const time=Number(e.time),score=Number(e.score);
+  if(!isFinite(time)||!isFinite(score)||time<=0||time>3600||score<0||score>1e7)return null;
+  const mods=Array.isArray(e.mods)?[...new Set(e.mods.filter(k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(ECHO_MODS,k)))].slice(0,6):[];
+  const weapon=typeof e.weapon==='string'&&Object.prototype.hasOwnProperty.call(BASES,e.weapon)?e.weapon:null;
+  return{time:+time.toFixed(3),score:Math.round(score),mods,weapon,date:isFinite(+e.date)?+e.date:0}}
+async function initShared(){
+  const C=window.claude;if(!C||typeof C.use!=='function'){SB.state='off';renderShared();return}
+  let db=null,user=null;try{[db,user]=await Promise.all([C.use('db'),C.use('user')])}catch(e){}
+  if(!db){SB.state='off';renderShared();return}
+  SB.db=db;try{SB.uid=user?await user.id():null}catch(e){SB.uid=null}
+  if(!SB.uid)SB.readOnly=true;
+  try{if(user&&SB.uid&&(await user.can('data.write'))===false){/* own subtree follows its own rule; a refused write decides */}}catch(e){}
+  SB.state='loading';renderShared();
+  const timer=setTimeout(()=>{if(SB.state==='loading'){SB.state='slow';renderShared()}},10000);
+  try{db.collection('echo').limit(500).onSnapshot(snap=>{
+      const docs=[];
+      for(const d of snap.docs){const v=d.data()||{},name=cleanName(v.name)||'Warden',best={};
+        for(const t of['0','1','2']){const en=validEntry(v.best&&typeof v.best==='object'?v.best[t]:null);if(en)best[t]=en}
+        docs.push({id:d.id,name,best});
+        if(d.id===SB.uid){SB.mine={name,best};if(!SB.name&&cleanName(v.name)){SB.name=name;saveName()}}}
+      SB.docs=docs;if(!snap.metadata||!snap.metadata.fromCache)clearTimeout(timer);SB.state='live';renderShared()},
+    err=>{clearTimeout(timer);SB.state='error';SB.err=(err&&err.code)||'unavailable';renderShared()})}
+  catch(e){clearTimeout(timer);SB.state='error';renderShared()}
+}
+function sharedWrite(){
+  if(!SB.db||!SB.uid||SB.readOnly||!SB.mine)return;
+  const body={name:SB.name||'Warden',best:SB.mine.best,updated:Date.now()};
+  SB.q=SB.q.then(()=>SB.db.doc('echo/'+SB.uid).set(body)).catch(e=>{const c=e&&e.code;if(c==='invalid_argument'||c==='not_granted'||c==='revoked')SB.readOnly=true;SB.err=c||'error';if(c==='quota_exceeded')try{toast('The shared board is full. Ask the game owner to clear old entries.')}catch(x){}renderShared()});
+}
+function sharedPost(tier,rec){
+  if(!SB.db||!SB.uid||SB.readOnly)return;
+  const best=Object.assign({},SB.mine?SB.mine.best:{}),cur=best[tier];
+  const entry={time:+rec.time.toFixed(3),score:Math.round(rec.score),mods:rec.mods.slice(),weapon:(S.weapons[S.equipped]||{}).base||null,date:Date.now()};
+  if(!cur||entry.score>cur.score||(entry.score===cur.score&&entry.time<cur.time)){best[tier]=entry;SB.mine={name:SB.name||'Warden',best};sharedWrite()}
+}
+function setName(n){n=cleanName(n);if(!n)return false;SB.name=n;saveName();if(SB.mine){SB.mine.name=n;sharedWrite()}return true}
+function renderShared(){const el=document.getElementById('sharedBoard');if(!el)return;const f=document.activeElement&&document.activeElement.id==='lbName';el.innerHTML=sharedHtml();if(f){const i=document.getElementById('lbName');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}
+function sharedHtml(){
+  if(SB.state==='init')return '<p class="dim">Connecting…</p>';
+  if(SB.state==='off')return '<p class="dim">The shared board works when Riftforged is opened as the published Claude artifact. Here, only this device’s clears are kept.</p>';
+  let head;
+  if(SB.uid&&!SB.readOnly)head=`<div class="row" style="justify-content:flex-start;gap:8px;margin:6px 0 4px"><label class="ui" for="lbName">Your name</label><input id="lbName" maxlength="16" autocomplete="nickname" value="${esc(SB.name)}" placeholder="Pick a name"><button class="btn sm" data-lbname>Save</button></div>${SB.name?'':'<p class="ui" style="color:var(--forge);font-size:13px">Pick a name so friends know whose run is whose. Until then you post as “Warden”.</p>'}`;
+  else head=`<p class="dim" style="font-size:13px">${SB.uid?'Your access level lets you view the board, but not post to it.':'Sign in to post your own runs. You can still view the board.'}</p>`;
+  const status=SB.state==='loading'?'<p class="dim">Loading the shared board…</p>':SB.state==='slow'?'<p class="dim">Can’t reach the shared board yet. It will appear when the connection answers.</p>':SB.state==='error'?'<p class="dim">The shared board is unavailable right now. Your runs are still saved on this device.</p>':'';
+  const tables=[0,1,2].map(t=>{const rows=SB.docs.filter(d=>d.best[t]).map(d=>Object.assign({id:d.id,name:d.name},d.best[t])).sort((a,b)=>b.score-a.score||a.time-b.time).slice(0,10);
+    return `<h3 style="font-family:Cinzel;color:${BOSSES[t].color};margin-top:14px">Echo ${roman(t+1)} · ${BOSSES[t].n}</h3>${rows.length?`<div class="scroll"><table class="lb"><thead><tr><th>#</th><th>Player</th><th>Time</th><th>Score</th><th>Weapon</th><th>Modifiers</th></tr></thead><tbody>${rows.map((r,i)=>`<tr${r.id===SB.uid?' class="me"':''}><td>${i+1}</td><td>${esc(r.name)}${r.id===SB.uid?' <span class="tag good">you</span>':''}</td><td>${fmtTime(r.time)}</td><td>${r.score.toLocaleString()}</td><td>${r.weapon?esc(BASES[r.weapon].n):'—'}</td><td class="dim">${r.mods.map(k=>esc(ECHO_MODS[k].n)).join(', ')||'None'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="dim" style="font-size:13px">No shared clears yet. Be the first.</p>'}`}).join('');
+  return head+status+(SB.state==='live'||SB.docs.length?tables:'');
 }
 
 // ================= hub UI
@@ -1747,6 +1804,7 @@ function controlsHtml(){return `<div class="keys"><kbd>A / D</kbd><span>Run</spa
 function tryInstall(k){const i=S.slots.indexOf(k);if(i>=0){S.slots[i]=null;return true}const free=S.slots.indexOf(null);if(free<0){toast('Both slots full. Remove a module first.');return false}const prev=[...S.slots];S.slots[free]=k;if(weaponStats().power>powerCap()){S.slots=prev;toast('Not enough rig power. Upgrade the Capacitor Bank.');return false}return true}
 $('hub').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;sfx('ui');const ds=t.dataset;
+  if(t.hasAttribute('data-lbname')){const i=document.getElementById('lbName');if(setName(i?i.value:''))toast('Leaderboard name saved');renderShared();return}
   if(ds.tab){G.tab=ds.tab;renderHub();return}
   if(ds.replay){playScene(ds.replay,null,true);return}
   if(ds.emod){const m=G.echoMods||(G.echoMods=[]);const i=m.indexOf(ds.emod);if(i>=0)m.splice(i,1);else m.push(ds.emod);renderHub();return}
@@ -1786,7 +1844,7 @@ let last=performance.now();
 function frame(now){const dt=Math.min(.033,(now-last)/1000);last=now;try{musicTick(dt)}catch(e){}
   try{if(G.mode==='play'&&!G.paused){if(G.hitstop>0)G.hitstop-=dt;else update(dt)}render()}catch(err){console.error(err)}
   requestAnimationFrame(frame)}
-showTitle();requestAnimationFrame(frame);
+showTitle();requestAnimationFrame(frame);initShared();
 window.__RF={G,get S(){return S},set S(v){S=v},get M(){return M},get P(){return P},get run(){return run},get cam(){return cam},get audio(){return{AC,MASTER,MUS,AUD}},startRun,showHub,endRun,weaponStats};
 }
 </script>
