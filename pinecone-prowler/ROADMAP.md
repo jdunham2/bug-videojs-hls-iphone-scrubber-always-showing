@@ -367,5 +367,25 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Epilogue credits: a scrolling credits sequence with your adventure stats, every friend you've made and every place you explored (map → 🎬, or from the Hall of Fame).
 - 3 new den items, 8 badges. Save format v30.
 
-## Possible next prompt (Slice 31, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 31: Seasons of fun**. 1) A summer water park with slides and a lazy river. 2) Autumn apple orchard with picking and cider pressing. 3) Winter ice-skating rink with figure-skating moves. 4) Spring kite festival with kite designing and flying. 5) A season pass card that tracks seasonal activities and gives rewards. Keep everything working, save format v31 with migration, and test in a headless browser.
+## Done — Slice 31: Seasons of fun
+- **Grabby arm:** when Moss raids a cooler, picnic basket or trash bin, his furry arm reaches out, the lid flips up and he pulls the snack out in his paw. A close-up window pops up for a second showing the arm reaching inside. Apple picking uses the arm too. The "Grabby paws" badge is for 25 grabs.
+- Three new attractions south of the Long Road (about a third of the way to Big City):
+  - **Summer Splash Park:**
+    - The Twister water slide is a steer-and-collect mini-game: dodge left and right down the tube, grabbing rings for coins.
+    - The lazy river refills your stamina.
+    - The snack stand sells fizzy pop.
+    - Closed outside summer.
+  - **Autumn Maple Hill Orchard:**
+    - 10 apple trees change with the seasons: green, then blossom, then red apples, then bare and snowy.
+    - In autumn each tree can be picked once a day.
+    - The Cider Barn press is a mash-left/right cranking game: 3 apples make 1–2 jugs of apple cider, a new food that also makes cider apple pie in the pot.
+  - **Spring Kite Field:**
+    - Design your kite: 4 shapes, main and trim colours, a tail with bows.
+    - Fly it in the daily contest: hold to pull and release to let out, keeping the kite in the drifting golden band through gusts.
+    - Flying points plus design points are scored against 3 rivals. Winning hangs your kite on the den wall.
+- **Winter rink** on frozen Hollowpine Lake: a daily figure-skating show with 6 moves (spin, axel, spiral, camel spin, toe loop, glide). Enter each arrow combo before the timer runs out. 90+ points wins golden skates for the den.
+- **Season pass** (map → 🎟): 10 stamps across the four seasons, also counting the lantern festival, night market and Winter Games. Each finished season pays 500 coins, and the whole year earns a trophy plus 2,000 coins. A new pass starts every year.
+- 3 new den items, 6 badges, 3 new places. Save format v31.
+
+## Possible next prompt (Slice 32, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 32: Moss's road trip**. 1) A drivable camper van you can park anywhere as a mobile den (sleep, cook, stash). 2) Roadside diners and gas stations along every highway with their own snacks to raid. 3) A road-trip scrapbook that collects postcards from each region. 4) Hitchhiking NPCs you can give rides to for coins and stories. 5) A motel chain with rooms to rent in each region. Keep everything working, save format v32 with migration, and test in a headless browser.
