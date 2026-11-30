@@ -8,7 +8,7 @@ const bestBy = stat => alive().slice().sort((a, b) => mstat(b, stat) - mstat(a, 
 const others = m => alive().filter(x => x !== m);
 const STAT_LABEL = { resolve: 'Resolve', melee: 'Melee', ranged: 'Ranged', def: 'Defence' };
 function chk(m, stat, mod) { return { m, stat, p: U.clamp(Math.round(mstat(m, stat) + (mod || 0)), 5, 95) }; }
-function removeMerc(m, why) { m.alive = false; m.left = true; G.roster = G.roster.filter(x => x !== m); addLog(`${m.name} ${why}.`, 'company'); }
+function removeMerc(m, why) { recordLegend(m, why.replace(/^(was |left )/, s => s === 'was ' ? '' : 'Left ') + ` (day ${G.day})`); for (const t of G.towns) if (t.castellan === m.id) t.castellan = null; m.alive = false; m.left = true; G.roster = G.roster.filter(x => x !== m); addLog(`${m.name} ${why}.`, 'company'); }
 function injure(m, name, days, mods) { m.injuries.push({ name, until: G.day + days, mods }); m.hp = Math.min(m.hp, mstat(m, 'mhp')); }
 
 const EVENTS = [

@@ -157,6 +157,7 @@ function canRaiseBanner() { return !!keepTown() && keepLevel() >= 3 && (G.renown
 function raiseBanner() {
   if (!canRaiseBanner()) return false;
   G.indep = true; FACTIONS.player.name = G.company;
+  initPlayerDiplomacy();
   for (const f of MAJOR) changeRep(f, -10);
   addLog(`${G.company} raises its own banner over Greywatch. The great houses take note, and not kindly.`, 'war', true);
   gainRenown(40, 'a banner of your own');
@@ -171,7 +172,8 @@ function captureTown(t) {
   const old = t.owner;
   t.owner = 'player'; t.garrison = 4; t.loyalty = 25; t.board = []; t.siege = null;
   if (G.factions[old]) G.factions[old].lostTowns++;
-  if (MAJOR.includes(old)) { G.rep[old] = Math.min(G.rep[old], -60); }
+  if (MAJOR.includes(old)) { G.rep[old] = Math.min(G.rep[old], -60); if (G.pdiplo) G.pdiplo[old] = 'war'; }
+  ensureRealm(t);
   addLog(`${t.name} has fallen to ${G.company}! Your banner flies over its gate.`, 'war', true);
   gainRenown(30, 'taking a town');
 }
@@ -179,6 +181,7 @@ function captureTown(t) {
 /* ---------- the crisis ---------- */
 function crisisDaily() {
   if (!G.crisisType) G.crisisType = U.pick(['horde', 'plague']);
+  if (G.crisisType === 'none') return;
   if (!G.crisis && G.day === CRISIS_DAY - 10) addLog(G.crisisType === 'horde' ? 'Shepherds flee the northern crags, babbling of drums under the mountain and a tide of orcs.' : 'Travellers speak of a coughing sickness in the south, and of the dead that do not stay down.', 'rumor', true);
   if (!G.crisis && G.day >= CRISIS_DAY) { if (G.crisisType === 'horde') startHorde(); else startPlague(); }
   const C = G.crisis;

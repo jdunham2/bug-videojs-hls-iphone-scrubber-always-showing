@@ -23,8 +23,9 @@ function migrate(g) {
 const Game = {
   speed: 1, slot: 1,
 
-  begin(name, slot) {
+  begin(name, slot, diff, guided) {
     this.slot = slot || this.firstFreeSlot();
+    this.pendingDiff = diff || 'standard'; this.pendingGuided = !!guided;
     newGame(name);
     FACTIONS.player.name = G.company;
     this.buildWorld();
@@ -32,6 +33,7 @@ const Game = {
     UI.side(); UI.hud();
     this.save();
     Tutorial.step();
+    Music.start();
   },
   buildWorld() {
     OW.cam.x = G.player.x; OW.cam.y = G.player.y;
@@ -47,7 +49,7 @@ const Game = {
   },
   firstFreeSlot() { for (let n = 1; n <= SLOTS; n++) if (!this.slotInfo(n)) return n; return 1; },
   hasSave() { for (let n = 1; n <= SLOTS; n++) if (this.slotInfo(n)) return true; return false; },
-  save() { if (!G || G.over) return; try { localStorage.setItem(SLOT_KEY(this.slot), JSON.stringify(G)); } catch (e) { /* storage unavailable */ } },
+  save() { if (!G || (G.over && !(DIFFICULTY[G.diff || 'standard'].ironman))) return; if (G.over) { this.wipe(); return; } try { localStorage.setItem(SLOT_KEY(this.slot), JSON.stringify(G)); } catch (e) { /* storage unavailable */ } },
   load(data, slot) {
     try {
       let raw = data;
@@ -58,7 +60,7 @@ const Game = {
         this.slot = n;
       }
       if (!raw || !raw.towns) return false;
-      G = migrateV3(migrate(raw));
+      G = migrateV4(migrateV3(migrate(raw)));
       FACTIONS.player.name = G.company;
       G.running = false;
       initTerrain();
@@ -76,10 +78,11 @@ const Game = {
     this.save(); return null;
   },
 
-  async fight(p) {
+  async fight(p, initiated) {
     G.running = false;
     G.player.goal = null; G.player.tx = G.player.ty = null;
-    const res = await Battle.start({ party: p });
+    Music.setMode('battle');
+    const res = await Battle.start({ party: p, initiated: initiated !== false });
     const rep = processAftermath(res);
     UI.showAftermath(rep);
     UI.side(); UI.hud();
@@ -94,6 +97,7 @@ const Game = {
       G.player.tx = G.player.ty = null;
       const msgs = arriveTownContracts(t);
       UI.townTab = t.board.length || G.contracts.some(c => c.townId === t.id && c.status === 'done') ? 'board' : 'market';
+      if (t.owner === 'player') UI.townTab = t.kind === 'keep' ? 'keep' : 'rule';
       UI.openTown(t, msgs);
       Tutorial.on('town');
     } else if (enc.party) {
@@ -131,7 +135,7 @@ function processAftermath(res) {
     const row = { m, xp: 0, kills: u.kills, levels: 0 };
     m.battles++; m.kills += u.kills;
     if (u.downed) {
-      let dc = res.victory ? 0.25 : res.retreated ? 0.55 : 0.45;
+      let dc = (res.victory ? 0.25 : res.retreated ? 0.55 : 0.45) * DIFFICULTY[G.diff || 'standard'].death;
       if (hasT(m, 'lucky')) dc -= 0.15;
       if (m.perks.includes('survivor')) dc *= 0.5;
       if (U.chance(Math.max(0.05, dc))) {
@@ -139,6 +143,8 @@ function processAftermath(res) {
         m.alive = false;
         G.fallen.push({ name: m.name, bg: BACKGROUNDS[m.bg].name, level: m.level, day: G.day, where: res.place, battles: m.battles, kills: m.kills });
         G.stats.deaths++;
+        recordLegend(m, `Fell ${res.place} on day ${G.day}`);
+        for (const t of G.towns) if (t.castellan === m.id) t.castellan = null;
       } else {
         const inj = U.pick(INJURIES);
         m.injuries.push({ name: inj.name, until: G.day + U.ri(inj.days[0], inj.days[1]), mods: inj.mods });
@@ -218,6 +224,10 @@ function processAftermath(res) {
   for (const f of MAJOR) if (after[f] !== bf[f]) rep.lines.push(`${FACTIONS[f].name}: standing ${after[f] > bf[f] ? '+' : ''}${after[f] - bf[f]}.`);
   if (res.victory && (res.partyKind === 'camp')) rep.lines.push('The roads nearby are safer. Nearby towns will prosper.');
   if (res.victory) Tutorial.on('battle');
+  if (G.guided) { G.guided = false; rep.lines.push('That was your guided first battle. From here on you are on your own, captain.'); }
+  const qm = questOnBattle(res); if (qm) rep.lines.push(qm);
+  if (res.wagonLost) { for (const g of GOOD_KEYS) G.cargo[g] = Math.floor(G.cargo[g] / 2); G.contra = Math.floor((G.contra || 0) / 2); rep.lines.push('The supply wagon was lost: half your cargo is gone.'); }
+  if (res.objective && res.objective.done) rep.lines.push({ hill: 'You held the high ground and broke them.', standard: 'You cut down their standard-bearer.', gate: 'You broke the gate.', escort: 'The wagon got away safely.' }[res.objective.type]);
   if (res.prisoners && res.prisoners.length) rep.prisoners = { list: res.prisoners, faction: res.faction, decided: false };
   if (res.partyKind === 'garrison' && !res.victory) { const p = partyById(res.partyId); if (p) { const t = townById(p.townId); if (t) t.garrison = Math.max(1, t.garrison - res.kills); removeParty(p); } }
   return rep;
@@ -285,6 +295,8 @@ let _last = performance.now(), _acc = 0;
 function frame(now) {
   const dt = Math.min(250, now - _last); _last = now;
   const inBattle = !e$('battle').hidden;
+  if (G && G.alert && !UI.isOpen() && !inBattle && !G.over) { const a = G.alert; G.alert = null; G.running = false; UI.showAlert(a); }
+  if (G && Music.on) Music.setMode(inBattle ? 'battle' : UI.isOpen() && UI.top() && UI.top().cls === 'town' ? 'town' : 'travel');
   if (G && G.running && !G.over && !UI.isOpen() && !inBattle) {
     _acc += dt * Game.speed;
     while (_acc >= HOUR_MS) {
@@ -316,3 +328,12 @@ function boot() {
   else start(window.claude?.hot?.data ?? null);
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot); else boot();
+
+/* Phase 4 save upgrade: legends, quests, timeline, difficulty. */
+function migrateV4(g) {
+  if (g.v4) return g;
+  g.v4 = true; g.diff = g.diff || 'standard'; g.quests = g.quests || []; g.timeline = g.timeline || { snaps: [], events: [] };
+  g.legends = (g.fallen || []).map((f, i) => ({ id: -1 - i, name: f.name, bg: f.bg, level: f.level, battles: f.battles, kills: f.kills, fate: `Fell ${f.where} on day ${f.day}`, day: f.day, history: [], traits: [] }));
+  if (g.indep) { const prev = G; G = g; initPlayerDiplomacy(); G = prev; }
+  return g;
+}

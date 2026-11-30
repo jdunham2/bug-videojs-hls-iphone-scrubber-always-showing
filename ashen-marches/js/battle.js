@@ -6,7 +6,7 @@
 const BT = {
   grass: { cost: 1, col: '#5d7a3a', h: 0.22 }, road: { cost: 1, col: '#9a8357', h: 0.2 }, forest: { cost: 2, col: '#3f5e2c', h: 0.24 },
   hill: { cost: 2, col: '#8a8a52', h: 0.62 }, mud: { cost: 2, col: '#5f4f36', h: 0.16 }, rock: { cost: 99, col: '#5d7a3a', h: 0.22 },
-  water: { cost: 99, col: '#3b6077', h: 0.06 }, sand: { cost: 2, col: '#cdb47e', h: 0.16 }, rubble: { cost: 2, col: '#7f786b', h: 0.3 }, ruin: { cost: 99, col: '#8b8476', h: 0.24 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 },
+  water: { cost: 99, col: '#3b6077', h: 0.06 }, sand: { cost: 2, col: '#cdb47e', h: 0.16 }, rubble: { cost: 2, col: '#7f786b', h: 0.3 }, ruin: { cost: 99, col: '#8b8476', h: 0.24 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 }, gatec: { cost: 99, col: '#5a3d22', h: 0.24 },
 };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -113,14 +113,15 @@ function unitFromTroop(key, team, faction, extra) {
   const weapon = U.pick(T.weapon), shield = ITEMS[weapon].twoHand ? null : U.pick(T.shield);
   const armor = U.pick(T.armor), helmet = U.pick(T.helmet);
   const look = T.look === 'militia' ? 'militia' : T.look;
-  const doll = Object.assign(newLook(T.kind, look), { weapon, armor, helmet, shield, big: !!T.big });
+  const doll = Object.assign(newLook(T.kind, look), { weapon, armor, helmet, shield, big: !!T.big, mounted: !!T.mounted });
   if (look === 'militia' && faction) doll.tabard = FACTIONS[faction].color;
   const u = {
     id: 'u' + (Battle._uid = (Battle._uid || 0) + 1), team, name: T.name, full: T.name, kind: T.kind, troop: key,
     hp: 0, mhp: rangeVal(T.hp), melee: rangeVal(T.melee), ranged: rangeVal(T.ranged), def: rangeVal(T.def), resolve: T.resolve,
     move: T.move || 4, armor: ITEMS[armor].armor, helm: ITEMS[helmet].armor, shieldDef: shield ? ITEMS[shield].def : 0,
     mfat: (T.kind === 'human' ? 100 : 120) - gearWeight(weapon, armor, helmet, shield), fat: 0,
-    init: (T.kind === 'wolf' ? 120 : T.kind === 'orc' ? 86 : 96) - Math.round(gearWeight(weapon, armor, helmet, shield) / 2) + U.ri(-4, 4),
+    init: (T.kind === 'wolf' ? 120 : T.kind === 'orc' ? 86 : 96) - Math.round(gearWeight(weapon, armor, helmet, shield) / 2) + U.ri(-4, 4) + (T.mounted ? 18 : 0),
+    mounted: !!T.mounted,
     weapon, shield, perks: [], traits: [], friends: [], doll, abil: abilitiesFor(weapon, shield, []), st: {}, xp: 0, kills: 0, hits: 0,
   };
   Object.assign(u, extra || {});
@@ -145,7 +146,7 @@ function unitFromRival(r) {
   return u;
 }
 function enemyUnitsFor(p) {
-  const n = U.clamp(Math.round(p.strength * (p.kind === 'camp' ? 0.7 : 0.85)), 2, 11);
+  const n = U.clamp(Math.round(p.strength * (p.kind === 'camp' ? 0.7 : 0.85) * (DIFFICULTY[G.diff || 'standard'].enemy)), 2, 11);
   let comp;
   if (p.kind === 'wolves' || p.kind === 'den') comp = [['wolf', 1]];
   else if (p.kind === 'caravan') comp = [['caravan_hand', 4], [p.faction === 'valcrest' ? 'valcrest_xbow' : 'guild_xbow', 1], [p.faction === 'valcrest' ? 'valcrest_footman' : 'guild_guard', 2]];
@@ -181,7 +182,7 @@ Battle.start = function (opts) {
     else if ((G.ruins || []).some(r => U.dist(r, p) < 55)) terrain = 'ruins';
     const B = Battle.B = {
       w, h, tiles: genBattleMap(terrain, w, h), terrain, units: [], round: 1, phase: 'D', sel: null, abil: null, busy: false,
-      floaters: [], fx: [], log: [], party: p, resolve, over: false, hover: null, initial: { P: 0, E: 0 }, lost: { P: 0, E: 0 },
+      floaters: [], fx: [], barks: [], log: [], party: p, resolve, over: false, hover: null, initial: { P: 0, E: 0 }, lost: { P: 0, E: 0 },
       rivals: [], downed: [], allyName: null, siege: null, opts, deployMax: 2, corpses: [],
     };
     // player
@@ -191,6 +192,7 @@ Battle.start = function (opts) {
     const ys = spread(squad.length, h);
     squad.forEach((m, i) => { const u = unitFromMerc(m); u.x = (squad.length > 5 && i % 2 ? 0 : 1) + (tact ? 1 : 0); u.y = ys[i]; u.ang = 0; place(u); });
     if (squad.some(m => m.perks.includes('inspiring'))) for (const u of B.units) u.resolve += 6;
+    if (G.relic) for (const u of B.units) u.resolve += 5;
     // enemies
     const foes = enemyUnitsFor(p);
     const assault = p.kind === 'garrison';
@@ -210,12 +212,21 @@ Battle.start = function (opts) {
       const ay = spread(n, h);
       for (let i = 0; i < n; i++) { const key = FACTIONS[siegeTown.owner].troops[0][0]; const u = unitFromTroop(i === n - 1 && n > 2 ? FACTIONS[siegeTown.owner].troops[1][0] : key, 'A', siegeTown.owner); u.x = w - 2; u.y = ay[i]; u.ang = Math.PI; place(u); }
     }
-    for (const u of B.units) { u.px = u.x; u.py = u.y; if (u.team !== 'A') B.initial[u.team]++; }
+    // assaults: the gates are shut, and the company brings a ram
+    if (assault) {
+      for (const row of B.tiles) for (const t of row) if (t.t === 'gate') { t.t = 'gatec'; t.hp = 110; }
+      const ram = unitFromTroop('militia', 'P', 'player', { name: 'Ram', full: 'Battering ram', kind: 'ram', noncombat: true, mhp: 140, armor: 14, helm: 14, move: 3, weapon: 'ram', abil: [], init: 70 });
+      ram.hp = ram.mhp; ram.doll = { kind: 'ram' }; ram.x = 2; ram.y = Math.floor(h / 2); place(ram);
+    }
+    addHelpers(B, p, h);
+    for (const u of B.units) { u.px = u.x; u.py = u.y; if (u.team !== 'A' && !u.noncombat) B.initial[u.team]++; u.mor = U.clamp(Math.round(50 + u.resolve / 2), 40, 100); u.mor0 = u.mor; }
+    setupObjective(B, p, assault);
     BattleUI.open();
     blog(`${G.company} engages ${partyLabel(p)} on ${TERRAIN_NAMES[terrain].toLowerCase()}.`);
     if (B.siege) blog(`The ${B.allyName} waits behind the walls to sally out.`);
     B.sel = live('P')[0] || null;
     BattleUI.banner('Deploy your company, then begin');
+    if (B.obj) blog('Objective: ' + B.obj.text);
     BattleUI.refresh();
   });
 };
@@ -246,8 +257,9 @@ const isRanged = u => !!ITEMS[u.weapon].range;
 const meleeReach = u => ITEMS[u.weapon].reach || ((u.weapon === 'spear') && u.perks.includes('longarm') ? 2 : 1);
 const fam = u => WEAPON_FAM[u.weapon];
 function tileCost(u, x, y) {
-  const c = BT[tileAt(x, y).t].cost;
+  const t = tileAt(x, y).t, c = BT[t].cost;
   if (c > 50) return 99;
+  if (u.mounted && (t === 'forest' || t === 'mud' || t === 'rubble')) return 3; // horses hate trees and mud
   return u.perks.includes('pathfinder') ? 1 : c;
 }
 function abilCost(u, a) {
@@ -358,6 +370,7 @@ function hitChance(att, def, abil, from) {
   if (att.st.wavering) { v -= 10; parts.push(['Wavering', -10]); }
   if (def.st.wavering) { v += 10; parts.push(['Target wavering', 10]); }
   if (att.st.rallied) { v += 10; parts.push(['Rallied', 10]); }
+  if (att.mounted && !ranged && (att.chargeDist || 0) >= 3) { v += 10; parts.push(['Charge', 10]); }
   if (att.fat > att.mfat * 0.85) { v -= 8; parts.push(['Exhausted', -8]); }
   if (shield) parts.push([def.st.shieldwall ? 'Shieldwall' : 'Shield', -shield]);
   return { v: U.clamp(Math.round(v), 5, 95), parts };
@@ -373,6 +386,8 @@ function dmgRange(att, def, abil) {
   if (abil === 'bash') mult -= 0.15;
   if (abil === 'shieldbash') mult -= 0.5;
   if (abil === 'backstab' && flanked(att, def)) mult += 0.6;
+  if (att.mounted && !W.range && (att.chargeDist || 0) >= 3) mult += 0.4;
+  if (def.mounted && fam(att) === 'pole') mult += 0.25;
   let armor = def.armor;
   if (att.perks.includes('crusher') && fam(att) === 'heavy') armor = Math.max(0, armor - 3);
   const red = armor * 0.9;
@@ -387,6 +402,7 @@ async function moveUnit(u, path) {
   if (!path || path.length < 2) return;
   const startAdj = adjFoes(u).filter(o => !isRanged(o) && !o.st.stunned);
   u.moved = true;
+  u.chargeDist = path.length - 1;
   u.fat = Math.min(u.mfat, u.fat + 2 * (path[path.length - 1].cost || path.length - 1));
   for (let i = 1; i < path.length; i++) {
     const step = path[i];
@@ -436,6 +452,7 @@ async function attack(att, def, abil, opt) {
   att.facing = def.x >= att.x ? 1 : -1;
   att.ang = Math.atan2(def.y - att.y, def.x - att.x);
   if (!opt.free && !opt.counter && !opt.follow) spend(att, abil);
+  if (att.mounted && (att.chargeDist || 0) >= 3 && !A.ranged && !opt.free) { floater(att, 'Charge!', '#ffcf6a'); bark(att, 'charge'); }
   let hc = hitChance(att, def, abil).v;
   if (opt.wall && att.perks.includes('bracer')) hc = Math.min(95, hc + 20);
   const roll = U.ri(1, 100);
@@ -457,6 +474,8 @@ async function attack(att, def, abil, opt) {
   }
   def.hp -= dmg;
   att.hits++; att.xp += 4;
+  changeMor(def, -Math.round(dmg / 3));
+  if (def.hp > 0 && def.hp < def.mhp * 0.3 && dmg > 5) bark(def, 'hurt');
   def.flash = performance.now();
   floater(def, (head ? 'Head! ' : '') + '-' + dmg, head ? '#ff9b6b' : '#ff6b5b');
   hook('onHit', att, def, dmg, head);
@@ -477,6 +496,8 @@ async function attack(att, def, abil, opt) {
     if (behind && isFoe(att, behind)) { floater(behind, 'Split!', '#f2c94c'); await attack(att, behind, 'strike', { follow: true }); }
   }
   if (killed && att.perks.includes('bloodrush') && !att.st.rushed && att.team === 'P' && !opt.free) { att.st.rushed = true; floater(att, 'Bloodrush!', '#ff6b5b'); }
+  if (killed) { changeMor(att, 10); bark(att, 'kill'); }
+  if (head && !killed) bark(att, 'crit');
   if (killed && att.ref) { const m = mercById(att.ref); if (m && m.traits.includes('bloodthirsty')) changeMood(m, 3); }
   return { hit: true, killed, dmg };
 }
@@ -508,11 +529,18 @@ async function down(u, by) {
   B.corpses.push({ x: u.x, y: u.y, doll: u.doll, team: u.team, ang: u.ang || 0, t: performance.now(), id: u.id });
   B.fx.push({ type: 'blood', x: u.x, y: u.y, t: performance.now() });
   hook('onDown', u, by);
+  // morale shock: allies falter, enemies take heart
+  let griever = null;
   for (const o of B.units) {
-    if (o.gone || o === u || isFoe(u, o) || cheb(o, u) > 4) continue;
-    const bonus = (u.leader ? -20 : 0) + (o.friends && o.friends.includes(u.id) ? -25 : 0);
-    if (U.ri(1, 100) > o.resolve + 20 + bonus && !o.st.wavering) { o.st.wavering = 2; floater(o, o.friends && o.friends.includes(u.id) ? 'Grief!' : 'Wavering', '#c9a7ff'); }
+    if (o.gone || o === u || cheb(o, u) > 4 || o.noncombat) continue;
+    if (isFoe(u, o)) { changeMor(o, u.leader || u.bearer ? 15 : 5); continue; }
+    const friend = o.friends && o.friends.includes(u.id);
+    const shock = (12 + (u.leader ? 20 : 0) + (friend ? 25 : 0)) * U.clamp((110 - o.resolve) / 70, 0.3, 1.4);
+    changeMor(o, -Math.round(shock));
+    if (friend) griever = o;
   }
+  if (u.bearer) { blog('The enemy standard falls!'); for (const o of live('E')) changeMor(o, -30); }
+  if (griever) bark(griever, 'grief');
   await U.sleep(Battle.fast ? 60 : 180);
 }
 
@@ -551,7 +579,7 @@ async function useSelf(u, abil) {
     blog(`${u.name} sweeps at ${targets.length} foes.`);
     for (const t of targets) { if (!t.gone && !u.gone) await attack(u, t, 'sweep', { follow: true }); }
   } else if (abil === 'rally') {
-    for (const o of B.units) if (!o.gone && !isFoe(u, o) && cheb(o, u) <= 3) { o.st.wavering = 0; o.st.rallied = true; }
+    for (const o of B.units) if (!o.gone && !isFoe(u, o) && cheb(o, u) <= 3) { changeMor(o, 30); o.st.rallied = true; }
     floater(u, 'Rally!', '#f2c94c'); blog(`${u.name} rallies the line.`);
   } else {
     u.st[abil] = true; if (abil === 'spearwall') u.st.wallUsed = [];
@@ -567,6 +595,7 @@ function beginBattle() {
   if (B.phase !== 'D') return;
   B.tactician = live('P').some(u => u.perks.includes('tactician'));
   blog('The lines close.');
+  const sp = U.pick(live('P').filter(u => !u.noncombat)); if (sp) { sp.lastBark = 0; bark(sp, 'start'); }
   startRound();
 }
 function refreshUnit(u) {
@@ -576,7 +605,13 @@ function refreshUnit(u) {
 const initScore = u => (u.init || 95) - u.fat * 0.25 + Math.random() * 8;
 function startRound() {
   const B = Battle.B;
-  for (const u of live()) { if (u.st.wavering) u.st.wavering--; u.st.rallied = false; u.waited = false; u.done = false; }
+  for (const u of live()) {
+    u.st.rallied = false; u.waited = false; u.done = false; u.chargeDist = 0;
+    // morale recovers a little each round; being swarmed or near a standard shifts it
+    const swarm = Math.max(0, adjFoes(u).length - 1);
+    changeMor(u, 6 - swarm * 5 + (u.team === 'E' && live('E').some(o => o.bearer && cheb(o, u) <= 3) ? 5 : 0));
+  }
+  if (objectiveTick()) return;
   B.queue = live().map(u => ({ u, s: initScore(u) })).sort((a, b) => b.s - a.s).map(o => o.u);
   B.qi = 0;
   BattleUI.banner(`Round ${B.round}`);
@@ -590,6 +625,11 @@ async function nextTurn() {
   const u = B.queue[B.qi];
   B.active = u;
   if (u.turnRound !== B.round) { refreshUnit(u); u.turnRound = B.round; u.moved = false; u.acted = false; }
+  if (u.team === 'P' && !u.noncombat && u.mor < 12 && U.chance(0.5)) {
+    u.done = true; floater(u, 'Panics!', '#c9a7ff'); bark(u, 'fear'); blog(`${u.name} panics and cowers.`);
+    changeMor(u, 8); BattleUI.refresh(); await U.sleep(Battle.fast ? 60 : 420);
+    B.qi++; nextTurn(); return;
+  }
   if (u.st.stunned) {
     u.st.stunned = false; u.done = true; floater(u, 'Stunned', '#9ad0ff');
     BattleUI.refresh(); await U.sleep(Battle.fast ? 60 : 380);
@@ -658,6 +698,14 @@ async function playerClick(tx, ty) {
   if (clicked && clicked.team === 'P' && clicked !== u) { BattleUI.flashTip(`${clicked.name} acts later (initiative)`); return; }
   const primary = u.abil.find(a => ABILITIES[a].target === 'enemy' && !ABILITIES[a].needStill) || u.abil[0];
   const abil = B.abil && ABILITIES[B.abil].target === 'enemy' ? B.abil : primary;
+  const ct = tileAt(tx, ty);
+  if (ct && ct.t === 'gatec' && !clicked) {
+    if (cheb(u, { x: tx, y: ty }) !== 1 || isRanged(u)) { BattleUI.flashTip(isRanged(u) ? 'Arrows will not open a gate' : 'Move next to the gate first'); return; }
+    if (!canAfford(u, 'batter')) { BattleUI.flashTip('Too exhausted'); return; }
+    B.busy = true; BattleUI.refresh();
+    await batterGate(u, tx, ty);
+    B.busy = false; finishUnit(u); return;
+  }
   if (clicked && isFoe(u, clicked)) {
     if (!canAfford(u, abil)) { BattleUI.flashTip('Too exhausted'); return; }
     if (canTarget(u, clicked, abil)) {
@@ -738,18 +786,19 @@ function checkEnd() {
   const B = Battle.B;
   if (B.over) return true;
   if (!live('E').length) { endBattle(true); return true; }
-  if (!live('P').length) { endBattle(false); return true; }
+  if (!live('P').filter(u => !u.noncombat).length) { endBattle(false); return true; }
   return false;
 }
 
 /* ---------- AI ---------- */
 async function aiAct(u) {
   const B = Battle.B;
+  if (u.noncombat) return aiNoncombat(u);
   if (u.st.stunned) { u.st.stunned = false; floater(u, 'Stunned', '#9ad0ff'); return; }
   if (u.team === 'E' && !u.fleeing) {
     const lostFrac = B.lost.E / Math.max(1, B.initial.E);
     const hurt = u.hp < u.mhp * (u.leader ? 0.35 : 0.5) || u.st.wavering;
-    if (lostFrac >= (u.kind === 'wolf' ? 0.4 : 0.5) && hurt && U.ri(1, 100) > u.resolve) {
+    if ((u.mor < 15 && u.kind !== 'human' || u.mor < 12) && !u.troop?.startsWith('hollow') || lostFrac >= (u.kind === 'wolf' ? 0.4 : 0.5) && hurt && U.ri(1, 100) > u.resolve) {
       u.fleeing = true; floater(u, 'Flees!', '#c9a7ff'); blog(`${u.name} breaks and runs!`);
     }
   }
@@ -856,6 +905,7 @@ function endBattle(victory, retreated) {
     kills: B.lost.E, terrain: B.terrain, siegeOf: null, rivals: B.rivals, round: B.round,
     units: B.units.filter(u => u.team === 'P').map(u => ({ ref: u.ref, hp: Math.max(0, u.hp), downed: !!u.downed, xp: u.xp, kills: u.kills, leftBehind: !victory && !!u.downed, x: u.x, y: u.y })),
     slain: B.units.filter(u => u.team === 'E' && u.dead),
+    objective: B.obj ? { type: B.obj.type, done: !!B.obj.done } : null, wagonLost: !!(B.obj && B.obj.type === 'escort' && B.obj.lost),
     prisoners: victory ? B.units.filter(u => u.team === 'E' && u.dead && u.wounded).map(u => ({ troop: u.troop, name: u.name })) : [], allyName: B.allyName, place: regionName(p), siege: B.siege,
   };
   hook('onEnd', victory);
@@ -865,4 +915,112 @@ function endBattle(victory, retreated) {
 function nearSea(p) {
   for (let a = 0; a < 8; a++) if (isSea(p.x + Math.cos(a * 0.785) * 55, p.y + Math.sin(a * 0.785) * 55)) return true;
   return false;
+}
+
+
+/* ---------- Morale, barks, objectives, gates, helpers ---------- */
+function changeMor(u, amt) {
+  if (!u || u.mor == null || u.noncombat || (u.troop && u.troop.startsWith('hollow'))) return;
+  const before = u.mor;
+  u.mor = U.clamp(u.mor + amt, 0, 100);
+  const was = !!u.st.wavering;
+  u.st.wavering = u.mor < 35 ? 1 : 0;
+  if (!was && u.st.wavering && before >= 35) { floater(u, 'Wavering', '#c9a7ff'); if (U.chance(0.4)) bark(u, 'fear'); }
+}
+function bark(u, kind) {
+  const B = Battle.B; if (!B || !u || u.gone && kind !== 'grief' || u.noncombat || u.kind === 'wolf') return;
+  const now = performance.now();
+  if (now - (u.lastBark || 0) < 5000 || B.barks.filter(b => now - b.t0 < 2500).length >= 2) return;
+  if (!U.chance(kind === 'start' || kind === 'grief' || kind === 'charge' ? 1 : 0.55)) return;
+  let pool = BARKS[kind] || [];
+  const tr = (u.traits || []).find(t => BARKS[t]);
+  if (tr && U.chance(0.4)) pool = BARKS[tr];
+  if (!pool.length) return;
+  u.lastBark = now;
+  B.barks.push({ u, text: U.pick(pool), t0: now });
+}
+async function batterGate(u, x, y) {
+  const B = Battle.B, t = tileAt(x, y);
+  spend(u, 'batter');
+  u.ang = Math.atan2(y - u.y, x - u.x);
+  await lunge(u, { x, y });
+  const W = ITEMS[u.weapon];
+  let dmg = u.kind === 'ram' ? U.ri(40, 55) : Math.round((W.dmg[0] + W.dmg[1]) / 2 * (fam(u) === 'heavy' ? 1.5 : 0.8));
+  t.hp -= dmg;
+  floater({ x, y, px: x, py: y }, `Gate -${dmg}`, '#f2c94c');
+  hook('onHit', u, { px: x, py: y, x, y }, dmg, false);
+  if (t.hp <= 0) {
+    t.t = 'gate'; blog('The gate splinters and gives way!'); floater({ x, y, px: x, py: y }, 'Gate broken!', '#ff9b6b');
+    for (const o of live('E')) changeMor(o, -15);
+    if (B.obj && B.obj.type === 'gate') B.obj.done = true;
+    if (typeof BT3 !== 'undefined' && BT3.on) BT3.gateBroken(x, y);
+  } else blog(`${u.name} batters the gate (${t.hp} left).`);
+}
+function addHelpers(B, p, h) {
+  // hired companies and nearby allied troops join the fight
+  const helpers = [];
+  if (G.hired && G.hired.until > G.day) for (let i = 0; i < G.hired.n; i++) helpers.push(['lance_merc', 'player', G.hired.name]);
+  if (G.indep) for (const f of MAJOR) if (G.pdiplo && G.pdiplo[f] === 'alliance' && G.parties.some(q => q.faction === f && (q.kind === 'patrol' || q.kind === 'warband') && U.dist(q, p) < 80)) { helpers.push([FACTIONS[f].troops[0][0], f, FACTIONS[f].short], [FACTIONS[f].troops[0][0], f, FACTIONS[f].short]); }
+  if (!helpers.length) return;
+  const ys = spread(helpers.length, h);
+  helpers.forEach(([key, f, label], i) => { const u = unitFromTroop(key, 'A', f); u.full = `${u.name} (${label})`; u.x = 0; u.y = ys[i]; u.ang = 0; place(u); });
+  B.allyName = B.allyName || helpers[0][2];
+  blog(`${helpers[0][2]} fight at your side.`);
+}
+function setupObjective(B, p, assault) {
+  const w = B.w, h = B.h;
+  if (assault) { B.obj = { type: 'gate', text: 'Break a gate with the ram or heavy weapons, then take the town.' }; return; }
+  if (B.opts.initiated === false && cargoUsed() >= 10) {
+    const wag = unitFromTroop('militia', 'P', 'player', { name: 'Wagon', full: 'Supply wagon', kind: 'wagon', noncombat: true, mhp: 90, armor: 8, helm: 8, move: 3, weapon: 'ram', abil: [], init: 60 });
+    wag.hp = wag.mhp; wag.doll = { kind: 'wagon' }; wag.x = 2; wag.y = Math.floor(h / 2); place(wag); wag.px = wag.x; wag.py = wag.y; wag.mor = 100;
+    B.obj = { type: 'escort', text: 'Ambush! Get the wagon to the left edge to escape with your cargo, or win the fight.', wagon: wag.id };
+    return;
+  }
+  if (G.guided || !['raiders', 'patrol', 'warband', 'rival'].includes(p.kind) || !U.chance(0.4)) return;
+  if (U.chance(0.5)) {
+    const cx = Math.floor(w / 2) - 1, cy = Math.floor(h / 2) - 1, zone = [];
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const t = B.tiles[cy + dy][cx + dx]; if (BT[t.t].cost > 50) t.t = 'hill'; zone.push({ x: cx + dx, y: cy + dy }); }
+    B.obj = { type: 'hill', text: 'Hold the marked ground for 5 rounds with no enemy on it, and they will break.', zone, held: 0 };
+  } else {
+    const cand = B.units.filter(u => u.team === 'E' && !u.leader && u.kind === 'human' && !isRanged(u));
+    if (!cand.length) return;
+    const sb = U.pick(cand); sb.bearer = true; sb.name = 'Standard-bearer'; sb.full = `${FACTIONS[p.faction].short} standard-bearer`; sb.doll.standard = FACTIONS[p.faction].color;
+    B.obj = { type: 'standard', text: 'Cut down the standard-bearer: the whole enemy line will waver.', bearer: sb.id };
+  }
+}
+/* Runs at the start of each round. Returns true if the battle ended. */
+function objectiveTick() {
+  const B = Battle.B, o = B.obj;
+  if (!o) return false;
+  if (o.type === 'hill') {
+    const inZone = u => o.zone.some(z => z.x === u.x && z.y === u.y);
+    const mine = live('P').some(u => !u.noncombat && inZone(u)), theirs = live('E').some(inZone);
+    o.held = mine && !theirs ? o.held + 1 : 0;
+    if (o.held > 0) blog(`You hold the high ground (${o.held}/5).`);
+    if (o.held >= 5) { o.done = true; blog('The enemy sees the hill lost and breaks!'); for (const u of live('E')) { u.gone = true; u.fled = true; if (u.leader) B.rivals.push({ id: u.rivalId, fate: 'fled' }); } endBattle(true); return true; }
+  }
+  if (o.type === 'standard' && !o.done && !B.units.some(u => u.id === o.bearer && !u.gone)) { o.done = true; gainRenown(5, 'taking the standard'); }
+  if (o.type === 'escort') {
+    const wag = B.units.find(u => u.id === o.wagon);
+    if (!wag || wag.gone) { if (!o.lost) { o.lost = true; blog('The wagon is lost! Half the cargo is gone.'); } }
+    else if (wag.x === 0) { o.done = true; blog('The wagon slips away down the road. Your company follows.'); endBattle(false, true); return true; }
+  }
+  return false;
+}
+
+/* The ram heads for the nearest shut gate; the wagon heads for the road out. */
+async function aiNoncombat(u) {
+  const B = Battle.B, reach = reachable(u), tiles = [...reach.values()].filter(n => !n.blocked);
+  if (u.kind === 'ram') {
+    const gates = []; B.tiles.forEach((row, y) => row.forEach((t, x) => { if (t.t === 'gatec') gates.push({ x, y }); }));
+    if (!gates.length) return;
+    const g = gates.reduce((a, b) => cheb(a, u) <= cheb(b, u) ? a : b);
+    if (cheb(g, u) === 1) { await batterGate(u, g.x, g.y); return; }
+    let best = null; for (const n of tiles) { const d = cheb(n, g); if (!best || d < best.d) best = { n, d }; }
+    if (best && (best.n.x !== u.x || best.n.y !== u.y)) await moveUnit(u, pathTo(reach, best.n.x, best.n.y));
+    if (!u.gone && cheb(g, u) === 1 && canAfford(u, 'batter')) await batterGate(u, g.x, g.y);
+  } else if (u.kind === 'wagon') {
+    let best = null; for (const n of tiles) if (!best || n.x < best.x) best = n;
+    if (best && best.x < u.x) await moveUnit(u, pathTo(reach, best.x, best.y));
+  }
 }

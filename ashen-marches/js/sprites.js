@@ -6,7 +6,7 @@ const SKINS = ['#f1c9a5', '#e3b088', '#c98e62', '#9e6c47', '#6f4b31'];
 const HAIRS = ['#2a1d14', '#5a3a22', '#8a5a2b', '#c9a15a', '#d8d0c0', '#7a2e1c', '#141414'];
 const ORC_SKINS = ['#6f8f4a', '#5d7d3e', '#7d8f55', '#64744a'];
 const PLAYER_COLOR = '#5fc4a6';
-const LOOK_TABARD = { player: PLAYER_COLOR, valcrest: '#4f7fd0', guild: '#d9a83a', blackmaw: '#b33a2c', redtide: '#8d5ad0', paleflame: '#ece6d4', hollow: null, bandit: null, militia: '#8a8f7a', wolf: null };
+const LOOK_TABARD = { player: PLAYER_COLOR, valcrest: '#4f7fd0', guild: '#d9a83a', blackmaw: '#b33a2c', redtide: '#8d5ad0', paleflame: '#ece6d4', hollow: null, merc: '#7b8794', bandit: null, militia: '#8a8f7a', wolf: null };
 
 const ARMOR_COL = { rags: '#86704f', gambeson: '#c7b089', mail: '#8f969e', scale: '#a98a4f', scraps: '#6a6460', hide: '#7a6247' };
 
@@ -32,6 +32,19 @@ function drawFigure(ctx, x, y, s, d, opt) {
     ctx.beginPath(); ctx.ellipse(0, 17, 14, 4.5, 0, 0, Math.PI * 2); ctx.fill();
   }
   if (d.kind === 'wolf') { drawWolf(ctx, d); ctx.restore(); return; }
+  if (d.kind === 'ram' || d.kind === 'wagon') {
+    ctx.fillStyle = '#6d4c2c'; rr(ctx, -16, 2, 32, 9, 2);
+    ctx.fillStyle = d.kind === 'ram' ? '#7a6448' : '#e8dcc0'; ctx.beginPath(); ctx.moveTo(-15, 2); ctx.quadraticCurveTo(0, -16, 15, 2); ctx.fill();
+    ctx.fillStyle = '#2a211a'; circ(ctx, -10, 13, 4); circ(ctx, 10, 13, 4);
+    if (d.kind === 'ram') { ctx.fillStyle = '#3a2a1c'; ctx.fillRect(-10, 2, 30, 4); }
+    ctx.restore(); return;
+  }
+  if (d.mounted) {
+    ctx.fillStyle = '#5a3d26'; ctx.beginPath(); ctx.ellipse(0, 8, 17, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(-14, 10, 3, 9); ctx.fillRect(11, 10, 3, 9); ctx.fillRect(-8, 10, 3, 8); ctx.fillRect(6, 10, 3, 8);
+    ctx.beginPath(); ctx.moveTo(12, 6); ctx.lineTo(22, -6); ctx.lineTo(25, -2); ctx.lineTo(16, 9); ctx.fill();
+    ctx.translate(0, -10); ctx.scale(0.85, 0.85);
+  }
   const tab = d.tabard !== undefined ? d.tabard : LOOK_TABARD[d.look];
   const W = d.weapon ? ITEMS[d.weapon] : null;
   // long weapons behind the body

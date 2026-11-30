@@ -17,6 +17,7 @@ function addLog(text, kind, important) {
   G.log.unshift({ d: G.day, h: G.hour, t: text, k: kind || 'world' });
   if (G.log.length > 160) G.log.length = 160;
   if (important && typeof UI !== 'undefined') UI.toast(text, kind);
+  if (important && kind === 'war' && typeof timelineNote !== 'undefined') timelineNote(text);
 }
 
 /* ---------- Items & mercs ---------- */
@@ -221,6 +222,7 @@ function hostile(a, b) {
   if (a === 'player' || b === 'player') {
     const o = a === 'player' ? b : a;
     if (o === 'bandits' || o === 'beasts' || o === 'thehorde' || o === 'blight') return true;
+    if (G.indep && G.pdiplo && G.pdiplo[o]) return G.pdiplo[o] === 'war';
     return (G.rep[o] || 0) <= -40;
   }
   if (a === 'thehorde' || b === 'thehorde' || a === 'blight' || b === 'blight') return true;
@@ -323,7 +325,7 @@ function genShop(t) {
   const pool = smith ? SHOP_POOL : SHOP_POOL.filter(b => ITEMS[b].value < 200);
   t.shop = []; for (let i = 0; i < n; i++) t.shop.push(makeItem(U.pick(pool)));
 }
-const RECRUIT_BIAS = { city: ['sellsword', 'noble', 'thief', 'brawler'], farm: ['farmhand', 'farmhand', 'monk', 'hunter'], mine: ['brawler', 'deserter', 'farmhand'], lumber: ['hunter', 'hunter', 'farmhand'], port: ['thief', 'brawler', 'deserter'], fort: ['deserter', 'brawler'] };
+const RECRUIT_BIAS = { city: ['sellsword', 'noble', 'thief', 'brawler'], farm: ['farmhand', 'farmhand', 'monk', 'hunter'], mine: ['brawler', 'deserter', 'farmhand'], lumber: ['hunter', 'hunter', 'farmhand'], port: ['thief', 'brawler', 'deserter'], fort: ['deserter', 'brawler'], keep: ['sellsword', 'deserter', 'hunter', 'farmhand', 'noble'] };
 function genRecruits(t) {
   const n = U.ri(2, 4); t.recruits = [];
   for (let i = 0; i < n; i++) {
@@ -420,12 +422,12 @@ function spawnDen() {
 /* ---------- New game ---------- */
 function newGame(companyName) {
   G = {
-    v: 1, seed: (Math.random() * 1e9) | 0, day: 1, hour: 8, crowns: 750, food: 45, nextId: 1,
+    v: 1, seed: (Math.random() * 1e9) | 0, day: 1, hour: 8, crowns: DIFFICULTY[(typeof Game !== 'undefined' && Game.pendingDiff) || 'standard'].crowns, food: DIFFICULTY[(typeof Game !== 'undefined' && Game.pendingDiff) || 'standard'].food, nextId: 1,
     company: companyName || 'The Ashen Company',
     player: { x: 250, y: 380, tx: null, ty: null, goal: null }, running: false,
     roster: [], stash: [], cargo: {}, towns: [], parties: [], rivals: [], contracts: [], log: [],
     factions: {}, diplo: {}, rel: {}, warSince: {}, rep: { valcrest: 5, guild: 5, blackmaw: -25, redtide: -5, paleflame: 0 },
-    nextPayday: 8, nextEventDay: 3, lastWarDay: 1,
+    nextPayday: 8, nextEventDay: 3, lastWarDay: 1, diff: (typeof Game !== 'undefined' && Game.pendingDiff) || 'standard', guided: typeof Game !== 'undefined' && !!Game.pendingGuided, legends: [], quests: [], timeline: { snaps: [], events: [] }, v4: true,
     stats: { battles: 0, wins: 0, deaths: 0, kills: 0, earned: 0 }, fallen: [],
     v2: true, renown: 0, wagons: 1, stakes: [], leaders: {}, tut: 0,
   };
@@ -457,6 +459,7 @@ function newGame(companyName) {
   for (const withRival of [true, false, U.chance(0.5)]) { const c = spawnCamp(withRival); c.strength = Math.min(c.strength, 7); if (U.dist(c, G.player) < 260) { const pt = randomLand(130); if (U.dist(pt, G.player) > 260) { c.x = pt.x; c.y = pt.y; } } }
   spawnDen();
   addParty({ kind: 'raiders', faction: 'bandits', x: 330, y: 330, strength: 3, state: 'roam', home: null });
+  addParty({ kind: 'raiders', faction: 'bandits', x: 215, y: 520, strength: 3, state: 'roam', home: null });
   for (const f of MAJOR) { const t = U.pick(G.towns.filter(t => t.owner === f)); addParty({ kind: 'patrol', faction: f, x: t.x, y: t.y, strength: U.ri(6, 8), home: t.id }); }
   for (const t of G.towns) t.loyalty = 70;
   for (const t of G.towns) { genBoard(t); genShop(t); genRecruits(t); t.boardDay = U.ri(5, 7); t.shopDay = U.ri(6, 9); t.recruitDay = U.ri(5, 8); }
@@ -545,6 +548,7 @@ function acceptContract(t, offer) {
 }
 function contractTargets() {
   const out = new Set();
+  for (const q of G.quests || []) if (q.status === 'active' && q.partyId) out.add(q.partyId);
   for (const c of G.contracts) if (c.status === 'active' && c.targetId) out.add(c.targetId);
   return out;
 }
@@ -594,6 +598,7 @@ function arriveTownContracts(t) {
 /* ---------- Sim: hourly ---------- */
 function tickHour() {
   movePlayer();
+  questTick();
   for (const p of G.parties.slice()) if (G.parties.includes(p)) partyAI(p);
   resolveAIEncounters();
   G.hour++;
@@ -734,6 +739,7 @@ function partyAI(p) {
       if (stepToward(p, t.x, t.y, p.speed)) {
         if (t.siege && t.siege.by !== p.id) { t.siege = null; }
         p.state = 'siege'; t.siege = { by: p.id, since: G.day };
+        noteSiege(t, p);
         addLog(`${FACTIONS[p.faction].name} has laid siege to ${t.name}!`, 'war', true);
       }
       return;
@@ -867,6 +873,10 @@ function dailyTick() {
   rivalsDaily();
   companyDaily();
   keepDaily();
+  realmDaily();
+  realmDiplomacy();
+  questsDaily();
+  timelineDaily();
   crisisDaily();
   checkContractsDaily();
 }
@@ -877,7 +887,7 @@ function sieges() {
     const p = partyById(t.siege.by);
     if (!p || !hostile(p.faction, t.owner)) { t.siege = null; continue; }
     // walls favour the defender: garrisons wear down slowly
-    t.garrison -= U.ri(0, 1) + Math.floor(p.strength * 0.045);
+    t.garrison -= Math.round((U.ri(0, 1) + Math.floor(p.strength * 0.045)) * (t.builds && t.builds.walls ? 0.5 : 1));
     p.strength -= U.ri(0, 2) + Math.floor(Math.max(0, t.garrison) * 0.08);
     if (t.garrison <= 0) {
       const old = t.owner;
@@ -1058,8 +1068,7 @@ function companyDaily() {
     let income = 0;
     for (const id of G.stakes || []) { const t = townById(id); if (t && !hostile(t.owner, 'player') && !t.siege) income += Math.round(t.prosperity * 0.7); }
     if (income) { G.crowns += income; G.stats.earned += income; addLog(`Your workshop stakes paid ${income} crowns.`, 'trade'); }
-    const taxes = Math.round(U.sum(G.towns.filter(t => t.owner === 'player' && t.kind !== 'keep' && !t.siege), t => t.prosperity * 1.4));
-    if (taxes) { G.crowns += taxes; G.stats.earned += taxes; addLog(`Your towns paid ${taxes} crowns in taxes.`, 'trade'); }
+    realmPayday();
     const total = U.sum(ms, m => m.wage) + ((G.wagons || 1) - 1) * 6 + keepUpkeep();
     if (G.crowns >= total) { G.crowns -= total; addLog(`Paid ${total} crowns in wages.`, 'company'); }
     else {
@@ -1080,6 +1089,8 @@ function companyDaily() {
     if (U.chance(0.12) && ms.length > 1) { const o = U.pick(ms.filter(x => x !== m)); bond(m, o, (m.traits.includes('greedy') && o.traits.includes('greedy')) || (m.traits.includes('pious') && o.traits.includes('drunkard')) ? -6 : 3); }
     if (m.mood < 14 && (!m.traits.includes('loyal') || m.mood < 5) && U.chance(0.3)) {
       m.alive = false; m.left = true;
+      recordLegend(m, `Deserted on day ${G.day}`);
+      for (const t of G.towns) if (t.castellan === m.id) t.castellan = null;
       G.roster = G.roster.filter(x => x !== m);
       addLog(`${m.name} deserted in the night, taking their gear.`, 'company', true);
     }

@@ -137,6 +137,15 @@ const BattleUI = {
         ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(txt, X, Y + 1);
       }
     }
+    // objective zone and speech bubbles
+    if (B.obj && B.obj.type === 'hill') { ctx.strokeStyle = '#ffcf6a'; ctx.lineWidth = 3; for (const z of B.obj.zone) ctx.strokeRect(z.x * T + 3, z.y * T + 3, T - 6, T - 6); }
+    B.barks = B.barks.filter(bk => now - bk.t0 < 2600);
+    for (const bk of B.barks) {
+      ctx.font = `700 ${Math.max(11, T * .24)}px Alegreya Sans, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = ctx.measureText(bk.text).width + 12, X = (bk.u.px + .5) * T, Y = bk.u.py * T - T * .35;
+      ctx.fillStyle = 'rgba(245,238,220,.95)'; ctx.beginPath(); ctx.roundRect(X - w / 2, Y - 10, w, 20, 8); ctx.fill();
+      ctx.fillStyle = '#1a140e'; ctx.fillText(bk.text, X, Y + 1);
+    }
     // floaters
     B.floaters = B.floaters.filter(f => now - f.t0 < 1100);
     for (const f of B.floaters) {
@@ -168,6 +177,7 @@ const BattleUI = {
     const r = U.clamp(o.hp / o.mhp, 0, 1);
     ctx.fillStyle = r > .5 ? '#7fc35a' : r > .25 ? '#e2b04a' : '#e0554a';
     ctx.fillRect(bx, by, bw * r, 4);
+    if (o.mor != null && !o.noncombat) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(bx - 1, by + 5, bw + 2, 4); ctx.fillStyle = o.mor < 15 ? '#e0554a' : o.mor < 35 ? '#c9a7ff' : '#e2c46a'; ctx.fillRect(bx, by + 6, bw * o.mor / 100, 2); }
     // status chips
     const chips = [];
     if (o.st.riposte) chips.push(['R', '#f2c94c']); if (o.st.spearwall) chips.push(['S', '#f2c94c']); if (o.st.shieldwall) chips.push(['W', '#8fb3d9']);
@@ -213,6 +223,8 @@ const BattleUI = {
     document.getElementById('btCount').textContent = `${live('P').length + live('A').length} vs ${live('E').length}`;
     const u = B.sel, card = document.getElementById('btUnit'), ab = document.getElementById('btAbils');
     this.renderQueue();
+    document.getElementById('btObj').textContent = B.obj ? B.obj.text + (B.obj.type === 'hill' ? ` (${B.obj.held}/5)` : '') + (B.obj.done ? ' · done' : '') : '';
+    this.guide();
     document.getElementById('btAuto').setAttribute('aria-pressed', !!B.auto);
     const deploy = B.phase === 'D';
     const myTurn = (B.phase === 'P' || deploy) && !B.busy && !B.over;
@@ -238,6 +250,7 @@ const BattleUI = {
     card.innerHTML = `${portraitImg(u.doll, 52, 'pt bt-pt')}<div class="bt-info"><b>${U.esc(u.full)}</b>
       <div class="hpbar"><i style="width:${Math.round(100 * u.hp / u.mhp)}%"></i><span>${u.hp}/${u.mhp}</span></div>
       <div class="hpbar fat"><i style="width:${Math.round(100 * u.fat / u.mfat)}%"></i><span>Fatigue ${u.fat}/${u.mfat}</span></div>
+      ${u.mor != null && !u.noncombat ? `<div class="hpbar mor"><i style="width:${u.mor}%"></i><span>Morale ${u.mor}${u.mor < 35 ? ' · wavering' : ''}</span></div>` : ''}
       <div class="bt-stats"><span>${W.range ? 'Rng ' + u.ranged : 'Mel ' + u.melee}</span><span>Def ${u.def + u.shieldDef}</span><span>Arm ${u.armor}/${u.helm}</span><span>Mv ${u.moved ? 0 : u.move}</span></div></div>`;
     ab.innerHTML = u.abil.map((a, i) => {
       const A = ABILITIES[a];
@@ -247,6 +260,18 @@ const BattleUI = {
     ab.querySelectorAll('button').forEach(b => b.onclick = () => playerAbility(b.dataset.a));
   },
 
+  /* Guided first battle: one plain hint at a time. */
+  guide() {
+    const B = Battle.B, el = document.getElementById('btGuide');
+    if (!G.guided || B.over) { el.hidden = true; return; }
+    const u = B.active;
+    let t = '';
+    if (B.phase === 'D') t = 'Deployment. Click one of your soldiers, then a green tile to move them. Put shields in front and the archer behind, then press "Begin battle".';
+    else if (B.phase === 'P' && u && !u.moved && !u.acted) t = `It's ${u.name}'s turn: the portrait row at the top is the initiative order. Click a highlighted tile to move, or click an enemy with a % badge to walk up and strike.`;
+    else if (B.phase === 'P' && u && u.moved) t = 'Now attack an enemy with a red % badge, or press Hold to end this soldier\'s turn. Ganging up on one enemy (flanking) raises your hit chance.';
+    else if (B.phase === 'AI') t = 'Enemies act in the same initiative order. Watch the yellow bars under each health bar: that is morale. Low morale makes soldiers waver; broken enemies flee.';
+    el.textContent = t; el.hidden = !t;
+  },
   renderQueue() {
     const B = Battle.B, el = document.getElementById('btQueue');
     if (!B.queue || B.phase === 'D') { el.innerHTML = '<span class="dim sm">Initiative is rolled when the battle begins.</span>'; return; }
@@ -312,6 +337,9 @@ function drawTile(ctx, tile, x, y, T) {
     case 'wall':
       ctx.fillStyle = '#9b9385'; ctx.fillRect(X + 2, Y + 2, T - 4, T - 4);
       ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 1; for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(X, Y + i * T / 4); ctx.lineTo(X + T, Y + i * T / 4); ctx.stroke(); }
+      break;
+    case 'gatec':
+      ctx.fillStyle = '#5a3d22'; ctx.fillRect(X + T * .1, Y + 2, T * .8, T - 4); ctx.fillStyle = '#3a3f45'; ctx.fillRect(X + T * .1, Y + T * .3, T * .8, 3); ctx.fillRect(X + T * .1, Y + T * .65, T * .8, 3);
       break;
     case 'gate':
       ctx.fillStyle = '#4a3420'; ctx.fillRect(X + T * .15, Y, T * .7, T);

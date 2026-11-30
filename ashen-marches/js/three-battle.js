@@ -91,7 +91,7 @@ const BT3 = {
   build(B) {
     const W = this.world;
     while (W.children.length) W.remove(W.children[0]);
-    this.units.clear(); this.hud.innerHTML = ''; this.floats.clear(); this.sparks = []; this.corpseIds = new Set();
+    this.units.clear(); this.hud.innerHTML = ''; this.floats.clear(); this.doors = {}; this.bubbles = new Map(); this.sparks = []; this.corpseIds = new Set();
     this.tileMeshes = [];
     const cx = B.w / 2, cz = B.h / 2;
     this.center = new THREE.Vector3(cx, 0, cz);
@@ -133,10 +133,14 @@ const BT3 = {
         const wl = M3.mesh(M3.box(0.98, 1.4, 0.98), M3.mat('#8a8275'), X, top + 0.7, Z); wl.receiveShadow = true; wl.userData.tile = { x, y }; W.add(wl); this.tileMeshes.push(wl);
         for (const dz of [-0.33, 0.33]) W.add(M3.mesh(M3.box(0.98, 0.22, 0.26), M3.mat('#9b9385'), X, top + 1.5, Z + dz));
       }
-      if (t.t === 'gate') {
+      if (t.t === 'gate' || t.t === 'gatec') {
         for (const dz of [-0.44, 0.44]) W.add(M3.mesh(M3.box(0.98, 1.4, 0.12), M3.mat('#8a8275'), X, top + 0.7, Z + dz));
         W.add(M3.mesh(M3.box(0.98, 0.25, 1), M3.mat('#8a8275'), X, top + 1.4, Z));
-        W.add(M3.mesh(M3.box(0.1, 0.9, 0.7), M3.mat('#5a3d22'), X + 0.42, top + 0.45, Z));
+        if (t.t === 'gatec') {
+          const door = M3.mesh(M3.box(0.16, 1.2, 0.8), M3.mat('#5a3d22'), X, top + 0.6, Z); door.userData.tile = { x, y }; W.add(door); this.tileMeshes.push(door);
+          for (const dy of [0.3, 0.9]) W.add(M3.mesh(M3.box(0.18, 0.06, 0.82), M3.mat('#3a3f45', { metal: true }), X, top + dy, Z));
+          (this.doors = this.doors || {})[x + ',' + y] = door;
+        } else W.add(M3.mesh(M3.box(0.1, 0.9, 0.7), M3.mat('#5a3d22'), X + 0.42, top + 0.45, Z));
       }
     }
     // deploy / reach overlays (pooled planes)
@@ -209,9 +213,9 @@ const BT3 = {
     ring.position.y = 0.01;
     this.world.add(holder);
     const el = document.createElement('div'); el.className = 'u3';
-    el.innerHTML = `<div class="u3hp"><i></i></div>${u.team === 'P' ? '<div class="u3fat"><i></i></div>' : ''}<div class="u3chips"></div><div class="u3hit" hidden></div>`;
+    el.innerHTML = `<div class="u3hp"><i></i></div>${u.noncombat ? '' : '<div class="u3mor"><i></i></div>'}${u.team === 'P' && !u.noncombat ? '<div class="u3fat"><i></i></div>' : ''}<div class="u3chips"></div><div class="u3hit" hidden></div>`;
     this.hud.appendChild(el);
-    e = { g: holder, fig: g, ring, el, yaw: -(u.ang || 0), hp: el.querySelector('.u3hp i'), fat: el.querySelector('.u3fat i'), chips: el.querySelector('.u3chips'), hit: el.querySelector('.u3hit'), last: '' };
+    e = { g: holder, fig: g, ring, el, yaw: -(u.ang || 0), mor: el.querySelector('.u3mor i'), hp: el.querySelector('.u3hp i'), fat: el.querySelector('.u3fat i'), chips: el.querySelector('.u3chips'), hit: el.querySelector('.u3hit'), last: '' };
     this.units.set(u.id, e);
     return e;
   },
@@ -286,7 +290,9 @@ const BT3 = {
       const r = U.clamp(u.hp / u.mhp, 0, 1);
       e.hp.style.width = (r * 100) + '%'; e.hp.style.background = r > 0.5 ? '#7fc35a' : r > 0.25 ? '#e2b04a' : '#e0554a';
       if (e.fat) e.fat.style.width = (100 * u.fat / u.mfat) + '%';
+      if (e.mor && u.mor != null) { e.mor.style.width = u.mor + '%'; e.mor.style.background = u.mor < 15 ? '#e0554a' : u.mor < 35 ? '#c9a7ff' : '#e2c46a'; }
       const chips = [];
+      if (u.bearer) chips.push(['⚑', 'g']); if (u.mounted && (u.chargeDist || 0) >= 3) chips.push(['C', 'g']);
       if (u.st.riposte) chips.push(['R', 'g']); if (u.st.spearwall) chips.push(['S', 'g']); if (u.st.shieldwall) chips.push(['W', 'b']);
       if (u.st.indomitable) chips.push(['I', 'g']); if (u.st.wavering) chips.push(['!', 'p']); if (u.st.stunned) chips.push(['Z', 'b']); if (u.st.pinned) chips.push(['P', 'b']); if (u.fleeing) chips.push(['F', 'p']);
       const key = chips.map(c => c[0]).join('');
@@ -328,6 +334,7 @@ const BT3 = {
       if (h) { const n = B.reach.get(h.x + ',' + h.y); if (n && !n.blocked) for (const p of pathTo(B.reach, h.x, h.y)) ov.push({ x: p.x, y: p.y, c: '#ffffff', a: 0.6 }); }
     }
     for (const f of B.fx) if (f.type === 'blood') ov.push({ x: f.x, y: f.y, c: '#5a120c', a: 0.45 });
+    if (B.obj && B.obj.type === 'hill') for (const z of B.obj.zone) ov.push({ x: z.x, y: z.y, c: '#ffcf6a', a: 0.28 + Math.sin(now / 300) * 0.08 });
     this.overlayTiles(ov);
     // hit chances over targets
     if (sel && B.phase === 'P' && !B.busy && !sel.acted) {
@@ -368,6 +375,16 @@ const BT3 = {
       a.needsUpdate = true; s.pts.material.opacity = 1 - t / 0.6;
       return true;
     });
+    // speech bubbles
+    for (const bk of B.barks) {
+      let el = this.bubbles.get(bk);
+      const age = now - bk.t0;
+      if (age > 2600) { if (el) { el.remove(); this.bubbles.delete(bk); } continue; }
+      if (!el) { el = document.createElement('div'); el.className = 'bub3 t-' + bk.u.team; el.textContent = bk.text; this.hud.appendChild(el); this.bubbles.set(bk, el); }
+      const p = this.project(new THREE.Vector3(bk.u.px + 0.5, this.th(bk.u.px, bk.u.py) + 1.55, bk.u.py + 0.5));
+      el.style.transform = `translate(${p.x | 0}px,${p.y | 0}px)`; el.style.opacity = String(age > 2200 ? (2600 - age) / 400 : 1);
+    }
+    B.barks = B.barks.filter(bk => now - bk.t0 < 2700);
     // floaters as DOM text
     const alive = new Set(B.floaters);
     for (const [f, el] of this.floats) if (!alive.has(f)) { el.remove(); this.floats.delete(f); }
@@ -381,6 +398,10 @@ const BT3 = {
     this.r.render(this.scene, this.camera);
   },
 
+  gateBroken(x, y) {
+    const d = this.doors && this.doors[x + ',' + y];
+    if (d) { this.world.remove(d); this.tileMeshes = this.tileMeshes.filter(m => m !== d); this.burst({ px: x, py: y }, '#8a6a4a', 36); this.shake = 0.35; }
+  },
   clear() { if (!this.on) return; this.hud.innerHTML = ''; this.units.clear(); this.floats.clear(); },
 };
 

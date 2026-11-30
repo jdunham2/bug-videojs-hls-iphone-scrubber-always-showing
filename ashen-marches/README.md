@@ -30,11 +30,24 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 - **Long-term goals**: buy and rebuild Greywatch keep (walls, barracks, training yard, smithy), raise your own banner, storm towns and rule them for taxes.
 - **Day-150 crisis**: either the Ashen Horde (factions forced into truce, hosts sacking towns) or the Grey Plague (spreading infection, plague pits to burn).
 
+## Phase 4
+- **Ruling your realm**: towns you own get a Rule tab: tax level against loyalty, walls / market / temple, and a mercenary castellan whose traits change the town. Your towns can revolt, and you get an alert (with "ride to the rescue") when one is besieged.
+- **Diplomacy for the player**: once your banner flies, propose truces and alliances, demand or pay tribute, declare war, and marry a noble-born mercenary into a faction. Allied factions join your wars and their nearby troops join your battles. Free companies can be hired in big towns.
+- **Deeper battles**: a morale bar per unit (losses, hits and being surrounded drain it; kills and rallies restore it; enemies break, your soldiers can panic); mounted lancers and outriders with charges (spears punish them, trees slow them); closed gates and a battering ram when you storm a town; objectives (hold the hill 5 rounds, kill the standard-bearer, get an ambushed wagon away); battle barks in speech bubbles.
+- **Character arcs**: personal quests (a deserter's old captain, a noble's inheritance, a monk's relic, the white stag, an old debt), retirement for veterans, and a hall of legends.
+- **Presentation**: procedural music for travel, towns and battle; a replayable chronicle of the campaign's wars on a map; an orbitable 3D view of each settlement you enter.
+- **Onboarding**: Forgiving / Standard / Iron-man difficulty, a guided first battle, and two easy bandit bands near the start.
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
 | `data.js` | All content tables: factions, towns, goods, items, troops, traits, perks, abilities |
 | `world.js` | Game state, world generation, hourly/daily simulation, economy, faction AI, contracts, rivals |
+| `realm.js` | Town rule, castellans, player diplomacy, marriage, hired companies, siege alerts |
+| `quests.js` | Personal quests, retirement, hall of legends |
+| `timeline.js` | War chronicle snapshots and the replay map |
+| `music.js` | Procedural WebAudio music |
+| `town3d.js` | 3D settlement view in the town screen |
 | `world-east.js` | Ridge and pass routing, sea trade, weather and daylight, contraband, keep, banner, crisis, save migration |
 | `battle.js` | Tactical rules, map generation, enemy AI |
 | `battle-ui.js` | Battle rendering and input |

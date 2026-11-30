@@ -95,7 +95,16 @@ const UI = {
     else if (this.tab === 'contracts') el.innerHTML = this.contractsPanel();
     else if (this.tab === 'world') el.innerHTML = this.worldPanel();
     else el.innerHTML = this.chroniclePanel();
+    el.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => {
+      const [f, k] = b.dataset.pd.split(':');
+      if (k === 'war') return this.confirm(`Declare war on ${FACTIONS[f].name}?`, 'Their patrols and warbands will come for you and your towns.', 'Declare war', () => { declareOn(f); this.side(); });
+      if (k === 'pay') { const a = payTribute(f); this.toast(`You agree to pay ${a} crowns a week.`); }
+      else if (k === 'marry') { const m = arrangeMarriage(f); if (m) this.toast(`${m.name} will wed into ${FACTIONS[f].name}. An alliance and a 400-crown dowry.`, 'company'); }
+      else { const ok = propose(f, k); this.toast(ok ? `${leaderOf(f).name} accepts.` : `${leaderOf(f).name} refuses.`, 'war'); }
+      this.side(); this.hud();
+    });
     el.querySelectorAll('[data-merc]').forEach(b => b.onclick = () => this.open(c => this.mercSheet(c, mercById(+b.dataset.merc))));
+    el.querySelectorAll('[data-gopt]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.gopt.split(',').map(Number); G.player.goal = { type: 'point' }; G.player.tx = x; G.player.ty = y; G.running = true; OW3.cam.follow = true; this.hud(); });
     el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
       const [type, id] = b.dataset.goto.split(':'); const P = G.player;
       if (type === 'town') { const t = townById(+id); P.goal = { type: 'town', id: t.id }; P.tx = t.x; P.ty = t.y; }
@@ -140,6 +149,14 @@ const UI = {
       h += `<div class="contract ${c.status}"><div class="row sb"><b>${U.esc(c.title)}</b><span class="gold">${c.reward}</span></div>
         <div class="dim sm">${fchip(c.issuer)} ${c.status === 'done' ? '<span class="pos">Complete</span>' : `${left} day${left === 1 ? '' : 's'} left`}</div>${where}</div>`;
     }
+    const qs = questTargets();
+    if (qs.length) {
+      h += '<div class="ph"><h3>Personal quests</h3></div>';
+      for (const q of qs) {
+        const where = q.partyId && partyById(q.partyId) ? `<button class="lnk" data-goto="party:${q.partyId}">Ride to target</button>` : q.townId != null ? `<button class="lnk" data-goto="town:${q.townId}">Ride to ${U.esc(townById(q.townId).name)}</button>` : q.target ? `<button class="lnk" data-gopt="${Math.round(q.target.x)},${Math.round(q.target.y)}">Ride there</button>` : '';
+        h += `<div class="contract quest"><div class="row sb"><b>${U.esc(q.title)}</b><span class="dim sm">${q.deadline - G.day} days</span></div><div class="dim sm">${U.esc(q.mercName)}</div>${where}</div>`;
+      }
+    }
     const old = G.contracts.filter(c => ['failed', 'void', 'paid'].includes(c.status)).slice(-4);
     if (old.length) h += '<div class="dim sm hist">' + old.map(c => `${c.status === 'paid' ? 'Paid' : c.status === 'failed' ? 'Failed' : 'Void'}: ${U.esc(c.title)}`).join('<br>') + '</div>';
     return h;
@@ -165,6 +182,7 @@ const UI = {
       h += `<div class="fac" style="--c:${F.color}"><div class="row sb"><b>${F.name}</b><span class="dim sm">${towns.length} towns · ~${Math.round(troops)} troops</span></div>
         <div class="leader">${U.esc(leaderOf(f).name)} <span class="dim">· ${LEADER_TRAITS[leaderOf(f).trait].name}: ${LEADER_TRAITS[leaderOf(f).trait].desc}</span></div>
         <div class="rels">${rels}</div>
+        ${G.indep && !G.factions[f].dead ? this.pdiploRow(f) : ''}
         <div class="kv sm"><span>Your standing</span><b class="${rep <= -40 ? 'neg' : rep >= 30 ? 'pos' : ''}">${rep <= -40 ? 'Enemy' : rep < -10 ? 'Distrusted' : rep < 30 ? 'Neutral' : rep < 60 ? 'Trusted' : 'Honoured'} (${rep})</b></div>
         <div class="dim sm">${towns.map(t => U.esc(t.name)).join(', ') || 'No holdings'}</div></div>`;
     }
@@ -183,6 +201,19 @@ const UI = {
     return h + '</div>';
   },
 
+  pdiploRow(f) {
+    const st = pstate(f), cp = canPropose(f), trib = G.tribute && G.tribute[f];
+    const btn = (k, label, odds, dis) => `<button class="btn tiny" data-pd="${f}:${k}" ${dis ? 'disabled' : ''}>${label}${odds != null ? ` <span class="dim">${odds}%</span>` : ''}</button>`;
+    let h = `<div class="pdip"><span class="rel ${st === 'war' ? 'war' : st === 'alliance' ? 'alliance' : ''}">${st === 'war' ? 'At war with you' : st === 'alliance' ? 'Your ally' : 'At peace with you'}</span>${trib ? `<span class="dim sm">${trib > 0 ? 'pays you ' + trib : 'you pay ' + -trib}/wk</span>` : ''}<div class="acts">`;
+    if (st === 'war') h += btn('truce', 'Propose truce', proposalOdds(f, 'truce'), !cp) + btn('pay', 'Offer tribute');
+    else {
+      if (st !== 'alliance') h += btn('alliance', 'Propose alliance', proposalOdds(f, 'alliance'), !cp);
+      if (!trib) h += btn('tribute', 'Demand tribute', proposalOdds(f, 'tribute'), !cp);
+      if (canMarry(f)) h += btn('marry', `Marriage (${U.esc(marriageCandidate().name.split(' ')[0])})`);
+      h += btn('war', 'Declare war');
+    }
+    return h + '</div></div>';
+  },
   chroniclePanel() {
     return '<div class="ph"><h3>Chronicle</h3></div><div class="chron">' + G.log.slice(0, 80).map(l => `<div class="ln k-${l.k}"><span class="dim sm">D${l.d}</span> ${U.esc(l.t)}</div>`).join('') + '</div>';
   },
@@ -223,12 +254,13 @@ const UI = {
       return `<div class="slot"><span class="dim sm">${SLOT_NAMES[slot]}</span><b>${d ? d.name : '—'}</b><span class="dim sm">${d ? itemStats(it.base) : ''}</span>
         ${hiring ? '' : `<div class="slot-acts">${alts.map(a => `<button class="btn tiny" data-equip="${a.id}">${ITEMS[a.base].name}</button>`).join('')}${it ? `<button class="btn tiny ghost" data-unequip="${slot}">Unequip</button>` : ''}</div>`}</div>`;
     }).join('')}</div></div>`;
-    h += `<div class="row end">${hiring ? `<button class="btn" id="msBack">Back</button>` : `<button class="btn danger ghost" id="msDismiss">Dismiss</button><button class="btn" id="msReserve">${m.reserve ? 'Bring into the line' : 'Move to reserve'}</button><button class="btn primary" id="msBack">Done</button>`}</div>`;
+    h += `<div class="row end">${hiring ? `<button class="btn" id="msBack">Back</button>` : `<button class="btn danger ghost" id="msDismiss">Dismiss</button>${canRetire(m) ? '<button class="btn" id="msRetire">Retire with honour</button>' : ''}<button class="btn" id="msReserve" ${m.castellan != null ? 'disabled title="Serving as castellan"' : ''}>${m.castellan != null ? 'Castellan of ' + U.esc(townById(m.castellan).name) : m.reserve ? 'Bring into the line' : 'Move to reserve'}</button><button class="btn primary" id="msBack">Done</button>`}</div>`;
     c.innerHTML = h;
     e$('msBack').onclick = () => this.back();
     if (!hiring) {
       e$('msDismiss').onclick = () => this.confirm(`Dismiss ${m.name}?`, 'They leave the company for good and take their equipped gear.', 'Dismiss', () => { removeMerc(m, 'was dismissed from the company'); this.back(); });
-      e$('msReserve').onclick = () => { m.reserve = !m.reserve; this.rerender(); };
+      e$('msReserve').onclick = () => { if (m.castellan != null) return; m.reserve = !m.reserve; this.rerender(); };
+      const rt = e$('msRetire'); if (rt) rt.onclick = () => this.confirm(`Retire ${m.name}?`, 'They leave the company for good and join the hall of legends. Everyone else learns from them (+60 experience) and your renown grows.', 'Retire them', () => { retireMerc(m); this.back(); });
       const rs = e$('msRespec'); if (rs) rs.onclick = () => this.confirm(`Retrain ${m.name}?`, `All perks are forgotten and the points returned, for ${respecCost(m)} crowns.`, 'Retrain', () => { G.crowns -= respecCost(m); respec(m); this.rerender(); });
       c.querySelectorAll('[data-perk]').forEach(b => b.onclick = () => {
         const k = b.dataset.perk; m.perks.push(k); m.perkPts--; if (k === 'brawny') m.hp += 12;
@@ -291,16 +323,51 @@ const UI = {
         ${warn}
         <div class="row end">${hostileP && !enc.initiated ? `<button class="btn" id="enLeave">Try to slip away (${retreatP}%)</button>` : '<button class="btn" id="enLeave">Leave them be</button>'}
         <button class="btn primary" id="enFight">${hostileP ? 'Attack' : 'Attack anyway'}</button></div>`;
-      e$('enFight').onclick = () => { this.closeAll(); Game.fight(p); };
+      e$('enFight').onclick = () => { this.closeAll(); Game.fight(p, !!enc.initiated); };
       e$('enLeave').onclick = () => {
         G.player.goal = null; G.player.tx = G.player.ty = null;
-        if (hostileP && !enc.initiated && !U.chance(retreatP / 100)) { this.closeAll(); this.toast('They cut off your escape. To arms!', 'battle'); Game.fight(p); return; }
+        if (hostileP && !enc.initiated && !U.chance(retreatP / 100)) { this.closeAll(); this.toast('They cut off your escape. To arms!', 'battle'); Game.fight(p, false); return; }
         p.ignoreUntil = hourAbs() + 8;
         this.closeAll();
       };
     }, { cls: 'enc', closable: false });
   },
 
+  hall(c) {
+    const serving = alive().map(m => ({ name: m.name, bg: BACKGROUNDS[m.bg].name, level: m.level, battles: m.battles, kills: m.kills, fate: m.castellan != null ? 'Serving as castellan' : 'Serving', gear: mercDoll(m), history: m.history.slice(-3) }));
+    const all = serving.concat((G.legends || []).slice().reverse());
+    c.innerHTML = `<h2>Hall of legends</h2><p class="dim sm">Everyone who has carried ${U.esc(G.company)}'s banner.</p><div class="hall">${all.map(l => `<div class="legend">${l.gear ? portraitImg(l.gear, 48) : ''}<span><b>${U.esc(l.name)}</b><span class="dim sm">L${l.level} ${U.esc(l.bg)} · ${l.battles} battles · ${l.kills} kills</span><span class="sm ${/Fell|Deserted/.test(l.fate) ? 'neg' : /Retired/.test(l.fate) ? 'gold' : 'pos'}">${U.esc(l.fate)}</span>${(l.history || []).length ? `<span class="dim sm">${U.esc(l.history.join(' · '))}</span>` : ''}</span></div>`).join('')}</div>
+      <div class="row end"><button class="btn primary" id="hlBack">Back</button></div>`;
+    e$('hlBack').onclick = () => this.back();
+  },
+  /* Alerts raised by the simulation: sieges, revolts, peace offers, quest scenes. */
+  showAlert(a) {
+    if (a.type === 'quest') {
+      const q = (G.quests || []).find(x => x.id === a.id), m = mercById(a.m);
+      if (!q) return;
+      const e = { title: a.card.title, scene: 'dawn', text: () => a.card.text, choices: a.card.choices };
+      this.showEvent(e, { m });
+      return;
+    }
+    this.open(c => {
+      if (a.type === 'siege') {
+        const t = townById(a.townId), p = partyById(a.partyId);
+        c.innerHTML = `<h2>${U.esc(t.name)} is under siege!</h2><p>${p ? U.esc(partyLabel(p)) : 'An army'} has surrounded your town. The garrison of ${t.garrison} will hold for a while, but not forever. Break the siege and they will sally out to fight beside you.</p>
+          <div class="row end"><button class="btn" id="alNo">Let them hold</button><button class="btn primary" id="alGo" ${p ? '' : 'disabled'}>Ride to the rescue</button></div>`;
+        e$('alNo').onclick = () => this.closeAll();
+        e$('alGo').onclick = () => { this.closeAll(); if (p) { G.player.goal = { type: 'party', id: p.id }; G.player.tx = p.x; G.player.ty = p.y; G.running = true; OW3.cam.follow = true; } };
+      } else if (a.type === 'revolt') {
+        const t = townById(a.townId);
+        c.innerHTML = `<h2>Revolt in ${U.esc(t.name)}</h2><p>The people of ${U.esc(t.name)} have thrown your banner from the walls. It belongs to ${U.esc(FACTIONS[t.owner].name)} now. Lower taxes, a temple or a well-liked castellan keep this from happening.</p><div class="row end"><button class="btn primary" id="alOk">Damn them</button></div>`;
+        e$('alOk').onclick = () => this.closeAll();
+      } else if (a.type === 'offer') {
+        const f = a.f;
+        c.innerHTML = `<h2>An envoy from ${U.esc(FACTIONS[f].name)}</h2><p>${U.esc(leaderOf(f).name)} has lost enough men to your company. "Let us stop this. A truce, and no tribute either way."</p><div class="row end"><button class="btn" id="alNo">Refuse</button><button class="btn primary" id="alYes">Accept the truce</button></div>`;
+        e$('alNo').onclick = () => { changeRep(f, -5); this.closeAll(); };
+        e$('alYes').onclick = () => { setPState(f, 'peace'); this.closeAll(); this.side(); };
+      }
+    }, { cls: 'small', closable: false });
+  },
   openSearch(p) {
     G.running = false;
     const bribe = 60 + G.contra * 10;
@@ -346,20 +413,23 @@ const UI = {
   townScreen(c, t) {
     const tabs = [['board', 'Notice board'], ['market', 'Market'], ['recruit', 'Recruits'], ['armory', 'Armoury'], ['tavern', 'Tavern']];
     if (t.kind === 'keep') { tabs.splice(0, 1); tabs.unshift(['keep', 'Your keep']); if (this.townTab === 'board') this.townTab = 'keep'; }
+    else if (t.owner === 'player') { tabs.splice(0, 1); tabs.unshift(['rule', 'Rule']); if (this.townTab === 'board') this.townTab = 'rule'; }
+    if (!tabs.some(x => x[0] === this.townTab)) this.townTab = tabs[0][0];
     const st = [];
     if (t.siege) st.push('<span class="neg">Under siege</span>');
     if (t.raidedUntil > G.day) st.push(`<span class="neg">Sacked, recovering for ${t.raidedUntil - G.day} days</span>`);
     const due = G.contracts.filter(k => k.status === 'done' && k.townId === t.id);
-    let h = `<div class="town-head" style="--c:${FACTIONS[t.owner].color}"><div><h2>${U.esc(t.name)}</h2><div class="row wrap">${fchip(t.owner)}<span class="dim">${TOWN_KINDS[t.kind].label}</span><span class="dim">Garrison ${t.garrison}</span><span class="dim">Prosperity ${Math.round(t.prosperity)}</span>${st.join('')}${t.plague ? '<span class="neg">Plague</span>' : ''}</div></div><span class="row">${canAssault(t) ? '<button class="btn danger" id="tAssault">Assault the walls</button>' : ''}<button class="btn" id="tClose">Leave town</button></span></div>`;
+    let h = `${TownView.init() ? '<div class="town3d-host" id="t3host"></div>' : ''}<div class="town-head" style="--c:${FACTIONS[t.owner].color}"><div><h2>${U.esc(t.name)}</h2><div class="row wrap">${fchip(t.owner)}<span class="dim">${TOWN_KINDS[t.kind].label}</span><span class="dim">Garrison ${t.garrison}</span><span class="dim">Prosperity ${Math.round(t.prosperity)}</span>${st.join('')}${t.plague ? '<span class="neg">Plague</span>' : ''}</div></div><span class="row">${canAssault(t) ? '<button class="btn danger" id="tAssault">Assault the walls</button>' : ''}<button class="btn" id="tClose">Leave town</button></span></div>`;
     if (this.townMsgs.length) h += `<div class="okbox">${this.townMsgs.map(U.esc).join('<br>')}</div>`;
     if (due.length) h += `<div class="okbox">${due.map(k => `<div class="row sb"><span>${U.esc(k.title)}: complete</span><button class="btn primary tiny" data-collect="${k.id}">Collect ${k.reward} crowns</button></div>`).join('')}</div>`;
     h += `<div class="ttabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" class="${this.townTab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tbody">`;
     h += this['town_' + this.townTab](t);
     h += '</div>';
     c.innerHTML = h;
+    if (e$('t3host')) TownView.attach(e$('t3host'), t);
     e$('tClose').onclick = () => this.back();
     const as = c.querySelector('#tAssault');
-    if (as) as.onclick = () => this.confirm(`Assault ${t.name}?`, `${FACTIONS[t.owner].name} will treat it as war. The garrison (${t.garrison}) will fight from behind its walls. Win, and the town is yours.`, 'Storm the gates', () => { this.closeAll(); Game.fight(assaultParty(t)); });
+    if (as) as.onclick = () => this.confirm(`Assault ${t.name}?`, `${FACTIONS[t.owner].name} will treat it as war. The garrison (${t.garrison}) will fight from behind its walls. Win, and the town is yours.`, 'Storm the gates', () => { this.closeAll(); Game.fight(assaultParty(t), true); });
     c.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { this.townTab = b.dataset.ttab; this.townMsgs = []; this.rerender(); });
     c.querySelectorAll('[data-collect]').forEach(b => b.onclick = () => { turnIn(G.contracts.find(k => k.id === +b.dataset.collect)); Sfx.play('coin'); Tutorial.on('paid'); this.rerender(); });
     this.bindTown(c, t);
@@ -379,6 +449,17 @@ const UI = {
         <div class="row wrap sm"><span class="tag t-${o.type}">${typ}</span>${fchip(o.issuer)}<span class="dim">${o.days} days</span>${dist ? `<span class="dim">${Math.round(dist / 9 / 24 * 10) / 10} days' ride</span>` : ''}${tp ? `<span class="dim">${strengthWord(tp)}</span>` : ''}</div>
         <p>${U.esc(o.desc)}</p><button class="btn primary tiny" data-accept="${o.id}" ${activeN >= 4 ? 'disabled title="At most 4 active contracts"' : ''}>Accept</button></div>`;
     }
+    return h;
+  },
+  town_rule(t) {
+    ensureRealm(t);
+    const c = castellanOf(t), cands = alive().filter(m => !m.castellan || m.castellan === t.id);
+    let h = `<div class="stats three"><div><span class="dim">Loyalty</span><b class="${t.loyalty < 25 ? 'neg' : t.loyalty > 60 ? 'pos' : ''}">${Math.round(t.loyalty)} <span class="dim sm">${townLoyaltyDrift(t) >= 0 ? '+' : ''}${townLoyaltyDrift(t).toFixed(1)}/day</span></b></div><div><span class="dim">Taxes</span><b class="gold">${townTaxes(t)}/wk</b></div><div><span class="dim">Garrison</span><b>${t.garrison}</b></div></div>`;
+    if (t.loyalty < 25) h += '<div class="warnbox">The people are restless. If loyalty stays under 20 with a thin garrison, they will rise.</div>';
+    h += `<div class="pbox"><b>Taxes</b><div class="acts" style="margin-top:6px">${Object.keys(TAX_LEVELS).map(k => `<button class="btn tiny${t.tax === k ? ' on' : ''}" data-tax="${k}">${TAX_LEVELS[k].name} (×${TAX_LEVELS[k].mult})</button>`).join('')}</div></div>`;
+    h += `<div class="pbox"><b>Castellan</b><p class="dim sm">A mercenary who stays behind to hold the town. Loyal and pious castellans calm the people, greedy ones skim more tax, brave ones keep a bigger garrison, bloodthirsty ones crush revolts and are hated for it. They leave the fighting line while they serve.</p>
+      <div class="acts">${cands.map(m => `<button class="btn tiny${c === m ? ' on' : ''}" data-cast="${m.id}">${U.esc(m.name)} <span class="dim">L${m.level} ${m.traits.map(x => TRAITS[x].name).join('/')}</span></button>`).join('')}${c ? '<button class="btn tiny ghost" data-cast="0">Recall</button>' : ''}</div></div>`;
+    h += '<div class="items">' + Object.keys(TOWN_BUILDS).map(k => { const b = TOWN_BUILDS[k]; return `<div class="item"><b>${b.name}${t.builds[k] ? ' <span class="pos">· built</span>' : ''}</b><span class="dim sm">${b.desc}</span>${t.builds[k] ? '<span></span>' : `<button class="btn tiny" data-tb="${k}" ${G.crowns >= b.cost ? '' : 'disabled'}>Build ${b.cost}</button>`}</div>`; }).join('') + '</div>';
     return h;
   },
   town_keep(t) {
@@ -444,7 +525,8 @@ const UI = {
     const rumours = this.rumours(t);
     return `<div class="pbox"><b>Rest a day</b><p class="dim sm">Beds, hot food and a surgeon. Wounded heal twice as fast. ${hurt} of ${ms.length} need it. The world keeps turning while you rest.</p>
       <button class="btn primary tiny" id="tRest" ${G.crowns < cost ? 'disabled' : ''}>Rest for ${cost} crowns</button></div>
-      ${this.stakeBox(t)}
+      ${t.kind === 'keep' || t.owner === 'player' ? '' : this.stakeBox(t)}
+      ${canHireCompany(t) ? `<div class="pbox"><b>Hire a free company</b><p class="dim sm">${G.hired && G.hired.until > G.day ? `${U.esc(G.hired.name)} ride with you for ${G.hired.until - G.day} more days.` : 'Three veteran lances will join your battles for 10 days. They do not take a share of the loot, only the fee.'}</p><button class="btn tiny" id="tHireCo" ${G.crowns >= companyCost() && !(G.hired && G.hired.until > G.day) ? '' : 'disabled'}>Hire (${companyCost()})</button></div>` : ''}
       <div class="pbox"><b>Talk at the bar</b>${rumours.map(r => `<p class="rumour">“${U.esc(r)}”</p>`).join('')}</div>`;
   },
   stakeBox(t) {
@@ -471,6 +553,10 @@ const UI = {
 
   bindTown(c, t) {
     const q = s => c.querySelectorAll(s);
+    q('[data-tax]').forEach(b => b.onclick = () => { t.tax = b.dataset.tax; this.rerender(); });
+    q('[data-cast]').forEach(b => b.onclick = () => { const id = +b.dataset.cast; setCastellan(t, id ? mercById(id) : null); this.rerender(); this.side(); });
+    q('[data-tb]').forEach(b => b.onclick = () => { if (buildTownWork(t, b.dataset.tb)) Sfx.play('coin'); this.rerender(); });
+    const hc = c.querySelector('#tHireCo'); if (hc) hc.onclick = () => { if (hireCompany()) Sfx.play('coin'); this.rerender(); };
     q('[data-up]').forEach(b => b.onclick = () => { if (buildKeepUpgrade(b.dataset.up)) Sfx.play('coin'); this.rerender(); });
     const kb = c.querySelector('#kBanner'); if (kb) kb.onclick = () => this.confirm('Raise your own banner?', 'Every great faction will think less of you, and they may come to take what is yours.', 'Raise it', () => { raiseBanner(); this.rerender(); this.side(); });
     q('[data-cbuy]').forEach(b => b.onclick = () => { const n = +b.dataset.cbuy, p = contraBuyPrice(t); let k = 0; for (; k < n && G.crowns >= p && cargoUsed() < cargoCap(); k++) { G.crowns -= p; G.contra = (G.contra || 0) + 1; } if (!k) this.toast('No room or not enough crowns.'); this.rerender(); });
@@ -566,10 +652,12 @@ const UI = {
         <p>Three powers fight over a broken frontier: the old nobility of <b style="color:${FACTIONS.valcrest.color}">House Valcrest</b>, the coin-fat <b style="color:${FACTIONS.guild.color}">Gilded Compact</b>, and the orc-kin of the <b style="color:${FACTIONS.blackmaw.color}">Blackmaw Clan</b>. They wage their wars whether you watch or not. Brigands bleed the roads, prices swing with every sacked mine, and every soldier you hire can die for good.</p>
         <p class="dim sm">Click the map to travel. Towns have contracts, trade, recruits and gear. Fights play out on a tactical grid: use terrain, flank, and know when to run.</p>
         <label class="field">Name your company <input id="coName" maxlength="32" value="The Ashen Company" autocomplete="off"></label>
+        <div class="diffs">${Object.keys(DIFFICULTY).map(k => `<label class="diff"><input type="radio" name="diff" value="${k}" ${k === 'standard' ? 'checked' : ''}><b>${DIFFICULTY[k].name}</b><span class="dim sm">${DIFFICULTY[k].desc}</span></label>`).join('')}</div>
+        <label class="row" style="margin-top:8px"><input type="checkbox" id="coGuide" ${hasSave ? '' : 'checked'}> <span>Guided first battle (hints on every step)</span></label>
         ${hasSave ? `<h4 style="margin-top:14px">Saved companies</h4>${this.slotList(true)}` : ''}
         <div class="row end"><button class="btn primary" id="inNew">Ride out${hasSave ? ` (slot ${Game.firstFreeSlot()})` : ''}</button></div>`;
       drawIntro(e$('introCv'));
-      e$('inNew').onclick = () => { const n = e$('coName').value.trim() || 'The Ashen Company'; Sfx.ensure(); Game.begin(n); };
+      e$('inNew').onclick = () => { const n = e$('coName').value.trim() || 'The Ashen Company'; Sfx.ensure(); const d = (c.querySelector('input[name=diff]:checked') || {}).value || 'standard'; Game.begin(n, null, d, e$('coGuide').checked); };
       this.bindSlots(c);
     }, { cls: 'intro', closable: false });
   },
@@ -592,13 +680,16 @@ const UI = {
     this.open(c => {
       c.innerHTML = `<h2>Camp</h2><p class="dim">The game saves on its own to slot ${Game.slot} whenever you leave a town or finish a battle.</p>
         ${this.slotList(false)}
-        <div class="row wrap" style="margin-top:10px"><button class="btn" id="mSave">Save now</button><button class="btn" id="mIO">Export / import</button><button class="btn" id="mHelp">How to play</button></div>
-        <div class="row wrap" style="margin-top:8px"><button class="btn" id="m3d">Graphics: ${Prefs.three ? '3D' : '2D'}</button><button class="btn" id="mSnd">Sound: ${Prefs.sound ? 'on' : 'off'}</button><button class="btn" id="mPerf">Performance mode: ${Prefs.perf ? 'on' : 'off'}</button><button class="btn danger ghost" id="mNew">Abandon this company</button></div>
+        <div class="row wrap" style="margin-top:10px">${DIFFICULTY[G.diff || 'standard'].ironman ? '<span class="dim sm">Iron-man: one save, written automatically.</span>' : '<button class="btn" id="mSave">Save now</button><button class="btn" id="mIO">Export / import</button>'}<button class="btn" id="mHelp">How to play</button><button class="btn" id="mHall">Hall of legends</button><button class="btn" id="mWars">Chronicle of wars</button></div>
+        <div class="row wrap" style="margin-top:8px"><button class="btn" id="m3d">Graphics: ${Prefs.three ? '3D' : '2D'}</button><button class="btn" id="mSnd">Sound: ${Prefs.sound ? 'on' : 'off'}</button><button class="btn" id="mPerf">Performance mode: ${Prefs.perf ? 'on' : 'off'}</button><button class="btn" id="mMus">Music: ${Prefs.music ? 'on' : 'off'}</button><button class="btn danger ghost" id="mNew">Abandon this company</button></div>
         <div class="row end"><button class="btn primary" id="mBack">Back to the road</button></div>`;
-      this.bindSlots(c);
-      e$('mSave').onclick = () => { Game.save(); this.toast('Saved.'); this.back(); };
+      if (!DIFFICULTY[G.diff || 'standard'].ironman) this.bindSlots(c);
+      e$('mHall').onclick = () => this.replace(cc => this.hall(cc));
+      e$('mWars').onclick = () => { this.back(); Timeline.open(); };
+      e$('mMus').onclick = () => { Prefs.music = !Prefs.music; Prefs.save(); if (Prefs.music) Music.start(); else Music.stop(); this.rerender(); };
+      if (e$('mSave')) e$('mSave').onclick = () => { Game.save(); this.toast('Saved.'); this.back(); };
       e$('mHelp').onclick = () => this.replace(cc => { cc.innerHTML = HELP_HTML + '<div class="row end"><button class="btn primary" id="hOk">Got it</button></div>'; e$('hOk').onclick = () => this.back(); });
-      e$('mIO').onclick = () => this.replace(cc => {
+      if (e$('mIO')) e$('mIO').onclick = () => this.replace(cc => {
         cc.innerHTML = `<h2>Export / import</h2><p class="dim sm">Copy this text somewhere safe to keep your company, or paste a saved text to load it into the current slot.</p>
           <textarea class="io" id="ioTxt" spellcheck="false"></textarea><label class="field">Or load a .json file <input type="file" id="ioFile" accept=".json,.txt,application/json"></label>
           <div class="row end"><button class="btn" id="ioBack">Back</button><button class="btn" id="ioSel">Select all</button><button class="btn primary" id="ioLoad">Load pasted text</button></div>`;
@@ -624,6 +715,9 @@ const HELP_HTML = `<h2>How to play</h2>
 <h4>Battle</h4><p>Select a soldier, click a highlighted tile to move, click a red-marked enemy to attack. Each soldier can move then act once per turn. High ground and flanking help; trees hide targets; mud bogs them down. Stepping away from an adjacent enemy gives them a free strike. Losses shake morale, and broken enemies flee. Downed mercenaries may die, or survive with an injury.</p>
 <h4>Fatigue and reach</h4><p>Every move and ability costs fatigue; heavy gear lowers the maximum. Soldiers recover 15 a turn. Halberds strike from two tiles away; greatswords split through to the enemy behind.</p>
 <h4>Camera</h4><p>Q and E (or the ⟲ ⟳ buttons) rotate the 3D view; drag to pan the map or turn the battle camera; scroll or pinch to zoom. Switch to 2D in Camp if your device struggles.</p>
+<h4>Morale</h4><p>The yellow bar under each health bar is morale. Losses nearby, heavy hits and being surrounded drain it; kills, rallies and their standard falling restore it. Wavering soldiers fight worse, broken enemies flee, and your own may panic and lose a turn.</p>
+<h4>Cavalry, gates and objectives</h4><p>Mounted troops move far and charge for big damage after a long ride, but trees and mud slow them and spears punish them. When you storm a town, bring the ram (or axes and maces) to a closed gate. Some battles have an objective: hold the marked hill for 5 rounds, kill the standard-bearer, or get an ambushed wagon off the left edge.</p>
+<h4>Ruling</h4><p>In towns you own, set taxes, build walls, a market or a temple, and appoint a mercenary as castellan. Watch loyalty. Once your banner flies, use the World tab to make truces, alliances, tribute deals and marriages.</p>
 <h4>Initiative</h4><p>Every soldier on the field acts in initiative order, shown along the top. Quick, lightly armoured fighters go first; fatigue slows everyone. Wait sends a soldier to the back of the round; Auto lets the company fight on its own.</p>
 <h4>The Saltfang Coast</h4><p>East of the Ashwall ridge lie the Red Tide pirates and the Order of the Pale Flame. The only road through the ridge is the pass. Ships carry trade along the coast; pirates prey on them. Pirate ports sell black lotus, which fetches a fortune elsewhere if patrols don't search your wagons.</p>
 <h4>Your keep</h4><p>Buy the ruined watchtower west of Millbrook, build it up, and with enough renown raise your own banner. Then you can storm towns and rule them.</p>

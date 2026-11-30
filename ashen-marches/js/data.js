@@ -7,17 +7,17 @@ const WORLD_W = 1900, WORLD_H = 800;
 const RIDGE_X = 1265, PASS_Y = 330;
 
 const FACTIONS = {
-  valcrest: { name: 'House Valcrest', short: 'Valcrest', color: '#5b8fe0', dark: '#2c4f8f', quality: 1.25, troops: [['valcrest_footman', 6], ['valcrest_xbow', 2], ['valcrest_knight', 1]],
+  valcrest: { name: 'House Valcrest', short: 'Valcrest', color: '#5b8fe0', dark: '#2c4f8f', quality: 1.25, troops: [['valcrest_footman', 6], ['valcrest_xbow', 2], ['valcrest_knight', 1], ['valcrest_lancer', 1]],
     desc: 'Old nobility clinging to its keeps. Proud, well armoured, slow to forgive.' },
   guild: { name: 'The Gilded Compact', short: 'Compact', color: '#e0b041', dark: '#8a6a1c', quality: 1.0, troops: [['guild_guard', 5], ['guild_xbow', 3]],
     desc: 'A merchant league that buys loyalty by the ton. Rich, many caravans, thin garrisons.' },
   blackmaw: { name: 'Blackmaw Clan', short: 'Blackmaw', color: '#d0503f', dark: '#7a241b', quality: 1.5, troops: [['orc_warrior', 5], ['orc_skirm', 2], ['orc_brute', 1]],
     desc: 'Orc-kin warbands from the eastern crags. Few, brutal, always hungry for land.' },
-  bandits: { name: 'Brigands', short: 'Brigands', color: '#9b8670', dark: '#4f4234', quality: 1.0, troops: [['bandit_thug', 5], ['bandit_archer', 2], ['bandit_raider', 2]],
+  bandits: { name: 'Brigands', short: 'Brigands', color: '#9b8670', dark: '#4f4234', quality: 1.0, troops: [['bandit_thug', 5], ['bandit_archer', 2], ['bandit_raider', 2], ['outrider', 1]],
     desc: 'Deserters, debtors and worse. They raid caravans and burn villages.' },
   redtide: { name: 'Red Tide Confederacy', short: 'Red Tide', color: '#a06fe0', dark: '#4f2f7a', quality: 1.15, troops: [['corsair', 5], ['harpooner', 2], ['bosun', 1]],
     desc: 'Pirate captains of the Saltfang Coast, bound by a shared hatred of taxes. Rich in plunder, short on loyalty.' },
-  paleflame: { name: 'Order of the Pale Flame', short: 'Pale Flame', color: '#ece6d4', dark: '#8f8a7c', quality: 1.3, troops: [['flagellant', 4], ['templar', 2], ['pyre_archer', 2]],
+  paleflame: { name: 'Order of the Pale Flame', short: 'Pale Flame', color: '#ece6d4', dark: '#8f8a7c', quality: 1.3, troops: [['flagellant', 4], ['templar', 2], ['pyre_archer', 2], ['flame_knight', 1]],
     desc: 'Zealots who burn what they call corruption. They call a great many things corruption.' },
   thehorde: { name: 'The Ashen Horde', short: 'Horde', color: '#6b2a18', dark: '#2e110a', quality: 1.55, troops: [['orc_warrior', 5], ['orc_brute', 2], ['orc_skirm', 2]],
     desc: 'A tide of orcs and worse pouring out of the crags. Every banner must answer it.' },
@@ -83,6 +83,7 @@ const ITEMS = {
   lance: { slot: 'weapon', name: 'Knightly Sword', dmg: [26, 36], hit: 12, value: 420, abil: ['strike', 'riposte'] },
   greatsword: { slot: 'weapon', name: 'Greatsword', dmg: [32, 46], hit: 5, twoHand: true, value: 540, abil: ['strike', 'split'] },
   halberd: { slot: 'weapon', name: 'Halberd', dmg: [28, 40], hit: 5, twoHand: true, reach: 2, value: 440, abil: ['strike', 'hook'] },
+  ram: { slot: 'weapon', name: 'Ram head', dmg: [10, 16], hit: -40, value: 0, abil: [], natural: true },
   fangs: { slot: 'weapon', name: 'Fangs', dmg: [14, 24], hit: 5, value: 0, abil: ['strike'], natural: true },
   // body armour
   rags: { slot: 'armor', name: 'Rags', armor: 1, value: 5 },
@@ -130,6 +131,10 @@ const TROOPS = {
   pyre_archer: { name: 'Pyre Archer', kind: 'human', look: 'paleflame', hp: [46, 52], melee: [44, 48], ranged: [56, 62], def: [2, 5], resolve: 60, weapon: ['bow'], armor: ['gambeson'], helmet: ['hood'], shield: [null] },
   hollow: { name: 'Hollow', kind: 'human', look: 'hollow', hp: [38, 46], melee: [46, 52], ranged: 0, def: [0, 2], resolve: 200, weapon: ['club', 'dagger', 'pitchfork'], armor: ['rags'], helmet: ['none'], shield: [null] },
   hollow_brute: { name: 'Bloated Hollow', kind: 'human', look: 'hollow', hp: [80, 95], melee: [50, 56], ranged: 0, def: [-4, 0], resolve: 200, weapon: ['maul'], armor: ['rags'], helmet: ['none'], shield: [null], big: true },
+  valcrest_lancer: { name: 'Lancer', kind: 'human', look: 'valcrest', mounted: true, move: 7, hp: [70, 78], melee: [62, 68], ranged: 30, def: [6, 9], resolve: 60, weapon: ['lance'], armor: ['scale'], helmet: ['greathelm'], shield: ['kite'] },
+  outrider: { name: 'Outrider', kind: 'human', look: 'bandit', mounted: true, move: 7, hp: [52, 58], melee: [54, 60], ranged: 40, def: [3, 6], resolve: 40, weapon: ['sword', 'axe'], armor: ['gambeson'], helmet: ['cap', 'hood'], shield: ['buckler'] },
+  flame_knight: { name: 'Flame Knight', kind: 'human', look: 'paleflame', mounted: true, move: 7, hp: [70, 78], melee: [60, 66], ranged: 30, def: [5, 8], resolve: 75, weapon: ['mace', 'lance'], armor: ['scale'], helmet: ['greathelm'], shield: ['kite'] },
+  lance_merc: { name: 'Grey Lance', kind: 'human', look: 'merc', hp: [56, 64], melee: [58, 64], ranged: 45, def: [4, 8], resolve: 55, weapon: ['sword', 'spear', 'axe'], armor: ['mail'], helmet: ['kettle'], shield: ['kite', 'buckler'] },
   militia: { name: 'Militia', kind: 'human', look: 'militia', hp: [44, 52], melee: [48, 54], ranged: 35, def: [2, 6], resolve: 45, weapon: ['spear', 'pitchfork', 'club'], armor: ['gambeson'], helmet: ['cap', 'hood'], shield: [null, 'buckler'] },
 };
 
@@ -244,6 +249,7 @@ const ABILITIES = {
   split: { name: 'Split', key: '2', desc: 'Cleave the target and whoever stands behind it.', target: 'enemy', range: 1, fat: 25 },
   hook: { name: 'Hook', key: '2', desc: '-10% to hit. A hit pins the target: it cannot move next turn.', target: 'enemy', range: 1, fat: 20 },
   shieldbash: { name: 'Shield Bash', key: '4', desc: 'Low damage, 50% chance to stun.', target: 'enemy', range: 1, fat: 20 },
+  batter: { name: 'Batter gate', fat: 15, key: 'B', desc: 'Smash an adjacent closed gate. Axes, maces and rams hit hardest.', target: 'gate' },
   rally: { name: 'Rally', fat: 20, key: '4', desc: 'Steady wavering allies within 3 tiles, +10 hit for them this round.', target: 'self' },
   indomitable: { name: 'Indomitable', fat: 22, key: '4', desc: 'Halve damage taken until your next turn.', target: 'self' },
 };
@@ -260,6 +266,28 @@ const KEEP_UPGRADES = {
   smithy: { name: 'Smithy', cost: 650, desc: 'Gear costs 20% less everywhere, and a forge sells arms here.' },
 };
 const CRISIS_DAY = 150;
+const TOWN_BUILDS = {
+  walls: { name: 'Stone walls', cost: 800, desc: '+8 garrison, and sieges wear the defenders down half as fast.' },
+  market: { name: 'Market hall', cost: 600, desc: '+25% taxes and the town grows faster.' },
+  temple: { name: 'Temple', cost: 500, desc: 'Loyalty rises steadily. People forgive a lot.' },
+};
+const TAX_LEVELS = { low: { name: 'Low', mult: 0.6, loyalty: 0.8 }, normal: { name: 'Fair', mult: 1, loyalty: 0 }, high: { name: 'Heavy', mult: 1.6, loyalty: -0.9 } };
+const MERC_COMPANIES = ['The Grey Lances', 'Ashford Free Company', 'The Gilt Ravens', 'Harrow\'s Hundred'];
+const DIFFICULTY = {
+  forgiving: { name: 'Forgiving', desc: 'More crowns and food, weaker enemies, fewer deaths. For learning the ropes.', crowns: 1100, food: 60, enemy: 0.85, death: 0.5, ironman: false },
+  standard: { name: 'Standard', desc: 'The Marches as intended.', crowns: 750, food: 45, enemy: 1, death: 1, ironman: false },
+  ironman: { name: 'Iron-man', desc: 'One save, written automatically. Death is final and enemies hit harder.', crowns: 650, food: 40, enemy: 1.1, death: 1.3, ironman: true },
+};
+const BARKS = {
+  start: ['Shields up, lads!', 'For coin and glory!', 'Stay in line!', 'Here they come!', 'Make it quick.'],
+  kill: ['One less!', 'Stay down.', 'Next!', 'That\'s for Oakhaven!', 'Too slow.'],
+  hurt: ['I\'m bleeding!', 'Not like this...', 'Someone help!', 'Just a scratch!'],
+  grief: ['No! NO!', 'They got them!', 'Avenge them!', 'Gods, not them...'],
+  fear: ['We\'re finished!', 'Run!', 'I didn\'t sign up for this!'],
+  crit: ['Right in the skull!', 'Ha! Did you see that?', 'Clean hit!'],
+  charge: ['CHARGE!', 'Ride them down!', 'For the banner!'],
+  brave: ['Is that all you have?', 'Come on then!'], pious: ['The gods are with us!', 'Light keep me.'], greedy: ['Their purses are mine!'], drunkard: ['Who stole my flask?!'], cowardly: ['I\'m staying at the back...'], bloodthirsty: ['MORE!', 'I can taste it!'],
+};
 const LEADER_TRAITS = {
   ambitious: { name: 'Ambitious', desc: 'Hungry for land. Quick to declare war.' },
   cautious: { name: 'Cautious', desc: 'Prefers truces and strong garrisons.' },

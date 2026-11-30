@@ -31,8 +31,11 @@ const M3 = {
   },
 
   figure(d) {
+    if (d.mounted) return this.rider(d);
     const g = new THREE.Group();
     if (d.kind === 'wolf') { this.wolf(g, d); g.userData.kind = 'wolf'; return g; }
+    if (d.kind === 'ram') { this.ram(g); g.userData.kind = 'wolf'; return g; }
+    if (d.kind === 'wagon') { this.wagon(g); g.userData.kind = 'wolf'; return g; }
     const orc = d.kind === 'orc';
     const sc = (d.big ? 1.2 : 1) * (orc ? 1.08 : 1);
     const body = new THREE.Group(); g.add(body); g.userData.body = body;
@@ -87,8 +90,43 @@ const M3 = {
       this.weapon(wg, d.weapon);
       g.userData.weapon = wg;
     }
+    if (d.standard) {
+      const st = new THREE.Group(); st.position.set(-0.12, 0.3, -0.1); body.add(st);
+      st.add(this.mesh(this.cyl(0.018, 0.018, 1.3, 5), this.mat('#2a211a'), 0, 0.6, 0));
+      const fl = this.mesh(this.box(0.02, 0.3, 0.38), this.mat(d.standard), 0, 1.1, 0.19); st.add(fl);
+    }
     g.scale.setScalar(sc);
     return g;
+  },
+  rider(d) {
+    const g = new THREE.Group();
+    const horse = new THREE.Group(); g.add(horse);
+    const coat = this.mat(d.horse || ['#5a3d26', '#2e2520', '#8a6a4a', '#ddd6c8'][(d.skin || '').length % 4]), dk = this.mat('#1e1812');
+    horse.add(this.mesh(this.box(0.62, 0.26, 0.24), coat, 0, 0.5, 0));
+    for (const [x, z] of [[0.24, 0.08], [0.24, -0.08], [-0.24, 0.08], [-0.24, -0.08]]) horse.add(this.mesh(this.box(0.07, 0.38, 0.07), coat, x, 0.19, z));
+    const neck = this.mesh(this.box(0.12, 0.3, 0.14), coat, 0.33, 0.7, 0); neck.rotation.z = -0.5; horse.add(neck);
+    horse.add(this.mesh(this.box(0.22, 0.11, 0.12), coat, 0.46, 0.82, 0));
+    horse.add(this.mesh(this.box(0.04, 0.2, 0.05), dk, 0.3, 0.86, 0));
+    const tail = this.mesh(this.box(0.05, 0.28, 0.05), dk, -0.34, 0.48, 0); tail.rotation.z = 0.5; horse.add(tail);
+    if (d.tabard !== undefined || LOOK_TABARD[d.look]) horse.add(this.mesh(this.box(0.4, 0.14, 0.26), this.mat(d.tabard || LOOK_TABARD[d.look]), -0.02, 0.48, 0));
+    const r = this.figure(Object.assign({}, d, { mounted: false }));
+    r.position.y = 0.36; r.scale.multiplyScalar(0.9);
+    g.add(r);
+    g.userData.body = r.userData.body; g.userData.weapon = r.userData.weapon; g.userData.horse = horse;
+    return g;
+  },
+  ram(g) {
+    const wood = this.mat('#6d4c2c'), dk = this.mat('#3a2a1c');
+    g.add(this.mesh(this.box(0.8, 0.12, 0.5), wood, 0, 0.18, 0));
+    for (const [x, z] of [[0.3, 0.27], [-0.3, 0.27], [0.3, -0.27], [-0.3, -0.27]]) { const w = this.mesh(this.cyl(0.12, 0.12, 0.05, 10), dk, x, 0.12, z); w.rotation.x = Math.PI / 2; g.add(w); }
+    const roof = this.mesh(this.cone(0.45, 0.4, 4), this.mat('#7a6448'), 0, 0.55, 0); roof.rotation.y = Math.PI / 4; roof.scale.set(1.3, 1, 0.8); g.add(roof);
+    const log = this.mesh(this.cyl(0.07, 0.07, 1.0, 8), dk, 0.15, 0.32, 0); log.rotation.z = Math.PI / 2; g.add(log);
+    g.add(this.mesh(this.sph(0.09, 6), this.mat('#8a8f96', { metal: true }), 0.66, 0.32, 0));
+  },
+  wagon(g) {
+    g.add(this.mesh(this.box(0.8, 0.25, 0.45), this.mat('#6d4c2c'), 0, 0.3, 0));
+    const cover = this.mesh(this.geo('cover', () => new THREE.CylinderGeometry(0.42, 0.42, 1.3, 8, 1, false, 0, Math.PI)), this.mat('#e8dcc0'), 0, 0.42, 0); cover.scale.set(0.6, 0.6, 0.6); cover.rotation.set(-Math.PI / 2, Math.PI / 2, Math.PI / 2); g.add(cover);
+    for (const [x, z] of [[0.28, 0.25], [-0.28, 0.25], [0.28, -0.25], [-0.28, -0.25]]) { const w = this.mesh(this.cyl(0.14, 0.14, 0.05, 10), this.mat('#2a211a'), x, 0.14, z); w.rotation.x = Math.PI / 2; g.add(w); }
   },
 
   helmet(head, h, r, d, orc) {
