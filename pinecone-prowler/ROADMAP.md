@@ -838,5 +838,33 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - 5 new badges. Save format **v46** (`S.hmus`, `S.tt`) with migration.
 - Headless test `s51` covers fossils, the museum, the curator, donations, the watch, the prehistoric era (artifacts, being chased home by raptors, sneaking the feather, the egg quest, photos), the pioneer era (panning, the assayer, artifacts and photos), returning home, the tour job and migration.
 
-## Possible next prompt (Slice 47, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 47: Moss's sky pirates & airship**. 1) Build and upgrade a patchwork airship at the treehouse (balloon, propeller, cannons that shoot confetti). 2) Fly it over the whole world map with wind currents and clouds. 3) Sky pirates who steal golden pinecones: chase them in airship dogfights. 4) Floating islands with mini-dungeons and puzzles. 5) A sky trading route between cities for profit. Keep everything working, save format v47 with migration, and test in a headless browser.
+## Done — Slice 47: Moss's sky pirates & airship (+ riding together online)
+- **⚓ Airship dock** beside the treehouse oak: build a patchwork airship piece by piece (gondola hull 2,000, balloon 3,000, pedal propeller 2,500). It bobs at a mooring mast with a spinning propeller. The 🎈 map button guides you there.
+- **Upgrades** (3 levels each): engine (speed), armour plating (health), confetti cannons (firepower), cargo hold (trade space), plus 6 balloon colours. Repairs cost coins.
+- **🎈 Flying** (canvas sky map of the whole world):
+  - The world below is drawn as soft regions, clouds drift by, and **4 wind currents** push you along with moving arrows. There's a minimap and a HUD.
+  - Steer ◀ ▶, speed ▲ ▼, fire 💥, land 🛬.
+  - **8 landing spots**: the treehouse, Pinewick, Frostpine, Big City, Sandy Springs, Port Aurora, the Misty Jungle and the Cloudtop Isles. Disembarking takes Moss there; the airship floats itself home.
+- **🏴‍☠️ Sky pirates**: Captain Gristlebeard's crew stole **8 golden pinecones**.
+  - Pirate ships (small or frigates) roam and attack when you're close. Sink them with confetti for coins.
+  - Ships with a gold marker carry a stolen pinecone (+500 each).
+  - If they sink you, you drift home and lose your cargo.
+- **🏝 4 floating-island mini-dungeons**, each a riddle door, then a puzzle, then a treasure chest (600 coins, a free trade good and a **map piece**):
+  - Gust Isle: wind-vane lights-out
+  - Lantern Rock: lantern memory sequence
+  - Cloudmoss Isle: matching pairs
+  - Storm Spire: 8-tile slide puzzle (you can skip it for 200 coins)
+- **☠️ The pirate fortress** appears once you have all 4 map pieces and 4 pinecones. Fortress cannons fire, Gristlebeard's flagship fires triple shots, and you blast the fortress walls. Victory brings every pinecone home, 8,000+ coins and his ship's wheel for the trophy room.
+- **📦 Sky trading**: 8 goods and 7 sky markets that each make some goods cheap and want others (with daily price changes). Buy low, fly, sell high, and track your trade profit.
+- **🚗 Riding together online** (when playing from the shared link):
+  - Walk up to another player who's driving (car, truck, van, boat, jet ski, yacht, buggy, rocket and so on) and press **E** to hop in. You ride along wherever they drive, with your head and a waving arm poking out of their vehicle on everyone's screen.
+  - Press E to hop out. You're also dropped off if they park, go indoors or log off.
+  - Up to 3 passengers, with toasts when friends hop in or out.
+  - "🚗 Passengers On/Off" in the 🌐 online panel.
+- 6 new badges. Save format **v47** (`S.ship47`) with migration.
+- Headless tests:
+  - `s52` covers building, upgrades, paint, a flight to Big City (buying silk), a pirate fight with a pinecone recovered, Pinewick (selling at a profit), all 4 islands with real puzzle solving, the fortress win, being sunk and migration.
+  - `s53` uses a fake online room for riding together: the hop-in prompt, following the driver, hopping out, being dropped off when the driver parks, passengers in your car, passengers in other players' cars, and the passenger setting.
+
+## Possible next prompt (Slice 48, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 48: Online party games**. 1) Multiplayer mini-games for players who are online together: tag, hide-and-seek, a cooler-raid race and a kart race on the league tracks. 2) A lobby with ready-up and a countdown. 3) Shared co-op goals (build a giant snowman, fill the community cooler) with rewards for everyone. 4) Friend list, gifts by mail and trading items between players. 5) An online leaderboard board in Pinewick. Keep everything working, save format v48 with migration, and test in a headless browser.
