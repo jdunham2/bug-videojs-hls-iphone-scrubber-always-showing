@@ -810,5 +810,33 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - 5 new badges. Save format **v45** (`S.rlg`) with migration.
 - Headless test `s50` drives real races with an autopilot: the forest league win, a city time trial with a saved ghost, moon and snow races, the stunt arena, the car wash, all 8 stickers, the finale, the garage (upgrades and paint), headlights and migration.
 
-## Possible next prompt (Slice 46, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 46: Moss's museum & time travel**. 1) A Pinewick history museum you fill by donating finds (fossils from digging, gems, old coins, creature-book discoveries), with display rooms that grow. 2) A mysterious pocket watch that lets Moss visit the valley in the past (a prehistoric era with dinosaurs and a pioneer era with a gold rush), each a small explorable version of the den area. 3) Era-specific quests and creatures to photograph. 4) Bring back artifacts to complete museum exhibits for rewards. 5) A museum tour guide job and visitor ratings. Keep everything working, save format v46 with migration, and test in a headless browser.
+## Done — Slice 46: Moss's museum & time travel
+- **🏛 Hollowpine History Museum** on the Long Road meadow (west of the racing HQ). It's a columned museum you need a disguise to enter.
+  - Inside: Professor Ada Quill's desk, wandering visitors, and **5 wings of 6 display cases** (30 exhibits): Fossils, Gems & minerals, Natural history, Prehistoric valley and Pioneer days.
+  - **Display rooms that grow**: Natural history opens at 3 donations. The two time-travel wings open once you have the pocket watch.
+  - Each finished wing pays 1,000 coins. All 30 earn "Museum of the Year" (+5,000 and a trophy).
+- **Donations**:
+  - **Fossils**: 6 cracked rocks hidden around the valley (ammonite, trilobite, fern fossil, mammoth tooth, sabre-tooth fang, raptor claw), plus amber with a bug.
+  - **Gems**: the desert gems.
+  - **Natural history**: filled automatically from your creature book pages.
+  - **Past eras**: artifacts brought back from the past.
+- **🕰️ The time-travel pocket watch**: after 5 donations, the professor finds a watch in the basement that ticks backwards. Use it from the map card (⏳ Time travel) anywhere in the valley or the museum, with a swirling warp effect.
+- **🦖 The valley, 66 million years ago**:
+  - Giant ferns, a lake with a plesiosaur, and a smoking volcano that erupts.
+  - Wandering triceratops, a stegosaurus, a brachiosaurus and pterodactyls.
+  - A **raptor nest guarded by raptors** with vision cones. Sneak in, or they chase you all the way back to the present.
+  - **Artifacts**: raptor feather, fern frond, shed horn, pterodactyl tooth, a plaster footprint cast, and obsidian (only when the volcano is calm).
+  - **Quest**: carry a lost egg back to the triceratops nest to see it hatch, and get the egg shell.
+- **🤠 Hollowpine Gold Camp, 1880**:
+  - A river, a general store, an assay office, a sheriff's office and a mine with a dark entrance.
+  - A stagecoach, a corral with a wild horse, bison, a prairie dog, a grey wolf and a soaring eagle.
+  - **Gold panning** mini-game: tap the glints. Every 3 flakes make a nugget, up to 6 per pan.
+  - **Assay office**: 5 nuggets pay 400 coins. The first time, you also get the 1880 silver dollar.
+  - **Artifacts**: miner's lantern, trail map, horseshoe, and the WANTED: BIGFOOT poster (only when Sheriff Molly is down the street).
+- **📸 Time-travel photos**: 11 creatures (6 prehistoric, 5 pioneer) go into the photo book and a new **🕰️ Time travelers** creature-book page.
+- **🎟 Tour guide job** (once a day, from 6 exhibits): lead 4 visitors to 4 wings before they get bored, answer their questions, and get a 1–5★ rating plus pay and tips. The museum tracks its average rating and visitor count.
+- 5 new badges. Save format **v46** (`S.hmus`, `S.tt`) with migration.
+- Headless test `s51` covers fossils, the museum, the curator, donations, the watch, the prehistoric era (artifacts, being chased home by raptors, sneaking the feather, the egg quest, photos), the pioneer era (panning, the assayer, artifacts and photos), returning home, the tour job and migration.
+
+## Possible next prompt (Slice 47, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 47: Moss's sky pirates & airship**. 1) Build and upgrade a patchwork airship at the treehouse (balloon, propeller, cannons that shoot confetti). 2) Fly it over the whole world map with wind currents and clouds. 3) Sky pirates who steal golden pinecones: chase them in airship dogfights. 4) Floating islands with mini-dungeons and puzzles. 5) A sky trading route between cities for profit. Keep everything working, save format v47 with migration, and test in a headless browser.
