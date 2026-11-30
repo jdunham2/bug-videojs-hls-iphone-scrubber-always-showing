@@ -295,4 +295,4 @@ const LEADER_TRAITS = {
   honourable: { name: 'Honourable', desc: 'Keeps treaties and pays contracts generously.' },
 };
 const RENOWN_RANKS = [[0, 'Unknown'], [60, 'Known'], [160, 'Respected'], [320, 'Famed'], [600, 'Legendary']];
-const TERRAIN_NAMES = { plains: 'Open plains', forest: 'Woodland', hills: 'Hill country', swamp: 'Marsh', mountain: 'Crags', road: 'Road', siege: 'Town walls', coast: 'Coastline', ruins: 'Old ruins', sea: 'Sea' };
+const TERRAIN_NAMES = { plains: 'Open plains', forest: 'Woodland', hills: 'Hill country', swamp: 'Marsh', mountain: 'Crags', road: 'Road', siege: 'Town walls', coast: 'Coastline', ruins: 'Old ruins', sea: 'Sea', defend: 'Your walls' };

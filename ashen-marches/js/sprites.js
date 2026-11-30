@@ -235,7 +235,8 @@ function shade(hex, amt) {
 /* Doll description from a merc record. */
 function mercDoll(m) {
   return { kind: 'human', look: 'player', skin: m.looks.skin, hair: m.looks.hair, beard: m.looks.beard, style: m.looks.style,
-    weapon: m.weapon && m.weapon.base, armor: m.armor ? m.armor.base : 'rags', helmet: m.helmet ? m.helmet.base : 'none', shield: m.shield && m.shield.base };
+    weapon: m.weapon && m.weapon.base, armor: m.armor ? m.armor.base : 'rags', helmet: m.helmet ? m.helmet.base : 'none', shield: m.shield && m.shield.base,
+    wq: m.weapon ? (m.weapon.unique ? 4 : qOf(m.weapon)) : 1, aq: m.armor ? qOf(m.armor) : 1 };
 }
 
 const _portraitCache = new Map();

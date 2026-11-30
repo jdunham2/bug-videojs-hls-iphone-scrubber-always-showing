@@ -60,7 +60,7 @@ const Game = {
         this.slot = n;
       }
       if (!raw || !raw.towns) return false;
-      G = migrateV4(migrateV3(migrate(raw)));
+      G = migrateV5(migrateV4(migrateV3(migrate(raw))));
       FACTIONS.player.name = G.company;
       G.running = false;
       initTerrain();
@@ -78,11 +78,11 @@ const Game = {
     this.save(); return null;
   },
 
-  async fight(p, initiated) {
+  async fight(p, initiated, extra) {
     G.running = false;
     G.player.goal = null; G.player.tx = G.player.ty = null;
     Music.setMode('battle');
-    const res = await Battle.start({ party: p, initiated: initiated !== false });
+    const res = await Battle.start(Object.assign({ party: p, initiated: initiated !== false }, extra || {}));
     const rep = processAftermath(res);
     UI.showAftermath(rep);
     UI.side(); UI.hud();
@@ -199,7 +199,7 @@ function processAftermath(res) {
       if (U.chance(u.leader ? 1 : 0.2)) {
         const slot = U.pick(['weapon', 'armor', 'helmet', 'shield']);
         const base = slot === 'weapon' ? u.weapon : slot === 'shield' ? u.shield : slot === 'armor' ? Object.keys(ITEMS).find(k => ITEMS[k].slot === 'armor' && ITEMS[k].armor === u.armor && !ITEMS[k].natural) : Object.keys(ITEMS).find(k => ITEMS[k].slot === 'helmet' && ITEMS[k].armor === u.helm && k !== 'none');
-        if (base && ITEMS[base] && !ITEMS[base].natural && ITEMS[base].value > 0) rep.items.push(makeItem(base));
+        if (base && ITEMS[base] && !ITEMS[base].natural && ITEMS[base].value > 0) rep.items.push(makeQItem(base, u.troop && u.troop.startsWith('bandit') ? -0.12 : u.leader ? 0.15 : 0.02));
       }
     }
     if (res.partyKind === 'camp') { const s = U.ri(70, 150); rep.crowns += s; rep.lines.push(`You find the camp's strongbox: ${s} crowns.`); }
@@ -207,10 +207,14 @@ function processAftermath(res) {
     G.crowns += rep.crowns; G.stats.earned += rep.crowns;
     G.stash.push(...rep.items);
   }
+  // what people say about the fight, starting in the nearest town
+  if (res.victory) { const p0 = partyById(res.partyId) || G.player; if (['bandits', 'beasts', 'blight', 'thehorde'].includes(res.faction)) addDeed(p0, res.partyKind === 'camp' || res.faction === 'thehorde' ? 18 : 10, 0); else if (res.partyKind === 'caravan') addDeed(p0, 0, 14); else addDeed(p0, 6, 4); }
   const before = JSON.stringify(G.rep);
   applyBattleOutcome(res);
   rep.cargo = res.cargo || null;
   if (res.siegeOf) rep.lines.push(`The siege of ${res.siegeOf} is broken. The garrison cheers your name.`);
+  // slain or captured rivals leave a named weapon behind
+  for (const rv of res.rivals) if ((rv.fate === 'slain' || rv.fate === 'captured') && res.victory) { const r = rivalById(rv.id); if (r) { const it = uniqueFor(r); G.stash.push(it); rep.items.push(it); rep.lines.push(`You take ${it.unique.name} from ${r.name} (${it.unique.desc}).`); } }
   rep.captured = res.rivals.filter(rv => rv.fate === 'captured' && rivalById(rv.id)).map(rv => rivalById(rv.id));
   for (const rv of res.rivals) {
     const r = rivalById(rv.id); if (!r) continue;
@@ -243,6 +247,7 @@ function decidePrisoners(pr, choice) {
   if (choice === 'spare') {
     if (major) changeRep(f, 5);
     for (const m of alive()) changeMood(m, m.traits.includes('pious') ? 6 : m.traits.includes('bloodthirsty') ? -4 : 1);
+    addDeed(G.player, 5, 0);
     msg = `You bind their wounds and let ${n === 1 ? 'the prisoner' : 'the ' + n + ' prisoners'} go.`;
   } else if (choice === 'ransom') {
     const each = major ? 45 : 15, gold = each * n;
@@ -262,6 +267,7 @@ function decidePrisoners(pr, choice) {
     for (const m of alive()) changeMood(m, m.traits.includes('bloodthirsty') ? 6 : m.traits.includes('pious') ? -10 : -2);
     gainRenown(3, 'a grim reputation');
     msg = `The prisoners are put to the sword. Word of it will travel.`;
+    addDeed(G.player, 0, 12);
   }
   addLog(msg, 'company');
   return msg;
@@ -308,12 +314,13 @@ function frame(now) {
       if (!G.running || UI.isOpen()) { _acc = 0; break; }
     }
   } else _acc = 0;
-  if (!inBattle) OW.draw();
+  if (!inBattle && (!Prefs.perf || now - (frame.last || 0) > 32)) { OW.draw(); frame.last = now; }
   if (now - UI.lastHud > 200) { UI.lastHud = now; UI.hud(); }
   requestAnimationFrame(frame);
 }
 
 function start(hotData) {
+  Settings.load();
   UI.init();
   OW.init();
   OW3.init();
@@ -335,5 +342,12 @@ function migrateV4(g) {
   g.v4 = true; g.diff = g.diff || 'standard'; g.quests = g.quests || []; g.timeline = g.timeline || { snaps: [], events: [] };
   g.legends = (g.fallen || []).map((f, i) => ({ id: -1 - i, name: f.name, bg: f.bg, level: f.level, battles: f.battles, kills: f.kills, fate: `Fell ${f.where} on day ${f.day}`, day: f.day, history: [], traits: [] }));
   if (g.indep) { const prev = G; G = g; initPlayerDiplomacy(); G = prev; }
+  return g;
+}
+
+/* Phase 5 save upgrade: notables, rumours, endings. */
+function migrateV5(g) {
+  if (g.notables) return g;
+  const prev = G; G = g; genNotables(); g.endings = g.endings || []; G = prev;
   return g;
 }

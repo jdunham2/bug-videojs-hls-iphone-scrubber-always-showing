@@ -11,7 +11,7 @@ const M3 = {
     const key = color + (opt ? JSON.stringify(opt) : '');
     let m = this._mat.get(key);
     if (!m) {
-      if (opt && opt.metal) m = new THREE.MeshPhongMaterial({ color, shininess: 60, specular: 0x666666, flatShading: true });
+      if (opt && opt.metal) m = new THREE.MeshPhongMaterial({ color, shininess: opt.shine ? 140 : 60, specular: opt.shine ? 0xffffff : 0x666666, emissive: opt.glow || 0x000000, flatShading: true });
       else if (opt && opt.basic) m = new THREE.MeshBasicMaterial({ color, transparent: !!opt.opacity, opacity: opt.opacity ?? 1, depthWrite: !opt.opacity });
       else m = new THREE.MeshLambertMaterial({ color, side: opt && opt.double ? THREE.DoubleSide : THREE.FrontSide });
       this._mat.set(key, m);
@@ -50,6 +50,8 @@ const M3 = {
     if (d.armor === 'rags' || d.armor === 'gambeson') body.add(this.mesh(this.box(0.22, 0.08, 0.32), this.mat(shade(armorCol, -20)), 0, 0.3, 0));
     if (d.armor === 'scraps') body.add(this.mesh(this.box(0.04, 0.14, 0.24), this.mat('#8a837c', { metal: true }), 0.11, 0.5, 0));
     if (tab) body.add(this.mesh(this.box(0.02, 0.34, 0.13), this.mat(tab), 0.105, 0.44, 0));
+    // fine and masterwork armour gets a trim at the collar and hem
+    if ((d.aq || 1) >= 2) { const trim = this.mat(d.aq >= 3 ? '#e6b34d' : '#dfe6ee', { metal: true, shine: true }); body.add(this.mesh(this.box(0.215, 0.035, 0.315), trim, 0, 0.6, 0), this.mesh(this.box(0.215, 0.03, 0.315), trim, 0, 0.31, 0)); }
     body.add(this.mesh(this.box(0.21, 0.04, 0.31), this.mat('#3a2a1c'), 0, 0.33, 0));
     const armMat = this.mat(shade(armorCol, -12));
     body.add(this.mesh(this.box(0.09, 0.28, 0.08), armMat, 0, 0.45, 0.195), this.mesh(this.box(0.09, 0.28, 0.08), armMat, 0, 0.45, -0.195));
@@ -87,7 +89,7 @@ const M3 = {
     // weapon (right hand / +Z)
     if (d.weapon) {
       const wg = new THREE.Group(); wg.position.set(0.05, 0.3, 0.2); wg.rotation.z = -0.35; body.add(wg);
-      this.weapon(wg, d.weapon);
+      this.weapon(wg, d.weapon, d.wq || 1);
       g.userData.weapon = wg;
     }
     if (d.standard) {
@@ -156,8 +158,8 @@ const M3 = {
     }
   },
 
-  weapon(wg, w) {
-    const wood = this.mat('#6d4c2c'), steel = this.mat('#c9d0d6', { metal: true }), dark = this.mat('#3a3f45', { metal: true }), gold = this.mat('#9b8a5a', { metal: true });
+  weapon(wg, w, q) {
+    const wood = this.mat('#6d4c2c'), steel = q >= 4 ? this.mat('#d8c8ff', { metal: true, shine: true, glow: 0x2a1850 }) : q >= 3 ? this.mat('#f0d78a', { metal: true, shine: true }) : q >= 2 ? this.mat('#eef3f8', { metal: true, shine: true }) : q <= 0 ? this.mat('#8d8a84', { metal: true }) : this.mat('#c9d0d6', { metal: true }), dark = this.mat('#3a3f45', { metal: true }), gold = this.mat('#9b8a5a', { metal: true });
     const add = (geo, m, x, y, z, rz) => { const o = this.mesh(geo, m, x, y, z); if (rz) o.rotation.z = rz; wg.add(o); return o; };
     switch (w) {
       case 'sword': case 'lance': { const L = w === 'lance' ? 0.55 : 0.45; add(this.box(0.03, 0.1, 0.03), this.mat('#4a3524'), 0, 0.02, 0); add(this.box(0.03, 0.025, 0.14), gold, 0, 0.08, 0); add(this.box(0.018, L, 0.05), steel, 0, 0.09 + L / 2, 0); break; }

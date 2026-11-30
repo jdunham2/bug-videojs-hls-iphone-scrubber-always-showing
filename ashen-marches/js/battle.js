@@ -6,7 +6,7 @@
 const BT = {
   grass: { cost: 1, col: '#5d7a3a', h: 0.22 }, road: { cost: 1, col: '#9a8357', h: 0.2 }, forest: { cost: 2, col: '#3f5e2c', h: 0.24 },
   hill: { cost: 2, col: '#8a8a52', h: 0.62 }, mud: { cost: 2, col: '#5f4f36', h: 0.16 }, rock: { cost: 99, col: '#5d7a3a', h: 0.22 },
-  water: { cost: 99, col: '#3b6077', h: 0.06 }, sand: { cost: 2, col: '#cdb47e', h: 0.16 }, rubble: { cost: 2, col: '#7f786b', h: 0.3 }, ruin: { cost: 99, col: '#8b8476', h: 0.24 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 }, gatec: { cost: 99, col: '#5a3d22', h: 0.24 },
+  water: { cost: 99, col: '#3b6077', h: 0.06 }, sand: { cost: 2, col: '#cdb47e', h: 0.16 }, rubble: { cost: 2, col: '#7f786b', h: 0.3 }, ruin: { cost: 99, col: '#8b8476', h: 0.24 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 }, gatec: { cost: 99, col: '#5a3d22', h: 0.24 }, rampart: { cost: 2, col: '#8a8275', h: 1.1 },
 };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -14,6 +14,7 @@ const BattleHooks = {}; // optional listeners: onHit(att, def, dmg, head), onMis
 const hook = (name, ...a) => { if (BattleHooks[name]) try { BattleHooks[name](...a); } catch (e) { console.error(e); } };
 
 const Battle = { B: null };
+const bsleep = ms => U.sleep(ms * (typeof speedScale !== 'undefined' ? speedScale() : 1));
 
 /* ---------- Map ---------- */
 function genBattleMap(terrain, w, h) {
@@ -50,6 +51,13 @@ function genBattleMap(terrain, w, h) {
       for (let i = 0; i < 5; i++) { let x = U.ri(3, w - 4), y = U.ri(1, h - 2); const horiz = U.chance(0.5), len = U.ri(2, 4); for (let k = 0; k < len; k++) { if (tiles[y] && tiles[y][x] && U.chance(0.8)) tiles[y][x].t = 'ruin'; horiz ? x++ : y++; } }
       blob('rubble', 4, 4); scatter('ruin', 3); blob('forest', 1, 3);
       break;
+    }
+    case 'defend': {
+      // your own walls: a rampart line you can stand on, two shut gates, the town behind
+      const rx = 5, gates = [U.ri(1, 3), U.ri(h - 4, h - 2)];
+      for (let y = 0; y < h; y++) { tiles[y][rx].t = gates.includes(y) ? 'gatec' : 'rampart'; tiles[y][rx].hp = 120; for (let x = rx + 1; x < w; x++) tiles[y][x].t = U.chance(0.35) ? 'road' : 'grass'; }
+      blob('mud', 2, 4, 1, 3); scatter('rock', 2, 3);
+      return tiles;
     }
     case 'siege': {
       // the town wall runs down the far side with two gates; the garrison waits behind it
@@ -106,6 +114,7 @@ function unitFromMerc(m) {
     weapon, shield: m.shield ? m.shield.base : null, perks: m.perks.slice(), traits: m.traits.slice(),
     friends: Object.keys(bonds).filter(k => bonds[k] >= 30).map(k => 'm' + k),
     doll: mercDoll(m), abil: abilitiesFor(weapon, m.shield, m.perks), st: {}, xp: 0, kills: 0, hits: 0,
+    wmult: m.weapon ? QUALITY[qOf(m.weapon)].dmg : 1, whit: m.weapon ? QUALITY[qOf(m.weapon)].hit : 0,
   };
 }
 function unitFromTroop(key, team, faction, extra) {
@@ -177,36 +186,46 @@ Battle.start = function (opts) {
     const siegeTown = p.state === 'siege' && G.towns.find(t => t.siege && t.siege.by === p.id);
     let terrain = terrainAt(p.x, p.y);
     if (onRoad(p.x, p.y)) terrain = 'road';
-    if (siegeTown || p.kind === 'garrison') terrain = 'siege';
+    const defend = siegeTown && siegeTown.owner === 'player' && (opts.defend || U.dist(G.player, siegeTown) < 45);
+    if (defend) terrain = 'defend';
+    else if (siegeTown || p.kind === 'garrison') terrain = 'siege';
     else if (nearSea(p)) terrain = 'coast';
     else if ((G.ruins || []).some(r => U.dist(r, p) < 55)) terrain = 'ruins';
     const B = Battle.B = {
       w, h, tiles: genBattleMap(terrain, w, h), terrain, units: [], round: 1, phase: 'D', sel: null, abil: null, busy: false,
       floaters: [], fx: [], barks: [], log: [], party: p, resolve, over: false, hover: null, initial: { P: 0, E: 0 }, lost: { P: 0, E: 0 },
-      rivals: [], downed: [], allyName: null, siege: null, opts, deployMax: 2, corpses: [],
+      rivals: [], downed: [], allyName: null, siege: null, opts, deployMax: 2, deployMin: 0, corpses: [],
     };
+    if (defend) { B.defend = siegeTown.name; B.deployMin = 5; B.deployMax = w - 1; }
     // player
     const squad = alive().filter(m => !m.reserve).slice(0, 8);
     const tact = squad.some(m => m.perks.includes('tactician'));
     if (tact) B.deployMax = 3;
     const ys = spread(squad.length, h);
-    squad.forEach((m, i) => { const u = unitFromMerc(m); u.x = (squad.length > 5 && i % 2 ? 0 : 1) + (tact ? 1 : 0); u.y = ys[i]; u.ang = 0; place(u); });
+    squad.forEach((m, i) => { const u = unitFromMerc(m); u.x = defend ? 5 + (i % 2 ? 2 : 1) : (squad.length > 5 && i % 2 ? 0 : 1) + (tact ? 1 : 0); u.y = ys[i]; u.ang = defend ? Math.PI : 0; place(u); });
     if (squad.some(m => m.perks.includes('inspiring'))) for (const u of B.units) u.resolve += 6;
     if (G.relic) for (const u of B.units) u.resolve += 5;
     // enemies
     const foes = enemyUnitsFor(p);
     const assault = p.kind === 'garrison';
-    const fx = assault ? w - 2 : siegeTown ? w - 6 : w - 2;
+    const fx = defend ? 1 : assault ? w - 2 : siegeTown ? w - 6 : w - 2;
     const fy = spread(foes.length, h);
     foes.forEach((u, i) => {
       u.x = fx + (foes.length > 6 && i % 2 ? 1 : 0);
       if ((!siegeTown || assault) && foes.length > 6 && i % 2) u.x = w - 1;
-      u.y = fy[i]; u.ang = Math.PI;
-      if (u.leader) u.x = siegeTown ? fx + 1 : w - 1;
+      if (defend) u.x = i % 2 ? 0 : 2;
+      u.y = fy[i]; u.ang = defend ? 0 : Math.PI;
+      if (u.leader) u.x = defend ? 0 : siegeTown ? fx + 1 : w - 1;
       place(u);
     });
     // a besieged garrison sallies out from behind its walls
-    if (siegeTown && !hostile(siegeTown.owner, 'player')) {
+    if (defend) {
+      B.siege = siegeTown.name; B.allyName = `${siegeTown.name} garrison`;
+      const n = U.clamp(Math.floor(siegeTown.garrison / 3), 1, 4), ay = spread(n, h);
+      for (let i = 0; i < n; i++) { const u = unitFromTroop('militia', 'A', 'player'); u.x = w - 2; u.y = ay[i]; u.ang = Math.PI; place(u); }
+      const ram = unitFromTroop('militia', 'E', p.faction, { name: 'Ram', full: 'Siege ram', kind: 'ram', noncombat: true, mhp: 140, armor: 14, helm: 14, move: 3, weapon: 'ram', abil: [], init: 70 });
+      ram.hp = ram.mhp; ram.doll = { kind: 'ram' }; ram.x = 1; ram.y = Math.floor(h / 2); place(ram);
+    } else if (siegeTown && !hostile(siegeTown.owner, 'player')) {
       B.siege = siegeTown.name; B.allyName = `${siegeTown.name} garrison`;
       const n = U.clamp(Math.floor(siegeTown.garrison / 3), 2, 4);
       const ay = spread(n, h);
@@ -220,7 +239,8 @@ Battle.start = function (opts) {
     }
     addHelpers(B, p, h);
     for (const u of B.units) { u.px = u.x; u.py = u.y; if (u.team !== 'A' && !u.noncombat) B.initial[u.team]++; u.mor = U.clamp(Math.round(50 + u.resolve / 2), 40, 100); u.mor0 = u.mor; }
-    setupObjective(B, p, assault);
+    if (defend) B.obj = { type: 'walls', text: `Hold the walls of ${siegeTown.name}. Attackers must raise ladders or break a gate; you fight from above.` };
+    else setupObjective(B, p, assault);
     BattleUI.open();
     blog(`${G.company} engages ${partyLabel(p)} on ${TERRAIN_NAMES[terrain].toLowerCase()}.`);
     if (B.siege) blog(`The ${B.allyName} waits behind the walls to sally out.`);
@@ -257,8 +277,9 @@ const isRanged = u => !!ITEMS[u.weapon].range;
 const meleeReach = u => ITEMS[u.weapon].reach || ((u.weapon === 'spear') && u.perks.includes('longarm') ? 2 : 1);
 const fam = u => WEAPON_FAM[u.weapon];
 function tileCost(u, x, y) {
-  const t = tileAt(x, y).t, c = BT[t].cost;
+  const tile = tileAt(x, y), t = tile.t, c = BT[t].cost;
   if (c > 50) return 99;
+  if (t === 'rampart' && u.team === 'E') return tile.ladder ? 2 : 99; // attackers need ladders
   if (u.mounted && (t === 'forest' || t === 'mud' || t === 'rubble')) return 3; // horses hate trees and mud
   return u.perks.includes('pathfinder') ? 1 : c;
 }
@@ -342,7 +363,7 @@ function hitChance(att, def, abil, from) {
   const W = ITEMS[att.weapon];
   const ranged = !!A.ranged;
   const parts = [];
-  let v = (ranged ? att.ranged : att.melee) + W.hit;
+  let v = (ranged ? att.ranged : att.melee) + W.hit + (att.whit || 0);
   if (!ranged && fam(att) === 'blade' && att.perks.includes('bladedrill')) { v += 8; parts.push(['Blade drill', 8]); }
   if (!ranged && fam(att) === 'pole' && att.perks.includes('poledrill')) { v += 8; parts.push(['Pole drill', 8]); }
   let shield = def.shieldDef * (def.st.shieldwall ? 2 : 1) + (def.shield && def.perks.includes('bulwark') ? 4 : 0);
@@ -353,6 +374,8 @@ function hitChance(att, def, abil, from) {
   if (dt === 'mud') { v += 10; parts.push(['Target in mud', 10]); }
   if (at === 'hill' && dt !== 'hill') { v += 10; parts.push(['High ground', 10]); }
   if (dt === 'hill' && at !== 'hill') { v -= 10; parts.push(['Target uphill', -10]); }
+  if (at === 'rampart' && dt !== 'rampart') { v += 12; parts.push(['From the walls', 12]); }
+  if (dt === 'rampart' && at !== 'rampart') { v -= 12; parts.push(['Target on the walls', -12]); }
   if (dt === 'gate') { v -= 10; parts.push(['Holding the gate', -10]); }
   if (!ranged) {
     const flankers = Battle.B.units.filter(o => !o.gone && o !== att && !isFoe(att, o) && cheb(o, def) === 1 && !(o.x === pos.x && o.y === pos.y)).length;
@@ -378,7 +401,7 @@ function hitChance(att, def, abil, from) {
 
 function dmgRange(att, def, abil) {
   const W = ITEMS[att.weapon];
-  let mult = 1;
+  let mult = att.wmult || 1;
   if (att.traits.includes('bloodthirsty')) mult += 0.1;
   if (att.perks.includes('executioner') && def.hp < def.mhp / 2) mult += 0.25;
   if (att.perks.includes('deadeye') && W.range) mult += 0.15;
@@ -434,7 +457,7 @@ async function moveUnit(u, path) {
 }
 function tweenTo(u, x, y) {
   return new Promise(res => {
-    const sx = u.px, sy = u.py, t0 = performance.now(), dur = Battle.fast ? 45 : 130;
+    const sx = u.px, sy = u.py, t0 = performance.now(), dur = (Battle.fast ? 45 : 130) * speedScale();
     if (x !== u.x || y !== u.y) { u.facing = x > u.x ? 1 : x < u.x ? -1 : u.facing; u.ang = Math.atan2(y - u.y, x - u.x); }
     u.walking = true;
     const f = () => {
@@ -541,12 +564,12 @@ async function down(u, by) {
   }
   if (u.bearer) { blog('The enemy standard falls!'); for (const o of live('E')) changeMor(o, -30); }
   if (griever) bark(griever, 'grief');
-  await U.sleep(Battle.fast ? 60 : 180);
+  await bsleep(Battle.fast ? 60 : 180);
 }
 
 function lunge(att, def) {
   return new Promise(res => {
-    const t0 = performance.now(), dur = Battle.fast ? 90 : 200;
+    const t0 = performance.now(), dur = (Battle.fast ? 90 : 200) * speedScale();
     const d = Math.max(1, cheb(att, def));
     const dx = (def.x - att.x) / d * 0.35, dy = (def.y - att.y) / d * 0.35, bx = att.x, by = att.y;
     att.swing = t0;
@@ -560,7 +583,7 @@ function lunge(att, def) {
 }
 function projectile(att, def) {
   return new Promise(res => {
-    const fx = { type: 'arrow', x0: att.x, y0: att.y, x1: def.x, y1: def.y, t0: performance.now(), dur: Battle.fast ? 120 : 260 };
+    const fx = { type: 'arrow', x0: att.x, y0: att.y, x1: def.x, y1: def.y, t0: performance.now(), dur: (Battle.fast ? 120 : 260) * speedScale() };
     Battle.B.fx.push(fx);
     setTimeout(() => { Battle.B.fx = Battle.B.fx.filter(f => f !== fx); res(); }, fx.dur);
   });
@@ -627,12 +650,12 @@ async function nextTurn() {
   if (u.turnRound !== B.round) { refreshUnit(u); u.turnRound = B.round; u.moved = false; u.acted = false; }
   if (u.team === 'P' && !u.noncombat && u.mor < 12 && U.chance(0.5)) {
     u.done = true; floater(u, 'Panics!', '#c9a7ff'); bark(u, 'fear'); blog(`${u.name} panics and cowers.`);
-    changeMor(u, 8); BattleUI.refresh(); await U.sleep(Battle.fast ? 60 : 420);
+    changeMor(u, 8); BattleUI.refresh(); await bsleep(Battle.fast ? 60 : 420);
     B.qi++; nextTurn(); return;
   }
   if (u.st.stunned) {
     u.st.stunned = false; u.done = true; floater(u, 'Stunned', '#9ad0ff');
-    BattleUI.refresh(); await U.sleep(Battle.fast ? 60 : 380);
+    BattleUI.refresh(); await bsleep(Battle.fast ? 60 : 380);
     B.qi++; nextTurn(); return;
   }
   if (u.team === 'P' && !B.auto) {
@@ -646,7 +669,7 @@ async function nextTurn() {
   u.st.pinned = false; u.done = true; u.acted = true;
   B.busy = false;
   if (checkEnd()) return;
-  await U.sleep(Battle.fast ? 40 : 170);
+  await bsleep(Battle.fast ? 40 : 170);
   B.qi++;
   nextTurn();
 }
@@ -681,7 +704,7 @@ function deployClick(tx, ty) {
     } else B.sel = clicked;
     BattleUI.refresh(); return;
   }
-  if (B.sel && !clicked && tx <= B.deployMax && passable(tx, ty)) {
+  if (B.sel && !clicked && tx >= (B.deployMin || 0) && tx <= B.deployMax && passable(tx, ty)) {
     B.sel.x = tx; B.sel.y = ty; B.sel.px = tx; B.sel.py = ty;
     BattleUI.refresh();
   }
@@ -798,16 +821,18 @@ async function aiAct(u) {
   if (u.team === 'E' && !u.fleeing) {
     const lostFrac = B.lost.E / Math.max(1, B.initial.E);
     const hurt = u.hp < u.mhp * (u.leader ? 0.35 : 0.5) || u.st.wavering;
-    if ((u.mor < 15 && u.kind !== 'human' || u.mor < 12) && !u.troop?.startsWith('hollow') || lostFrac >= (u.kind === 'wolf' ? 0.4 : 0.5) && hurt && U.ri(1, 100) > u.resolve) {
+    const outmatched = lostFrac >= 0.6 && U.sum(live('E'), o => o.hp) < 0.4 * U.sum(live('P').concat(live('A')).filter(o => !o.noncombat), o => o.hp);
+    if ((u.mor < 15 && u.kind !== 'human' || u.mor < 12) && !u.troop?.startsWith('hollow') || lostFrac >= (u.kind === 'wolf' ? 0.4 : 0.5) && hurt && U.ri(1, 100) > u.resolve || outmatched && !u.leader && U.chance(0.4)) {
       u.fleeing = true; floater(u, 'Flees!', '#c9a7ff'); blog(`${u.name} breaks and runs!`);
     }
   }
   if (u.fleeing) {
     const reach = reachable(u);
     let best = null;
-    for (const [, n] of reach) if (!n.blocked && (!best || n.x > best.x || (n.x === best.x && n.cost < best.cost))) best = n;
+    const edge = B.defend ? 0 : B.w - 1, better = (a, b) => B.defend ? a.x < b.x : a.x > b.x;
+    for (const [, n] of reach) if (!n.blocked && (!best || better(n, best) || (n.x === best.x && n.cost < best.cost))) best = n;
     if (best && (best.x !== u.x || best.y !== u.y)) await moveUnit(u, pathTo(reach, best.x, best.y));
-    if (!u.gone && u.x >= B.w - 1) {
+    if (!u.gone && u.x === edge) {
       u.gone = true; u.fled = true; blog(`${u.name} escapes the field.`);
       if (u.leader) B.rivals.push({ id: u.rivalId, fate: 'fled' });
     }
@@ -819,11 +844,23 @@ async function aiAct(u) {
   const reach = reachable(u);
   const tiles = [...reach.values()].filter(n => !n.blocked);
   const ranged = isRanged(u);
+  const friends = live(u.team);
+  // badly hurt soldiers fall back behind their line instead of trading blows
+  if (u.team === 'E' && !u.leader && u.hp < u.mhp * 0.3 && !adjFoes(u).length && U.chance(0.6)) {
+    let away = null; for (const n of tiles) { const d = Math.min(...foes.map(f => cheb(f, n))), s = d * 2 + friends.filter(o => o !== u && cheb(o, n) <= 2).length; if (!away || s > away.s) away = { s, n }; }
+    if (away && (away.n.x !== u.x || away.n.y !== u.y)) { await moveUnit(u, pathTo(reach, away.n.x, away.n.y)); if (!u.gone && u.shield && canAfford(u, 'shieldwall')) await useSelf(u, 'shieldwall'); return; }
+  }
+  // attackers at the walls raise ladders
+  if (B.defend && u.team === 'E' && await tryLadder(u, reach, tiles)) return;
+  const terrainBonus = n => { const t = tileAt(n.x, n.y).t; return t === 'hill' ? (ranged ? 5 : 3) : t === 'forest' ? 2 : t === 'rampart' ? 5 : 0; };
   const score = (from, t, abil) => {
     const hc = hitChance(u, t, abil, from).v / 100;
     const dr = dmgRange(u, t, abil);
     const exp = hc * (dr.lo + dr.hi) / 2;
-    return exp + (exp >= t.hp ? 25 : 0) + (t.team === 'P' ? 2 : 0) - t.hp * 0.05;
+    // focus fire on the wounded and the already-engaged; protect our own archers
+    const engaged = friends.filter(o => o !== u && cheb(o, t) === 1).length;
+    const guarding = friends.some(o => o !== u && isRanged(o) && cheb(o, t) === 1) ? 8 : 0;
+    return exp + (exp >= t.hp ? 25 : 0) + (t.team === 'P' ? 2 : 0) - t.hp * 0.05 + (1 - t.hp / t.mhp) * 10 + engaged * 3 + guarding + (t.st.wavering ? 3 : 0);
   };
   let best = null;
   for (const n of tiles) {
@@ -840,6 +877,7 @@ async function aiAct(u) {
         if (abil === 'split' && unitAt(t.x + Math.sign(t.x - n.x), t.y + Math.sign(t.y - n.y))) s += 6;
         if (ranged && adjFoes(u, n.x, n.y).length) s -= 8;
         s -= n.cost * 0.4;
+        s += terrainBonus(n);
         if (!best || s > best.s) best = { s, n, t, abil };
       }
     }
@@ -1023,4 +1061,26 @@ async function aiNoncombat(u) {
     let best = null; for (const n of tiles) if (!best || n.x < best.x) best = n;
     if (best && best.x < u.x) await moveUnit(u, pathTo(reach, best.x, best.y));
   }
+}
+
+/* Walls: an attacker next to an un-laddered rampart spends its turn raising a ladder. */
+async function tryLadder(u, reach, tiles) {
+  const B = Battle.B;
+  const hasPath = foesOf(u).some(f => { const d = distanceField(u, [f]); return tiles.some(n => d.has(n.x + ',' + n.y)); });
+  if (hasPath) return false;
+  const spots = [];
+  B.tiles.forEach((row, y) => row.forEach((t, x) => { if (t.t === 'rampart' && !t.ladder) spots.push({ x, y }); }));
+  if (!spots.length) return false;
+  const adjSpot = spots.find(sp => cheb(sp, u) === 1 && sp.x > u.x);
+  if (adjSpot) {
+    tileAt(adjSpot.x, adjSpot.y).ladder = true;
+    floater(u, 'Ladder up!', '#ffcf6a'); blog(`${u.name} raises a ladder against the wall!`);
+    if (typeof BT3 !== 'undefined' && BT3.on) BT3.addLadder(adjSpot.x, adjSpot.y);
+    return true;
+  }
+  let best = null;
+  for (const n of tiles) for (const sp of spots) { const d = cheb(n, sp); if (d === 1 && n.x < sp.x && (!best || n.cost < best.n.cost)) best = { n, sp }; }
+  if (!best) { let near = null; for (const n of tiles) { const d = Math.min(...spots.map(sp => cheb(sp, n))); if (!near || d < near.d) near = { n, d }; } if (near) best = { n: near.n }; }
+  if (best && (best.n.x !== u.x || best.n.y !== u.y)) await moveUnit(u, pathTo(reach, best.n.x, best.n.y));
+  return true;
 }

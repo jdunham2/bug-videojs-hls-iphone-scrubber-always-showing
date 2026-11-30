@@ -171,6 +171,7 @@ function captureTown(t) {
   if (!t) return;
   const old = t.owner;
   t.owner = 'player'; t.garrison = 4; t.loyalty = 25; t.board = []; t.siege = null;
+  if (typeof addDeed !== 'undefined') { addDeed(t, 10, 12); for (const n of notablesOf(t)) if (n.trait !== 'fearful') changeOpinion(n, -25); }
   if (G.factions[old]) G.factions[old].lostTowns++;
   if (MAJOR.includes(old)) { G.rep[old] = Math.min(G.rep[old], -60); if (G.pdiplo) G.pdiplo[old] = 'war'; }
   ensureRealm(t);

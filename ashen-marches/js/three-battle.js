@@ -81,8 +81,8 @@ const BT3 = {
     window.addEventListener('keydown', e => {
       if (document.getElementById('battle').hidden || !this.on) return;
       if (this.free && ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) { this.keys.add(e.key.toLowerCase()); e.preventDefault(); return; }
-      if (e.key === 'q' || e.key === 'Q') this.cam.tyaw -= Math.PI / 4;
-      if (e.key === 'e' || e.key === 'E') this.cam.tyaw += Math.PI / 4;
+      if (Settings.is(e, 'rotL')) this.cam.tyaw -= Math.PI / 4;
+      if (Settings.is(e, 'rotR')) this.cam.tyaw += Math.PI / 4;
     });
   },
 
@@ -113,7 +113,7 @@ const BT3 = {
     // dark base under the tiles shows as grid lines
     const base = new THREE.Mesh(M3.box(B.w + 0.3, 0.12, B.h + 0.3), M3.mat('#2a2219'));
     base.position.set(cx, 0.06, cz); base.receiveShadow = true; W.add(base);
-    const TCOL = { sand: '#cdb47e', rubble: '#7f786b', ruin: '#8b8476', grass: '#5f7d3b', road: '#9a8357', forest: '#4a6a32', hill: '#8f8d55', mud: '#5f4f36', rock: '#5f7d3b', water: '#3b6a87', wall: '#857d70', gate: '#6d5434' };
+    const TCOL = { rampart: '#9a9283', sand: '#cdb47e', rubble: '#7f786b', ruin: '#8b8476', grass: '#5f7d3b', road: '#9a8357', forest: '#4a6a32', hill: '#8f8d55', mud: '#5f4f36', rock: '#5f7d3b', water: '#3b6a87', wall: '#857d70', gate: '#6d5434' };
     for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
       const t = B.tiles[y][x], h = t.t === 'wall' ? 0.22 : BT[t.t].h;
       const col = new THREE.Color(TCOL[t.t]).offsetHSL(0, 0, (t.v - 0.5) * 0.05);
@@ -124,6 +124,7 @@ const BT3 = {
       const X = x + 0.5, Z = y + 0.5, top = h + 0.06;
       if (t.t === 'forest') { W.add(this.tree(X - 0.2 + (t.v - 0.5) * 0.2, top, Z - 0.15, 0.55 + t.v * 0.2, rng)); W.add(this.tree(X + 0.22, top, Z + 0.2 - t.v * 0.2, 0.45 + t.v * 0.2, rng)); }
       if (t.t === 'rock') W.add(this.rock(X, top, Z, 0.32 + t.v * 0.1));
+      if (t.t === 'rampart') { W.add(M3.mesh(M3.box(0.26, 0.28, 0.3), M3.mat('#a8a092'), X - 0.36, top + 0.14, Z - 0.25)); W.add(M3.mesh(M3.box(0.26, 0.28, 0.3), M3.mat('#a8a092'), X - 0.36, top + 0.14, Z + 0.25)); }
       if (t.t === 'ruin') { const hh = 0.5 + t.v * 0.7; const rw = M3.mesh(M3.box(0.9, hh, 0.5 + t.v * 0.4), M3.mat('#9a9283'), X, top + hh / 2, Z); rw.rotation.y = t.v * 0.5; rw.userData.tile = { x, y }; rw.receiveShadow = true; W.add(rw); this.tileMeshes.push(rw); if (t.v > 0.5) W.add(M3.mesh(M3.box(0.3, 0.2, 0.3), M3.mat('#8a8275'), X + 0.3, top + 0.1, Z + 0.3)); }
       if (t.t === 'rubble') for (let k = 0; k < 3; k++) W.add(this.rock(X + (k - 1) * 0.28, top, Z + (t.v - 0.5) * 0.4 * (k % 2 ? 1 : -1), 0.12 + t.v * 0.06));
       if (t.t === 'sand' && t.v > 0.75) W.add(M3.mesh(M3.cone(0.04, 0.18, 4), M3.mat('#8a9a50'), X, top + 0.09, Z, false));
@@ -327,7 +328,7 @@ const BT3 = {
     this.selRing.visible = !!sel && !B.over;
     if (sel) { this.selRing.position.set(sel.px + 0.5, this.th(sel.px, sel.py) + 0.085, sel.py + 0.5); this.selRing.scale.setScalar(1 + Math.sin(now / 200) * 0.06); }
     if (B.phase === 'D') {
-      for (let y = 0; y < B.h; y++) for (let x = 0; x <= B.deployMax; x++) if (passable(x, y)) ov.push({ x, y, c: '#3fe6c2', a: 0.4 });
+      for (let y = 0; y < B.h; y++) for (let x = B.deployMin || 0; x <= B.deployMax; x++) if (passable(x, y)) ov.push({ x, y, c: '#3fe6c2', a: 0.4 });
     } else if (sel && B.phase === 'P' && !B.busy && !sel.moved && B.reach) {
       for (const [, n] of B.reach) if (!n.blocked && !(n.x === sel.x && n.y === sel.y)) ov.push({ x: n.x, y: n.y, c: adjFoes(sel, n.x, n.y).length ? '#ffd24a' : '#3fe6c2', a: 0.5 });
       const h = B.hover;
@@ -398,6 +399,14 @@ const BT3 = {
     this.r.render(this.scene, this.camera);
   },
 
+  addLadder(x, y) {
+    const g = new THREE.Group(), wood = M3.mat('#6d4c2c'), top = BT.rampart.h + 0.06;
+    for (const dz of [-0.18, 0.18]) g.add(M3.mesh(M3.box(0.05, 1.5, 0.05), wood, 0, 0.75, dz));
+    for (let i = 0; i < 5; i++) g.add(M3.mesh(M3.box(0.04, 0.04, 0.4), wood, 0, 0.2 + i * 0.28, 0));
+    g.position.set(x + 0.5 - 0.62, 0.06, y + 0.5); g.rotation.z = -0.38;
+    void top;
+    this.world.add(g);
+  },
   gateBroken(x, y) {
     const d = this.doors && this.doors[x + ',' + y];
     if (d) { this.world.remove(d); this.tileMeshes = this.tileMeshes.filter(m => m !== d); this.burst({ px: x, py: y }, '#8a6a4a', 36); this.shake = 0.35; }

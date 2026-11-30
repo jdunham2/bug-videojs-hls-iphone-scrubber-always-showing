@@ -20,7 +20,7 @@ const UI = {
     e$('modal').addEventListener('click', ev => { if (ev.target.id === 'modal' && this.stack.length && this.top().closable) this.back(); });
     window.addEventListener('keydown', ev => {
       if (ev.key === 'Escape' && this.isOpen() && this.top().closable) this.back();
-      if (ev.key === ' ' && !this.isOpen() && e$('battle').hidden && G && document.activeElement.tagName !== 'INPUT') { ev.preventDefault(); G.running = !G.running; this.hud(); }
+      if (Settings.is(ev, 'pause') && !this.isOpen() && e$('battle').hidden && G && document.activeElement.tagName !== 'INPUT') { ev.preventDefault(); G.running = !G.running; this.hud(); }
     });
   },
 
@@ -94,7 +94,10 @@ const UI = {
     if (this.tab === 'company') el.innerHTML = this.companyPanel();
     else if (this.tab === 'contracts') el.innerHTML = this.contractsPanel();
     else if (this.tab === 'world') el.innerHTML = this.worldPanel();
+    else if (this.tab === 'goals') el.innerHTML = this.goalsPanel();
     else el.innerHTML = this.chroniclePanel();
+    el.querySelectorAll('[data-epi]').forEach(b => b.onclick = () => this.showEpilogue(b.dataset.epi, false));
+    const gs = el.querySelector('#glSeal'); if (gs) gs.onclick = () => { if (buildSeal()) Sfx.play('win'); this.side(); };
     el.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => {
       const [f, k] = b.dataset.pd.split(':');
       if (k === 'war') return this.confirm(`Declare war on ${FACTIONS[f].name}?`, 'Their patrols and warbands will come for you and your towns.', 'Declare war', () => { declareOn(f); this.side(); });
@@ -127,7 +130,7 @@ const UI = {
     h += '</div>';
     const cargo = GOOD_KEYS.filter(g => G.cargo[g] > 0).map(g => `${G.cargo[g]} ${GOODS[g].name}`).join(', ');
     h += `<div class="pbox"><div class="kv"><span>Cargo</span><b>${cargoUsed()}/${cargoCap()}</b></div><div class="dim sm">${cargo || 'Empty wagon'}</div>
-      <div class="kv"><span>Stash</span><b>${G.stash.length} items</b></div><div class="dim sm">${G.stash.map(i => ITEMS[i.base].name).join(', ') || 'Nothing spare'}</div></div>`;
+      <div class="kv"><span>Stash</span><b>${G.stash.length} items</b></div><div class="dim sm">${G.stash.map(i => itemName(i)).join(', ') || 'Nothing spare'}</div></div>`;
     if (G.fallen.length) {
       h += `<details class="pbox"><summary>The fallen (${G.fallen.length})</summary>${G.fallen.map(f => `<div class="fallen"><b>${U.esc(f.name)}</b><span class="dim sm">L${f.level} ${U.esc(f.bg)}, ${f.battles} battles, ${f.kills} kills. Fell day ${f.day} ${U.esc(f.where)}.</span></div>`).join('')}</details>`;
     }
@@ -201,6 +204,27 @@ const UI = {
     return h + '</div>';
   },
 
+  goalsPanel() {
+    let h = '<div class="ph"><h3>Ambitions</h3><span class="dim sm">any one ends the campaign in glory</span></div>';
+    for (const k in AMBITIONS) {
+      const A = AMBITIONS[k], pr = A.progress(), done = (G.endings || []).includes(k);
+      h += `<div class="fac goal ${done ? 'done' : ''}" style="--c:${done ? '#86c06a' : '#e6b34d'}"><div class="row sb"><b>${A.name}</b><span class="dim sm">${done ? 'Achieved' : `${pr.v}/${pr.max}`}</span></div>
+        <div class="dim sm">${A.desc}</div>${bar(pr.v, pr.max, 'pros')}${pr.note ? `<div class="sm neg">${U.esc(pr.note)}</div>` : ''}
+        ${k === 'seal' && A.canBuild() ? `<button class="btn tiny primary" id="glSeal" ${G.crowns >= SEAL_COST ? '' : 'disabled'}>Build the ${G.crisis.type === 'horde' ? 'Ashwall Gate' : 'Saint\'s Hospice'} (${SEAL_COST})</button>` : ''}
+        ${done ? `<button class="lnk" data-epi="${k}">Read the epilogue</button>` : ''}</div>`;
+    }
+    h += `<div class="pbox sm"><b>Where you stand</b><div class="kv"><span>Towns under your banner</span><b>${G.indep ? myTowns().length : '—'}</b></div><div class="kv"><span>Renown</span><b>${G.renown || 0} (${renownRank()})</b></div><div class="kv"><span>Battles won</span><b>${G.stats.wins}/${G.stats.battles}</b></div></div>`;
+    return h;
+  },
+  showEpilogue(key, fresh) {
+    this.open(c => {
+      const lines = epilogue(key);
+      c.innerHTML = `<div class="epi"><span class="dim sm">${fresh ? 'An ending' : 'Epilogue'}</span><h1>${AMBITIONS[key].name}</h1>${lines.map(l => `<p>${U.esc(l)}</p>`).join('')}</div>
+        <div class="row end">${fresh ? '<button class="btn" id="epNew">Raise a new company</button>' : ''}<button class="btn primary" id="epOk">${fresh ? 'Keep playing' : 'Close'}</button></div>`;
+      e$('epOk').onclick = () => this.back();
+      if (fresh) e$('epNew').onclick = () => this.confirm('Start a new company?', 'This campaign stays saved in its slot.', 'New company', () => { this.closeAll(); G = null; this.intro(); });
+    }, { cls: 'wide', closable: !fresh });
+  },
   pdiploRow(f) {
     const st = pstate(f), cp = canPropose(f), trib = G.tribute && G.tribute[f];
     const btn = (k, label, odds, dis) => `<button class="btn tiny" data-pd="${f}:${k}" ${dis ? 'disabled' : ''}>${label}${odds != null ? ` <span class="dim">${odds}%</span>` : ''}</button>`;
@@ -251,8 +275,8 @@ const UI = {
     h += `<div class="sect"><h4>Gear</h4><div class="gear">${['weapon', 'armor', 'helmet', 'shield'].map(slot => {
       const it = m[slot], d = idef(it);
       const alts = hiring ? [] : G.stash.filter(s => ITEMS[s.base].slot === slot);
-      return `<div class="slot"><span class="dim sm">${SLOT_NAMES[slot]}</span><b>${d ? d.name : '—'}</b><span class="dim sm">${d ? itemStats(it.base) : ''}</span>
-        ${hiring ? '' : `<div class="slot-acts">${alts.map(a => `<button class="btn tiny" data-equip="${a.id}">${ITEMS[a.base].name}</button>`).join('')}${it ? `<button class="btn tiny ghost" data-unequip="${slot}">Unequip</button>` : ''}</div>`}</div>`;
+      return `<div class="slot"><span class="dim sm">${SLOT_NAMES[slot]}</span><b class="q${qOf(it)}">${d ? U.esc(d.name) : '—'}</b><span class="dim sm">${d ? itemStats(it) : ''}</span>
+        ${hiring ? '' : `<div class="slot-acts">${alts.map(a => `<button class="btn tiny q${qOf(a)}" data-equip="${a.id}">${U.esc(itemName(a))}</button>`).join('')}${it ? `<button class="btn tiny ghost" data-unequip="${slot}">Unequip</button>` : ''}</div>`}</div>`;
     }).join('')}</div></div>`;
     h += `<div class="row end">${hiring ? `<button class="btn" id="msBack">Back</button>` : `<button class="btn danger ghost" id="msDismiss">Dismiss</button>${canRetire(m) ? '<button class="btn" id="msRetire">Retire with honour</button>' : ''}<button class="btn" id="msReserve" ${m.castellan != null ? 'disabled title="Serving as castellan"' : ''}>${m.castellan != null ? 'Castellan of ' + U.esc(townById(m.castellan).name) : m.reserve ? 'Bring into the line' : 'Move to reserve'}</button><button class="btn primary" id="msBack">Done</button>`}</div>`;
     c.innerHTML = h;
@@ -342,6 +366,7 @@ const UI = {
   },
   /* Alerts raised by the simulation: sieges, revolts, peace offers, quest scenes. */
   showAlert(a) {
+    if (a.type === 'ending') { Sfx.play('win'); this.showEpilogue(a.key, true); return; }
     if (a.type === 'quest') {
       const q = (G.quests || []).find(x => x.id === a.id), m = mercById(a.m);
       if (!q) return;
@@ -352,8 +377,10 @@ const UI = {
     this.open(c => {
       if (a.type === 'siege') {
         const t = townById(a.townId), p = partyById(a.partyId);
+        const near = U.dist(G.player, t) < 140;
         c.innerHTML = `<h2>${U.esc(t.name)} is under siege!</h2><p>${p ? U.esc(partyLabel(p)) : 'An army'} has surrounded your town. The garrison of ${t.garrison} will hold for a while, but not forever. Break the siege and they will sally out to fight beside you.</p>
-          <div class="row end"><button class="btn" id="alNo">Let them hold</button><button class="btn primary" id="alGo" ${p ? '' : 'disabled'}>Ride to the rescue</button></div>`;
+          <div class="row end"><button class="btn" id="alNo">Let them hold</button>${near && p ? '<button class="btn" id="alWalls">Man the walls</button>' : ''}<button class="btn primary" id="alGo" ${p ? '' : 'disabled'}>Ride to the rescue</button></div>`;
+        const aw = c.querySelector('#alWalls'); if (aw) aw.onclick = () => { this.closeAll(); G.player.x = t.x; G.player.y = t.y; Game.fight(p, true, { defend: true }); };
         e$('alNo').onclick = () => this.closeAll();
         e$('alGo').onclick = () => { this.closeAll(); if (p) { G.player.goal = { type: 'party', id: p.id }; G.player.tx = p.x; G.player.ty = p.y; G.running = true; OW3.cam.follow = true; } };
       } else if (a.type === 'revolt') {
@@ -378,7 +405,7 @@ const UI = {
         <button class="btn" id="sGive">Hand it over and pay the fine (50 crowns)</button>
         <button class="btn danger" id="sFight">Draw steel</button></div>`;
       const done = msg => { if (msg) this.toast(msg, 'company'); this.closeAll(); };
-      const confiscate = extra => { const n = G.contra; G.contra = 0; G.crowns = Math.max(0, G.crowns - 50); changeRep(p.faction, -6 - (extra || 0)); addLog(`${FACTIONS[p.faction].short} soldiers seized ${n} loads of contraband.`, 'company'); };
+      const confiscate = extra => { addDeed(G.player, 0, 6); const n = G.contra; G.contra = 0; G.crowns = Math.max(0, G.crowns - 50); changeRep(p.faction, -6 - (extra || 0)); addLog(`${FACTIONS[p.faction].short} soldiers seized ${n} loads of contraband.`, 'company'); };
       e$('sBribe').onclick = () => { G.crowns -= bribe; done('The sergeant pockets the coin and waves you on.'); };
       e$('sBluff').onclick = () => { if (U.ri(1, 100) <= mstat(bestBy('resolve'), 'resolve') - 15) done('"Just salt fish, sergeant." They believe you.'); else { confiscate(4); done('They find it. The contraband is seized and you are fined.'); } };
       e$('sGive').onclick = () => { confiscate(0); done('Contraband seized. A fine and a black mark.'); };
@@ -412,6 +439,7 @@ const UI = {
 
   townScreen(c, t) {
     const tabs = [['board', 'Notice board'], ['market', 'Market'], ['recruit', 'Recruits'], ['armory', 'Armoury'], ['tavern', 'Tavern']];
+    if (notablesOf(t).length) tabs.splice(1, 0, ['people', 'People']);
     if (t.kind === 'keep') { tabs.splice(0, 1); tabs.unshift(['keep', 'Your keep']); if (this.townTab === 'board') this.townTab = 'keep'; }
     else if (t.owner === 'player') { tabs.splice(0, 1); tabs.unshift(['rule', 'Rule']); if (this.townTab === 'board') this.townTab = 'rule'; }
     if (!tabs.some(x => x[0] === this.townTab)) this.townTab = tabs[0][0];
@@ -419,7 +447,7 @@ const UI = {
     if (t.siege) st.push('<span class="neg">Under siege</span>');
     if (t.raidedUntil > G.day) st.push(`<span class="neg">Sacked, recovering for ${t.raidedUntil - G.day} days</span>`);
     const due = G.contracts.filter(k => k.status === 'done' && k.townId === t.id);
-    let h = `${TownView.init() ? '<div class="town3d-host" id="t3host"></div>' : ''}<div class="town-head" style="--c:${FACTIONS[t.owner].color}"><div><h2>${U.esc(t.name)}</h2><div class="row wrap">${fchip(t.owner)}<span class="dim">${TOWN_KINDS[t.kind].label}</span><span class="dim">Garrison ${t.garrison}</span><span class="dim">Prosperity ${Math.round(t.prosperity)}</span>${st.join('')}${t.plague ? '<span class="neg">Plague</span>' : ''}</div></div><span class="row">${canAssault(t) ? '<button class="btn danger" id="tAssault">Assault the walls</button>' : ''}<button class="btn" id="tClose">Leave town</button></span></div>`;
+    let h = `${TownView.init() ? '<div class="town3d-host" id="t3host"></div>' : ''}<div class="town-head" style="--c:${FACTIONS[t.owner].color}"><div><h2>${U.esc(t.name)}</h2><div class="row wrap">${fchip(t.owner)}<span class="dim">${TOWN_KINDS[t.kind].label}</span><span class="dim">Garrison ${t.garrison}</span><span class="dim">Prosperity ${Math.round(t.prosperity)}</span><span class="dim">${fameWord(t)}</span>${infamyWord(t) ? `<span class="neg">${infamyWord(t)}</span>` : ''}${st.join('')}${t.plague ? '<span class="neg">Plague</span>' : ''}</div></div><span class="row">${canAssault(t) ? '<button class="btn danger" id="tAssault">Assault the walls</button>' : ''}<button class="btn" id="tClose">Leave town</button></span></div>`;
     if (this.townMsgs.length) h += `<div class="okbox">${this.townMsgs.map(U.esc).join('<br>')}</div>`;
     if (due.length) h += `<div class="okbox">${due.map(k => `<div class="row sb"><span>${U.esc(k.title)}: complete</span><button class="btn primary tiny" data-collect="${k.id}">Collect ${k.reward} crowns</button></div>`).join('')}</div>`;
     h += `<div class="ttabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" class="${this.townTab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tbody">`;
@@ -451,6 +479,14 @@ const UI = {
     }
     return h;
   },
+  town_people(t) {
+    const ns = notablesOf(t);
+    return `<p class="dim sm">The people who matter in ${U.esc(t.name)}. They hear what you do, here and in nearby towns. At 50+ opinion each grants a lasting favour.</p>` + ns.map(n => `<div class="recruit notable">${portraitImg(Object.assign({}, n.look, { armor: n.role === 'priest' ? 'rags' : 'gambeson', helmet: n.role === 'priest' ? 'hood' : 'none', tabard: n.role === 'priest' ? '#e8e2d0' : FACTIONS[t.owner].color }), 64)}
+      <div><b>${U.esc(n.name)}</b> <span class="dim sm">${NOTABLE_ROLES[n.role]} · ${NOTABLE_TRAITS[n.trait].name}: ${NOTABLE_TRAITS[n.trait].desc}</span>
+      <div class="row sb sm"><span>Opinion of you: <b class="${n.opinion >= 30 ? 'pos' : n.opinion < -10 ? 'neg' : ''}">${opinionWord(n.opinion)} (${n.opinion})</b></span><span class="${n.opinion >= 50 ? 'pos' : 'dim'}">${NOTABLE_PERKS[n.role]}${n.opinion >= 50 ? '' : ' at 50'}</span></div>
+      ${bar(n.opinion + 100, 200, 'pros')}
+      <div class="acts" style="margin-top:6px"><button class="btn tiny" data-nb="${n.id}:befriend">Gift (40)</button><button class="btn tiny" data-nb="${n.id}:bribe">Bribe (120)</button><button class="btn tiny" data-nb="${n.id}:threaten">Threaten</button><button class="btn tiny primary" data-nb="${n.id}:favour" ${n.opinion >= 20 ? '' : 'disabled'}>Ask for work</button></div></div></div>`).join('');
+  },
   town_rule(t) {
     ensureRealm(t);
     const c = castellanOf(t), cands = alive().filter(m => !m.castellan || m.castellan === t.id);
@@ -470,6 +506,9 @@ const UI = {
       h += `<div class="item"><b>${u.name}${K[k] ? ' <span class="pos">· built</span>' : ''}</b><span class="dim sm">${u.desc}</span>${K[k] ? '<span></span>' : `<button class="btn tiny" data-up="${k}" ${G.crowns >= u.cost ? '' : 'disabled'}>Build ${u.cost}</button>`}</div>`;
     }
     h += '</div>';
+    if (K.smithy) {
+      h += `<div class="pbox"><b>The forge</b><p class="dim sm">Turn iron and timber from your wagon into gear. Results are usually fine and sometimes masterwork. You carry ${G.cargo.iron} iron and ${G.cargo.timber} timber. Reforge stash items from the Armoury tab.</p><div class="items">` + CRAFTABLE.map(b => { const r = recipe(b); return `<div class="item"><b>${ITEMS[b].name}</b><span class="dim sm">${itemStats(b)} · needs ${r.iron} iron${r.timber ? ', ' + r.timber + ' timber' : ''}, ${r.crowns} crowns</span><button class="btn tiny" data-craft="${b}" ${canCraft(b) ? '' : 'disabled'}>Forge</button></div>`; }).join('') + '</div></div>';
+    }
     if (G.indep) h += `<div class="okbox"><b>${U.esc(G.company)} flies its own banner.</b> Ride to any town and choose "Assault the walls" to take it. Your towns pay taxes each payday, and the great houses will come for them.</div>`;
     else h += `<div class="pbox"><b>Raise your own banner</b><p class="dim sm">Needs 3 upgrades and Famed renown (320). You become a power in your own right: you can storm towns and rule them, and every faction will think less of you. ${keepLevel()}/3 upgrades · renown ${G.renown || 0}/320.</p><button class="btn primary tiny" id="kBanner" ${canRaiseBanner() ? '' : 'disabled'}>Raise the banner</button></div>`;
     return h;
@@ -502,7 +541,7 @@ const UI = {
     return `<p class="dim sm">${full ? `Your company is full (${rosterCap()}). Only 8 can take the field; the rest wait in reserve.` : 'Hire cost is paid now; wages weekly.'}</p><div class="recruits">` + t.recruits.map((m, i) => {
       const cost = hireCost(m);
       return `<div class="recruit">${portraitImg(mercDoll(m), 64)}<div><b>${U.esc(m.name)}</b><div class="dim sm">L${m.level} ${BACKGROUNDS[m.bg].name} · ${m.traits.map(x => TRAITS[x].name).join(', ')}</div>
-        <div class="dim sm">Mel ${mstat(m, 'melee')} · Rng ${mstat(m, 'ranged')} · HP ${mstat(m, 'mhp')} · Res ${mstat(m, 'resolve')} · ${ITEMS[m.weapon.base].name}</div>
+        <div class="dim sm">Mel ${mstat(m, 'melee')} · Rng ${mstat(m, 'ranged')} · HP ${mstat(m, 'mhp')} · Res ${mstat(m, 'resolve')} · ${U.esc(itemName(m.weapon))}</div>
         <div class="row wrap"><span class="gold">${cost} crowns</span><span class="dim sm">${m.wage}/week</span><button class="btn tiny" data-inspect="${i}">Inspect</button><button class="btn primary tiny" data-hire="${i}" ${full || G.crowns < cost ? 'disabled' : ''}>Hire</button></div></div></div>`;
     }).join('') + '</div>';
   },
@@ -511,16 +550,16 @@ const UI = {
     let h = `<p class="dim sm">${g > 1.25 ? `<span class="neg">Iron is scarce around here: metal gear costs ×${g.toFixed(1)}.</span>` : g < 0.9 ? `<span class="pos">Iron is cheap around here: metal gear costs ×${g.toFixed(1)}.</span>` : 'Prices are about normal.'} ${TOWN_KINDS[t.kind].smith ? '' : 'No proper smithy; only basic gear.'}</p><div class="items">`;
     if (!t.shop.length) h += '<p class="dim">Sold out.</p>';
     for (const it of t.shop) {
-      const p = itemBuyPrice(t, it.base);
-      h += `<div class="item"><b>${ITEMS[it.base].name}</b><span class="dim sm">${SLOT_NAMES[ITEMS[it.base].slot]} · ${itemStats(it.base)}</span><button class="btn tiny" data-ibuy="${it.id}" ${G.crowns < p ? 'disabled' : ''}>Buy ${p}</button></div>`;
+      const p = itemBuyPrice(t, it);
+      h += `<div class="item"><b class="q${qOf(it)}">${U.esc(itemName(it))}</b><span class="dim sm">${SLOT_NAMES[ITEMS[it.base].slot]} · ${itemStats(it)}</span><button class="btn tiny" data-ibuy="${it.id}" ${G.crowns < p ? 'disabled' : ''}>Buy ${p}</button></div>`;
     }
     h += '</div><h4>Your stash</h4><div class="items">';
     if (!G.stash.length) h += '<p class="dim">Empty. Spare gear from battles ends up here; equip it from a mercenary\'s sheet.</p>';
-    for (const it of G.stash) h += `<div class="item"><b>${ITEMS[it.base].name}</b><span class="dim sm">${SLOT_NAMES[ITEMS[it.base].slot]} · ${itemStats(it.base)}</span><button class="btn tiny" data-isell="${it.id}">Sell ${itemSellPrice(t, it.base)}</button></div>`;
+    for (const it of G.stash) h += `<div class="item"><b class="q${qOf(it)}">${U.esc(itemName(it))}</b><span class="dim sm">${SLOT_NAMES[ITEMS[it.base].slot]} · ${itemStats(it)}</span><span class="acts">${keepHas('smithy') && t.kind === 'keep' && !it.unique && qOf(it) < 3 ? `<button class="btn tiny" data-reforge="${it.id}" title="${reforgeCost(it).iron} iron, ${reforgeCost(it).crowns} crowns">Reforge</button>` : ''}<button class="btn tiny" data-isell="${it.id}">Sell ${itemSellPrice(t, it)}</button></span></div>`;
     return h + '</div>';
   },
   town_tavern(t) {
-    const ms = alive(), cost = ms.length * 4;
+    const ms = alive(), cost = freeRest(t) ? 0 : ms.length * 4;
     const hurt = ms.filter(m => m.hp < mstat(m, 'mhp') || m.injuries.length).length;
     const rumours = this.rumours(t);
     return `<div class="pbox"><b>Rest a day</b><p class="dim sm">Beds, hot food and a surgeon. Wounded heal twice as fast. ${hurt} of ${ms.length} need it. The world keeps turning while you rest.</p>
@@ -553,10 +592,12 @@ const UI = {
 
   bindTown(c, t) {
     const q = s => c.querySelectorAll(s);
+    q('[data-nb]').forEach(b => b.onclick = () => { const [id, act] = b.dataset.nb.split(':'); const n = G.notables.find(x => x.id === +id); const msg = { befriend, bribe, threaten, favour: askFavour }[act](n); this.townMsgs = [msg]; this.rerender(); this.side(); });
     q('[data-tax]').forEach(b => b.onclick = () => { t.tax = b.dataset.tax; this.rerender(); });
     q('[data-cast]').forEach(b => b.onclick = () => { const id = +b.dataset.cast; setCastellan(t, id ? mercById(id) : null); this.rerender(); this.side(); });
     q('[data-tb]').forEach(b => b.onclick = () => { if (buildTownWork(t, b.dataset.tb)) Sfx.play('coin'); this.rerender(); });
     const hc = c.querySelector('#tHireCo'); if (hc) hc.onclick = () => { if (hireCompany()) Sfx.play('coin'); this.rerender(); };
+    q('[data-craft]').forEach(b => b.onclick = () => { const it = craft(b.dataset.craft); if (it) { Sfx.play('coin'); this.toast(`Forged: ${itemName(it)}.`, 'company'); } this.rerender(); });
     q('[data-up]').forEach(b => b.onclick = () => { if (buildKeepUpgrade(b.dataset.up)) Sfx.play('coin'); this.rerender(); });
     const kb = c.querySelector('#kBanner'); if (kb) kb.onclick = () => this.confirm('Raise your own banner?', 'Every great faction will think less of you, and they may come to take what is yours.', 'Raise it', () => { raiseBanner(); this.rerender(); this.side(); });
     q('[data-cbuy]').forEach(b => b.onclick = () => { const n = +b.dataset.cbuy, p = contraBuyPrice(t); let k = 0; for (; k < n && G.crowns >= p && cargoUsed() < cargoCap(); k++) { G.crowns -= p; G.contra = (G.contra || 0) + 1; } if (!k) this.toast('No room or not enough crowns.'); this.rerender(); });
@@ -590,15 +631,16 @@ const UI = {
       this.rerender();
     });
     q('[data-inspect]').forEach(b => b.onclick = () => { const m = t.recruits[+b.dataset.inspect]; this.open(cc => this.mercSheet(cc, m, { hire: true })); });
-    q('[data-ibuy]').forEach(b => b.onclick = () => { const it = t.shop.find(x => x.id === +b.dataset.ibuy), p = itemBuyPrice(t, it.base); if (G.crowns < p) return; G.crowns -= p; G.stash.push(it); t.shop = t.shop.filter(x => x !== it); this.toast(`${ITEMS[it.base].name} added to the stash. Equip it from a mercenary's sheet.`); this.rerender(); });
-    q('[data-isell]').forEach(b => b.onclick = () => { const it = G.stash.find(x => x.id === +b.dataset.isell); G.crowns += itemSellPrice(t, it.base); G.stash = G.stash.filter(x => x !== it); this.rerender(); });
+    q('[data-ibuy]').forEach(b => b.onclick = () => { const it = t.shop.find(x => x.id === +b.dataset.ibuy), p = itemBuyPrice(t, it); if (G.crowns < p) return; G.crowns -= p; G.stash.push(it); t.shop = t.shop.filter(x => x !== it); this.toast(`${itemName(it)} added to the stash. Equip it from a mercenary's sheet.`); this.rerender(); });
+    q('[data-reforge]').forEach(b => b.onclick = () => { const it = G.stash.find(x => x.id === +b.dataset.reforge); if (reforge(it)) Sfx.play('coin'); else this.toast('Not enough iron or crowns.'); this.rerender(); });
+    q('[data-isell]').forEach(b => b.onclick = () => { const it = G.stash.find(x => x.id === +b.dataset.isell); G.crowns += itemSellPrice(t, it); G.stash = G.stash.filter(x => x !== it); this.rerender(); });
     const wg = c.querySelector('#tWagon');
     if (wg) wg.onclick = () => { if (G.crowns < WAGON_COST) return; G.crowns -= WAGON_COST; G.wagons = (G.wagons || 1) + 1; Sfx.play('coin'); addLog(`Bought a wagon. Cargo space is now ${cargoCap()}.`, 'company'); this.rerender(); };
     const sk = c.querySelector('#tStake');
     if (sk) sk.onclick = () => { const cost = stakeCost(t); if (G.crowns < cost) return; G.crowns -= cost; (G.stakes = G.stakes || []).push(t.id); Sfx.play('coin'); addLog(`Bought a workshop stake in ${t.name}.`, 'trade'); this.rerender(); };
     const rest = c.querySelector('#tRest');
     if (rest) rest.onclick = () => {
-      const cost = alive().length * 4; if (G.crowns < cost) return;
+      const cost = freeRest(t) ? 0 : alive().length * 4; if (G.crowns < cost) return;
       G.crowns -= cost;
       G.player.goal = { type: 'town', id: t.id, arrived: true };
       for (let i = 0; i < 24; i++) { const d = G.day; tickHour(); if (G.day !== d) for (const m of alive()) { m.hp = Math.min(mstat(m, 'mhp'), m.hp + 12); for (const inj of m.injuries) inj.until -= 1; } }
@@ -617,7 +659,7 @@ const UI = {
       }).join('');
       const loot = [];
       if (rep.crowns) loot.push(`<b class="gold">${rep.crowns} crowns</b>`);
-      for (const it of rep.items) loot.push(ITEMS[it.base].name);
+      for (const it of rep.items) loot.push(`<span class="q${qOf(it)}">${U.esc(itemName(it))}</span>`);
       for (const cg of rep.cargo || []) loot.push(cg);
       c.innerHTML = `<div class="am-head ${rep.victory ? 'win' : 'loss'}"><h2>${rep.victory ? 'Victory' : rep.retreated ? 'Retreat' : 'Defeat'}</h2><span class="dim">${U.esc(rep.partyName)} · ${U.esc(rep.place)}</span></div>
         <div class="am-list">${rows}</div>
@@ -680,11 +722,13 @@ const UI = {
     this.open(c => {
       c.innerHTML = `<h2>Camp</h2><p class="dim">The game saves on its own to slot ${Game.slot} whenever you leave a town or finish a battle.</p>
         ${this.slotList(false)}
-        <div class="row wrap" style="margin-top:10px">${DIFFICULTY[G.diff || 'standard'].ironman ? '<span class="dim sm">Iron-man: one save, written automatically.</span>' : '<button class="btn" id="mSave">Save now</button><button class="btn" id="mIO">Export / import</button>'}<button class="btn" id="mHelp">How to play</button><button class="btn" id="mHall">Hall of legends</button><button class="btn" id="mWars">Chronicle of wars</button></div>
+        <div class="row wrap" style="margin-top:10px">${DIFFICULTY[G.diff || 'standard'].ironman ? '<span class="dim sm">Iron-man: one save, written automatically.</span>' : '<button class="btn" id="mSave">Save now</button><button class="btn" id="mIO">Export / import</button>'}<button class="btn" id="mHelp">How to play</button><button class="btn" id="mHall">Hall of legends</button><button class="btn" id="mSet">Settings</button><button class="btn" id="mEnc">Encyclopedia</button><button class="btn" id="mWars">Chronicle of wars</button></div>
         <div class="row wrap" style="margin-top:8px"><button class="btn" id="m3d">Graphics: ${Prefs.three ? '3D' : '2D'}</button><button class="btn" id="mSnd">Sound: ${Prefs.sound ? 'on' : 'off'}</button><button class="btn" id="mPerf">Performance mode: ${Prefs.perf ? 'on' : 'off'}</button><button class="btn" id="mMus">Music: ${Prefs.music ? 'on' : 'off'}</button><button class="btn danger ghost" id="mNew">Abandon this company</button></div>
         <div class="row end"><button class="btn primary" id="mBack">Back to the road</button></div>`;
       if (!DIFFICULTY[G.diff || 'standard'].ironman) this.bindSlots(c);
       e$('mHall').onclick = () => this.replace(cc => this.hall(cc));
+      e$('mSet').onclick = () => { this.back(); Settings.open(); };
+      e$('mEnc').onclick = () => { this.back(); Encyclopedia.open(); };
       e$('mWars').onclick = () => { this.back(); Timeline.open(); };
       e$('mMus').onclick = () => { Prefs.music = !Prefs.music; Prefs.save(); if (Prefs.music) Music.start(); else Music.stop(); this.rerender(); };
       if (e$('mSave')) e$('mSave').onclick = () => { Game.save(); this.toast('Saved.'); this.back(); };
@@ -724,11 +768,14 @@ const HELP_HTML = `<h2>How to play</h2>
 <h4>The crisis</h4><p>Around day 150 something terrible comes for the Marches. Every banner will have to answer it.</p>
 <h4>Rivals</h4><p>Named brigand captains who escape or beat you come back later, higher level and better equipped, hunting you.</p>`;
 
-function itemStats(base) {
-  const d = ITEMS[base];
-  if (d.slot === 'weapon') return `${d.dmg[0]}–${d.dmg[1]} dmg${d.hit ? (d.hit > 0 ? ' +' : ' ') + d.hit + '% hit' : ''}${d.range ? ' · range ' + d.range : ''}${d.twoHand ? ' · two-handed' : ''}`;
-  if (d.slot === 'shield') return `+${d.def} defence`;
-  return `armour ${d.armor}`;
+function itemStats(x) {
+  const d = typeof x === 'string' ? ITEMS[x] : itemDef(x);
+  let out;
+  if (d.slot === 'weapon') out = `${d.dmg[0]}–${d.dmg[1]} dmg${d.hit ? (d.hit > 0 ? ' +' : ' ') + d.hit + '% hit' : ''}${d.range ? ' · range ' + d.range : ''}${d.reach ? ' · reach 2' : ''}${d.twoHand ? ' · two-handed' : ''}`;
+  else if (d.slot === 'shield') out = `+${d.def} defence`;
+  else out = `armour ${d.armor}`;
+  if (typeof x === 'object' && x.unique) out += ` · ${x.unique.desc}`;
+  return out;
 }
 
 function equip(m, itemId) {

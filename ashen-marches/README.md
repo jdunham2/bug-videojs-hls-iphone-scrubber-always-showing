@@ -38,11 +38,23 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 - **Presentation**: procedural music for travel, towns and battle; a replayable chronicle of the campaign's wars on a map; an orbitable 3D view of each settlement you enter.
 - **Onboarding**: Forgiving / Standard / Iron-man difficulty, a guided first battle, and two easy bandit bands near the start.
 
+## Phase 5
+- **Campaign arc**: three ambitions in a Goals tab: unite the Marches (8 towns), power behind the thrones (allied with every surviving faction), or end the crisis (3 victories against it, then build the Ashwall Gate or the Saint's Hospice). Each ending writes an epilogue from your company's real history.
+- **Siege defence**: defend your own towns from the walls. Ramparts give defenders height (+12 to hit, -12 to be hit); attackers raise ladders or bring a ram against the gates; your garrison fights alongside you.
+- **Loot quality and crafting**: crude, standard, fine and masterwork gear (damage, hit, armour, value); rivals drop named unique weapons with bonuses; the Greywatch smithy forges gear from iron and timber and reforges items up a tier. Fine and masterwork gear shows trim and sheen on the 3D figures.
+- **Living people**: mayors, guildmasters and priests in every town, each with a temperament. Gift, bribe, threaten or ask them for work; at 50 opinion they grant cheaper food, cheaper gear or free rest. Fame and infamy start where you act and spread along the roads.
+- **Smarter AI**: battle AI focuses fire on the wounded and engaged, guards its archers, uses hills and trees, pulls back badly hurt soldiers, and retreats when beaten. Factions send relief forces to threatened towns, and strong armies press on to the next town after a capture.
+- **Polish**: settings for battle speed (normal, fast, instant), text size, a colour-blind faction palette and key rebinding; an in-game encyclopedia; performance mode now caps rendering at 30 fps and trims distant animation.
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
 | `data.js` | All content tables: factions, towns, goods, items, troops, traits, perks, abilities |
 | `world.js` | Game state, world generation, hourly/daily simulation, economy, faction AI, contracts, rivals |
+| `items.js` | Gear quality, unique items, crafting and reforging |
+| `notables.js` | Town notables, fame and infamy spreading along roads |
+| `ambition.js` | Ambitions, endings and epilogues |
+| `settings.js` | Settings, key bindings, colour-blind palette, encyclopedia |
 | `realm.js` | Town rule, castellans, player diplomacy, marriage, hired companies, siege alerts |
 | `quests.js` | Personal quests, retirement, hall of legends |
 | `timeline.js` | War chronicle snapshots and the replay map |

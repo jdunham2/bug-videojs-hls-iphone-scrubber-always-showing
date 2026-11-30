@@ -23,8 +23,9 @@ const BattleUI = {
     document.getElementById('btFast').onclick = e => { Battle.fast = !Battle.fast; e.currentTarget.setAttribute('aria-pressed', Battle.fast); };
     window.addEventListener('keydown', e => {
       if (!Battle.B || Battle.B.over || document.getElementById('battle').hidden || !document.getElementById('modal').hidden) return;
-      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); endPlayerTurn(); }
-      else if (e.key === 'Tab' || e.key === 'w' && !BT3.free) { e.preventDefault(); waitUnit(); }
+      if (Settings.is(e, 'endTurn') || Settings.is(e, 'pause')) { e.preventDefault(); endPlayerTurn(); }
+      else if (e.key === 'Tab' || Settings.is(e, 'wait') && !BT3.free) { e.preventDefault(); waitUnit(); }
+      else if (Settings.is(e, 'auto') && !BT3.free) { e.preventDefault(); toggleAuto(); }
       else if (e.key === 'Escape') { Battle.B.abil = null; this.refresh(); }
       else if (/^[1-5]$/.test(e.key) && Battle.B.sel) { const a = Battle.B.sel.abil[+e.key - 1]; if (a) playerAbility(a); }
     });
@@ -48,8 +49,9 @@ const BattleUI = {
     document.getElementById('btResult').hidden = true;
     this.resize();
     cancelAnimationFrame(this.raf);
-    const loop = () => { this.draw(); this.raf = requestAnimationFrame(loop); };
-    loop();
+    let last = 0;
+    const loop = now => { if (!Prefs.perf || now - last > 32) { this.draw(); last = now; } this.raf = requestAnimationFrame(loop); };
+    loop(performance.now());
   },
   close() {
     cancelAnimationFrame(this.raf);
@@ -84,7 +86,7 @@ const BattleUI = {
     const now = performance.now();
     for (const f of B.fx) if (f.type === 'blood') { ctx.fillStyle = 'rgba(110,20,15,.45)'; ctx.beginPath(); ctx.ellipse((f.x + .5) * T, (f.y + .7) * T, T * .3, T * .12, 0, 0, Math.PI * 2); ctx.fill(); }
     const u = B.sel;
-    if (B.phase === 'D') { ctx.fillStyle = 'rgba(95,196,166,.2)'; for (let y = 0; y < B.h; y++) for (let x = 0; x <= B.deployMax; x++) if (passable(x, y)) ctx.fillRect(x * T + 1, y * T + 1, T - 2, T - 2); }
+    if (B.phase === 'D') { ctx.fillStyle = 'rgba(95,196,166,.2)'; for (let y = 0; y < B.h; y++) for (let x = B.deployMin || 0; x <= B.deployMax; x++) if (passable(x, y)) ctx.fillRect(x * T + 1, y * T + 1, T - 2, T - 2); }
     if (u && B.phase === 'D') { ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 2.5; ctx.strokeRect(u.x * T + 2, u.y * T + 2, T - 4, T - 4); }
     if (u && B.phase === 'P' && !B.busy) {
       if (!u.moved && B.reach) for (const [, n] of B.reach) {
@@ -337,6 +339,10 @@ function drawTile(ctx, tile, x, y, T) {
     case 'wall':
       ctx.fillStyle = '#9b9385'; ctx.fillRect(X + 2, Y + 2, T - 4, T - 4);
       ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 1; for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(X, Y + i * T / 4); ctx.lineTo(X + T, Y + i * T / 4); ctx.stroke(); }
+      break;
+    case 'rampart':
+      ctx.fillStyle = '#9b9385'; ctx.fillRect(X + 1, Y + 1, T - 2, T - 2); ctx.fillStyle = '#7d766a'; ctx.fillRect(X + 1, Y + 1, T * .25, T * .3); ctx.fillRect(X + 1, Y + T * .6, T * .25, T * .3);
+      if (tile.ladder) { ctx.strokeStyle = '#6d4c2c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X - T * .2, Y + T * .3); ctx.lineTo(X + T * .3, Y + T * .3); ctx.moveTo(X - T * .2, Y + T * .7); ctx.lineTo(X + T * .3, Y + T * .7); ctx.stroke(); }
       break;
     case 'gatec':
       ctx.fillStyle = '#5a3d22'; ctx.fillRect(X + T * .1, Y + 2, T * .8, T - 4); ctx.fillStyle = '#3a3f45'; ctx.fillRect(X + T * .1, Y + T * .3, T * .8, 3); ctx.fillRect(X + T * .1, Y + T * .65, T * .8, 3);

@@ -22,7 +22,7 @@ function addLog(text, kind, important) {
 
 /* ---------- Items & mercs ---------- */
 function makeItem(base) { return { id: nid(), base }; }
-const idef = it => it ? ITEMS[it.base] : null;
+const idef = it => it ? itemDef(it) : null;
 
 function rangeVal(v) { return Array.isArray(v) ? U.ri(v[0], v[1]) : v; }
 
@@ -47,7 +47,7 @@ function makeMerc(bgKey, level) {
 }
 
 function hireCost(m) {
-  let gear = 0; for (const s of ['weapon', 'armor', 'helmet', 'shield']) if (m[s]) gear += ITEMS[m[s].base].value;
+  let gear = 0; for (const s of ['weapon', 'armor', 'helmet', 'shield']) if (m[s]) gear += itemValue(m[s]);
   return Math.round(m.wage * 7 + gear * 0.35 + (m.level - 1) * 60);
 }
 
@@ -57,12 +57,13 @@ function modsOf(m) {
   for (const p of m.perks) list.push(PERKS[p].mods);
   for (const i of m.injuries) list.push(i.mods);
   for (const s of m.scars) list.push(s.mods);
+  for (const g of gearMods(m)) list.push(g);
   return list;
 }
 function mstat(m, stat) {
-  if (stat === 'armor') return (m.armor ? ITEMS[m.armor.base].armor : 0) + (m.perks.includes('ironskin') ? 3 : 0);
-  if (stat === 'helm') return (m.helmet ? ITEMS[m.helmet.base].armor : 0) + (m.perks.includes('ironskin') ? 3 : 0);
-  if (stat === 'shield') return m.shield ? Math.round(ITEMS[m.shield.base].def * (m.perks.includes('shieldexp') ? 1.5 : 1)) : 0;
+  if (stat === 'armor') return (m.armor ? itemDef(m.armor).armor : 0) + (m.perks.includes('ironskin') ? 3 : 0);
+  if (stat === 'helm') return (m.helmet ? itemDef(m.helmet).armor : 0) + (m.perks.includes('ironskin') ? 3 : 0);
+  if (stat === 'shield') return m.shield ? Math.round(itemDef(m.shield).def * (m.perks.includes('shieldexp') ? 1.5 : 1)) : 0;
   if (stat === 'mfat') {
     const wt = (m.weapon ? GEAR_WEIGHT[m.weapon.base] || 0 : 0) + (m.armor ? GEAR_WEIGHT[m.armor.base] || 0 : 0) + (m.helmet ? GEAR_WEIGHT[m.helmet.base] || 0 : 0) + (m.shield ? GEAR_WEIGHT[m.shield.base] || 0 : 0);
     let v = (m.base.mfat ?? 100) - wt; for (const md of modsOf(m)) v += md.mfat || 0;
@@ -254,7 +255,7 @@ function priceOf(town, g) {
 }
 function sellPriceOf(town, g) { return Math.max(1, Math.floor(priceOf(town, g) * 0.82)); }
 function avgPrice(g) { return U.sum(G.towns, t => priceOf(t, g)) / G.towns.length; }
-function foodPrice(town) { return Math.max(1, Math.round(priceOf(town, 'grain') / 2.6)); }
+function foodPrice(town) { return Math.max(1, Math.round(priceOf(town, 'grain') / 2.6 * (typeof notableDiscount !== 'undefined' && G.notables ? notableDiscount(town, 'mayor') : 1))); }
 function gearFactor(town, base) {
   const it = ITEMS[base];
   const g = (base === 'bow' || base === 'crossbow') ? 'timber' : (it.slot === 'helmet' && base === 'hood') ? 'salt' : 'iron';
@@ -262,8 +263,9 @@ function gearFactor(town, base) {
   const local = priceOf(town, g), region = avgPrice(g);
   return U.clamp((local * 0.6 + region * 0.4) / GOODS[g].base, 0.7, 2.8);
 }
-function itemBuyPrice(town, base) { return Math.round(ITEMS[base].value * gearFactor(town, base) * (keepHas('smithy') ? 0.8 : 1)); }
-function itemSellPrice(town, base) { return Math.max(1, Math.round(ITEMS[base].value * 0.42 * Math.min(1.6, gearFactor(town, base)))); }
+const _iv = x => typeof x === 'string' ? ITEMS[x].value : itemValue(x), _ib = x => typeof x === 'string' ? x : x.base;
+function itemBuyPrice(town, x) { return Math.round(_iv(x) * gearFactor(town, _ib(x)) * (keepHas('smithy') ? 0.8 : 1) * (typeof notableDiscount !== 'undefined' ? notableDiscount(town, 'guildmaster') : 1)); }
+function itemSellPrice(town, x) { return Math.max(1, Math.round(_iv(x) * 0.42 * Math.min(1.6, gearFactor(town, _ib(x))))); }
 function cargoUsed() { return (G.contra || 0) + U.sum(GOOD_KEYS, g => G.cargo[g]) + U.sum(G.contracts.filter(c => c.type === 'delivery' && c.status === 'active'), c => c.qty); }
 const cargoCap = () => 15 + 15 * (G.wagons || 1);
 const WAGON_COST = 350;
@@ -323,7 +325,7 @@ function genShop(t) {
   const smith = k.smith || (t.keep && t.keep.smithy);
   const n = smith ? U.ri(6, 8) : U.ri(3, 5);
   const pool = smith ? SHOP_POOL : SHOP_POOL.filter(b => ITEMS[b].value < 200);
-  t.shop = []; for (let i = 0; i < n; i++) t.shop.push(makeItem(U.pick(pool)));
+  t.shop = []; for (let i = 0; i < n; i++) t.shop.push(makeQItem(U.pick(pool), (smith ? 0.05 : -0.08) + (t.prosperity - 60) / 400));
 }
 const RECRUIT_BIAS = { city: ['sellsword', 'noble', 'thief', 'brawler'], farm: ['farmhand', 'farmhand', 'monk', 'hunter'], mine: ['brawler', 'deserter', 'farmhand'], lumber: ['hunter', 'hunter', 'farmhand'], port: ['thief', 'brawler', 'deserter'], fort: ['deserter', 'brawler'], keep: ['sellsword', 'deserter', 'hunter', 'farmhand', 'noble'] };
 function genRecruits(t) {
@@ -450,6 +452,7 @@ function newGame(companyName) {
   G.rel[pairKey('redtide', 'paleflame')] = -60; G.diplo[pairKey('redtide', 'paleflame')] = 'war'; G.warSince[pairKey('redtide', 'paleflame')] = 1;
   G.rel[pairKey('blackmaw', 'paleflame')] = -25; G.rel[pairKey('guild', 'redtide')] = -10;
   initEast();
+  G.rumor = { fame: {}, infamy: {} };
 
   for (const bg of ['sellsword', 'hunter', 'farmhand', 'deserter']) G.roster.push(makeMerc(bg));
   G.roster[0].name = U.pick(['Garrick', 'Sigrun', 'Odo', 'Maren']) + ' ' + U.pick(['Ashford', 'Crowe', 'Harrow']);
@@ -461,6 +464,7 @@ function newGame(companyName) {
   addParty({ kind: 'raiders', faction: 'bandits', x: 330, y: 330, strength: 3, state: 'roam', home: null });
   addParty({ kind: 'raiders', faction: 'bandits', x: 215, y: 520, strength: 3, state: 'roam', home: null });
   for (const f of MAJOR) { const t = U.pick(G.towns.filter(t => t.owner === f)); addParty({ kind: 'patrol', faction: f, x: t.x, y: t.y, strength: U.ri(6, 8), home: t.id }); }
+  genNotables();
   for (const t of G.towns) t.loyalty = 70;
   for (const t of G.towns) { genBoard(t); genShop(t); genRecruits(t); t.boardDay = U.ri(5, 7); t.shopDay = U.ri(6, 9); t.recruitDay = U.ri(5, 8); }
   for (let i = 0; i < 3; i++) spawnCaravan(U.pick(G.towns));
@@ -579,6 +583,8 @@ function turnIn(c) {
   c.reward = Math.round(c.reward * (1 + renownTier() * 0.06));
   G.crowns += c.reward; G.stats.earned += c.reward; c.status = 'paid';
   gainRenown(c.type === 'war' ? 18 : 10, 'contract');
+  addDeed(t, 6, 0);
+  if (c.notable) { const n = (G.notables || []).find(x => x.id === c.notable); if (n) { changeOpinion(n, 15); addLog(`${n.name} is grateful. (+15)`, 'company'); } }
   changeRep(c.issuer, c.type === 'war' ? 12 : 7);
   for (const m of alive()) changeMood(m, m.traits.includes('greedy') ? 6 : 3);
   addLog(`Paid ${c.reward} crowns for "${c.title}".`, 'company');
@@ -726,6 +732,7 @@ function partyAI(p) {
     }
     case 'warband': {
       if (p.state === 'siege') return;
+      if (p.relief) { reliefAI(p); return; }
       let t = p.target && townById(p.target.id);
       if (!t || !hostile(t.owner, p.faction)) {
         t = pickWarTarget(p.faction, p);
@@ -874,6 +881,9 @@ function dailyTick() {
   companyDaily();
   keepDaily();
   realmDaily();
+  ambitionsDaily();
+  rumorsDaily();
+  campaignsDaily();
   realmDiplomacy();
   questsDaily();
   timelineDaily();
@@ -891,7 +901,8 @@ function sieges() {
     p.strength -= U.ri(0, 2) + Math.floor(Math.max(0, t.garrison) * 0.08);
     if (t.garrison <= 0) {
       const old = t.owner;
-      t.owner = p.faction; t.garrison = Math.max(3, Math.floor(p.strength * 0.6)); t.siege = null;
+      const pressOn = p.strength >= 14 && p.faction !== 'player';
+      t.owner = p.faction; t.garrison = Math.max(3, Math.floor(p.strength * (pressOn ? 0.4 : 0.6))); t.siege = null;
       t.loyalty = t.founder === p.faction ? 80 : 25;
       if ((t.kind === 'city' || t.kind === 'fort') && G.leaders[old] && U.chance(0.5)) {
         const dead = G.leaders[old].name; G.leaders[old] = newLeader(old);
@@ -901,8 +912,12 @@ function sieges() {
       G.factions[old].lostTowns++; G.factions[p.faction].wonTowns++;
       addLog(`${t.name} has fallen to ${FACTIONS[p.faction].name}! ${FACTIONS[old].short} banners burn in the square.`, 'war', true);
       G.rel[pairKey(old, p.faction)] -= 15;
-      for (const c of G.contracts) if (c.status === 'active' && c.townId === t.id && c.issuer === old) { /* still honoured elsewhere */ }
-      removeParty(p);
+      // a strong army carries the campaign on to the next town instead of going home
+      const next = pressOn && pickWarTarget(p.faction, t);
+      if (next && U.dist(next, t) < 420) {
+        p.strength = Math.floor(p.strength * 0.6); p.state = 'move'; p.target = { type: 'town', id: next.id };
+        addLog(`The ${FACTIONS[p.faction].short} host does not stop at ${t.name}: it presses on toward ${next.name}.`, 'war', true);
+      } else removeParty(p);
     } else if (p.strength <= 3) {
       addLog(`The siege of ${t.name} has collapsed. ${FACTIONS[t.owner].short} holds.`, 'war', true);
       removeParty(p);
@@ -1154,4 +1169,35 @@ function applyBattleOutcome(res) {
     }
   }
   if (!alive().length) G.over = true;
+}
+
+/* ---------- Phase 5: faction campaigns ---------- */
+/* Factions send relief forces when an enemy army besieges or nears one of their towns. */
+function campaignsDaily() {
+  for (const f of MAJOR) {
+    const F = G.factions[f];
+    if (F.dead || F.treasury < 240 || G.day < (F.nextRelief || 0)) continue;
+    if (G.parties.some(p => p.faction === f && p.relief)) continue;
+    const mine = G.towns.filter(t => t.owner === f);
+    let threat = null, town = null;
+    for (const t of mine) {
+      const besieger = t.siege && partyById(t.siege.by);
+      const near = besieger || G.parties.find(p => p.kind === 'warband' && hostile(p.faction, f) && U.dist(p, t) < 220 && p.target && p.target.id === t.id);
+      if (near) { threat = near; town = t; break; }
+    }
+    if (!threat) continue;
+    const from = mine.filter(t => t !== town && !t.siege).sort((a, b) => U.dist(a, town) - U.dist(b, town))[0];
+    if (!from) continue;
+    const str = Math.min(16, 7 + Math.floor(F.treasury / 70));
+    F.treasury -= str * 11; F.nextRelief = G.day + U.ri(9, 14);
+    addParty({ kind: 'warband', faction: f, x: from.x, y: from.y, strength: str, relief: true, target: { type: 'party', id: threat.id }, home: from.id, name: `${FACTIONS[f].short} relief force` });
+    addLog(`${FACTIONS[f].name} sends a relief force from ${from.name} to save ${town.name}.`, 'war', U.dist(town, G.player) < 320);
+  }
+}
+function reliefAI(p) {
+  const tgt = p.target && partyById(p.target.id);
+  if (tgt) { stepToward(p, tgt.x, tgt.y, p.speed * 1.1); return; }
+  const home = townById(p.home) && townById(p.home).owner === p.faction ? townById(p.home) : nearestTown(p, t => t.owner === p.faction);
+  if (!home) { removeParty(p); return; }
+  if (stepToward(p, home.x, home.y, p.speed)) { home.garrison += Math.floor(p.strength / 2); removeParty(p); }
 }

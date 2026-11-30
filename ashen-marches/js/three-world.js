@@ -82,8 +82,8 @@ const OW3 = {
     cv.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', e => {
       if (!this.on || UI.isOpen() || !document.getElementById('battle').hidden || document.activeElement.tagName === 'INPUT') return;
-      if (e.key === 'q' || e.key === 'Q') this.rotate(-1);
-      if (e.key === 'e' || e.key === 'E') this.rotate(1);
+      if (Settings.is(e, 'rotL')) this.rotate(-1);
+      if (Settings.is(e, 'rotR')) this.rotate(1);
     });
   },
   zoomBy(f) { this.cam.zoom = U.clamp(this.cam.zoom * f, 0.6, 6); },
@@ -427,7 +427,7 @@ const OW3 = {
       const key = p.faction === 'bandits' ? 'bandit_raider' : FACTIONS[p.faction].troops[0][0];
       const T = TROOPS[key];
       const doll = Object.assign(newLook(T.kind, T.look), { weapon: T.weapon[0], armor: T.armor[0], helmet: T.helmet[0], shield: T.shield[0] });
-      const n = p.kind === 'warband' ? 3 : 2;
+      const n = Prefs.perf ? 1 : p.kind === 'warband' ? 3 : 2;
       for (let i = 0; i < n; i++) { const f = M3.figure(doll); f.position.set(-i * 0.55, 0, (i % 2 ? 0.35 : -0.35) * (i ? 1 : 0)); g.add(f); }
       const b = M3.banner(col, !!p.rivalId, p.kind === 'warband' ? 2.6 : 2); b.position.set(0.35, 0, 0); g.add(b); g.userData.ban = b;
       g.scale.setScalar(p.kind === 'warband' ? 8.5 : 7.5);
@@ -523,7 +523,7 @@ const OW3 = {
       if (p.speed) e.g.rotation.y = -e.yaw;
       e.g.userData.mark.visible = targets.has(p.id); e.g.userData.mark.rotation.z = t;
       e.g.userData.chase.visible = !!p.chasing;
-      if (e.g.userData.ban) M3.waveFlag(e.g.userData.ban.userData.flag, t, p.id);
+      if (e.g.userData.ban && (!Prefs.perf || U.dist(p, P) < 120)) M3.waveFlag(e.g.userData.ban.userData.flag, t, p.id);
       if (e.g.userData.fire) e.g.userData.fire.scale.y = 0.8 + Math.abs(Math.sin(t * 9)) * 0.5;
       const walking = now - (e.moving || 0) < 400;
       e.g.children.forEach((c, i) => { if (c.userData.body) c.userData.body.position.y = walking ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : 0; });
