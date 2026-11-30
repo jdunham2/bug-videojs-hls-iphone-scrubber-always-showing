@@ -661,5 +661,56 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Save format **v41** (`S.saga`) with migration.
 - Headless test `s46` covers every chapter, the finale, credits, post-game and migration.
 
-## Possible next prompt (Slice 42, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 42: Pinewick life & seasons festival**. 1) Daily life: townsfolk with daily routines (work, lunch, home at night), friendship hearts and gifts they like. 2) A seasonal festival each season (spring flower show, summer regatta, autumn harvest fair, winter lantern night) with contests and prizes. 3) A town newspaper that reports what Moss did (fun headlines about heists, businesses, the Grube showdown). 4) Pets: adopt a second animal friend that follows and helps (finds items, warns of guards). 5) A photo mode with filters and stickers that saves to an in-game album. Keep everything working, save format v42 with migration, and test in a headless browser.
+## Done — Slice 42: Pinewick life & seasons festival (+ graphics upgrade, more fun)
+- **Pinewick regulars with daily routines** (new townsfolk who walk between places through the day):
+  - **Baker Bea**: bakes at her bread cart, has lunch on the diner patio, strolls in the evening. Sells fresh rolls.
+  - **Postie Ned**: sorts mail, then walks his route all over town.
+  - **Fern**: waters the square's flowerbeds, picnics, then gardens in the park.
+  - **Mr. Finch**: feeds pigeons (they scatter if you run), naps after lunch, takes walks.
+  - **Rory the busker**: plays guitar with floating notes. Tip him for a song and Moss dances.
+  - **Milo & Lu, the twins**: play tag and hopscotch on the golf lawn after school (all day at weekends).
+- **Friendships**: every regular has hearts, birthdays and loved/liked/hated gifts in the existing friend system, plus **4-heart and 8-heart events** with daily perks:
+  - Bea: a free roll every day.
+  - Ned: a parcel of coins every morning.
+  - Fern: herb seeds every morning.
+  - Finch: a daily golden pinecone tip.
+  - Rory: a daily share of his tips.
+  - The twins: a 40-second "distraction" where townsfolk look away.
+- **Pinewick happenings**, one a day from 10 AM to 6 PM:
+  - Round up Farmer Hal's runaway hens (they spook if you run).
+  - Catch the twins' lost balloons when they float low.
+  - Rory's street dance-off (a rhythm game).
+- **Seasonal festivals** on day 3 of every season. Each has a contest, prizes (🥇 600 coins plus a trophy in the trophy room), treats and its own decorations:
+  - **Summer Regatta** at the lake dock: an alternate-paddle canoe race past logs and rocks against 3 rivals.
+  - **Autumn Harvest Fair** on the golf lawn: a giant pumpkin roll (power and wind), plus a pie bake-off.
+  - **Winter Lantern Night** (4 PM to midnight): a lantern rhythm game. Your lit lanterns float over town all night.
+  - **Spring Flower Show**: build bouquets that match the judge's theme in 3 timed rounds.
+  - Practise any contest any day from the festival board or the Pinewick life hub. Festivals also appear on the calendar.
+- **The Pinewick Gazette's "Moss Watch"**: a daily column reporting what Moss did yesterday (cooler raids, stolen cars, jail, chases, festival wins, businesses, the Grube showdown, happenings, photos…), with the best story on the front page and 14 back issues.
+- **Sidekicks**: adopt a second animal friend at the Pet Rescue that follows you **alongside** your buddy:
+  - **Fox**: yips and shows "!" when a guard or cop is near.
+  - **Owl**: finds treasure and points to golden pinecones at night.
+  - **Bunny**: digs up food and seeds.
+  - Pet them daily for love and give them a name.
+- **📸 Photo studio** (K, or the map card):
+  - Pick a pose (dance, stretch, yawn, look), zoom and snap.
+  - Then decorate in the sticker studio: 18 emoji stickers and 5 word stickers (drag to move), filters, frames and a caption.
+  - Saves to the photo book, and every photo in the book gets a ✨ Stickers button.
+- **🏘 Pinewick life hub** on the map card:
+  - Who's where right now, with guide arrows.
+  - Today's happening and the festival countdown.
+  - Festival bests and practice.
+  - Your sidekick.
+  - The Moss Watch.
+- **Graphics upgrade**:
+  - Warm glowing halos and light pools around street lamps, campfires, festival lights and sky lanterns at night.
+  - Drifting cloud shadows by day.
+  - Morning and evening sun shafts.
+  - Spring petals, summer butterflies and twinkling snow.
+  - Footprints in snow and mud.
+- **More fun**: floating "+coins" pops with sparkles whenever you earn money, and confetti for wins, heart events and photos.
+- 9 new badges. Save format **v42** (`S.towns`, `S.sfest`, `S.gaz`, `S.pal2`, `S.studio`, `S.happen`) with migration.
+- Headless test `s47` covers routines, heart events, all 3 happenings, all 4 festivals, the Gazette, sidekicks, the photo and sticker studio, the hub, footprints and migration.
+
+## Possible next prompt (Slice 43, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 43: Moss's home makeover & creature collection**. 1) A free-placement home editor for the log cabin and treehouse: drag, rotate and recolour furniture, wallpaper and floors, with a "house rating" from visitors. 2) A creature collection book: every animal, fish, bird, bug and alien in the game with silhouettes for ones you haven't found, where and when to find them, and rewards for completing pages. 3) Bug catching with a net (fireflies, beetles, butterflies, dragonflies) that changes by season and time. 4) Weekly visitors who rate your home and leave gifts. 5) Smoother animations for Moss (idle fidgets, turning, sitting on benches, swimming strokes). Keep everything working, save format v43 with migration, and test in a headless browser.
