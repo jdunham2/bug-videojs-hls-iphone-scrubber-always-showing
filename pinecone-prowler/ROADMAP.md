@@ -741,5 +741,43 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - Headless test `s48` covers decorating (real drag and drop, an invalid drop, colours, walls and floors, the shop), the rating, the judge, the net, catching, the Nook, the book and its rewards, sitting, waving, swimming and migration.
 - Fix: empty yard spots no longer hide nearby prompts (the "Party plans with Pip" spot).
 
-## Possible next prompt (Slice 44, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 44: Moss's farm & market days**. 1) Turn the garden into a real little farm: more crops by season (pumpkins, corn, strawberries, carrots), watering, scarecrows and crows that steal seeds. 2) Farm animals to care for (chickens for eggs, a goat for milk, bees for honey) with happiness meters. 3) A weekend farmers' market in Pinewick where you set up a stall, price your goods and haggle with customers. 4) New cooking recipes using farm produce, and a recipe book with stars for each dish. 5) A farm upgrade path (bigger fields, a greenhouse for winter crops, a windmill). Keep everything working, save format v44 with migration, and test in a headless browser.
+## Done — Slice 44: Moss's farm & market days
+- **🚜 Moss's Farm**: a big fenced farm behind the new farm gate beside the den garden, with a shed, field, greenhouse lot, windmill lot, coop, goat pen and beehives. The grass turns golden in autumn and snowy in winter.
+- **Crops** (8, by season):
+  - carrots (2 days)
+  - strawberries (regrow)
+  - sweet corn (4 days)
+  - pumpkins (autumn)
+  - potatoes
+  - tomatoes (regrow)
+  - wheat
+  - kale (the only winter crop outdoors)
+- **Growing**:
+  - Plant from the seed bag and water every day (rain counts).
+  - Two dry days, or three out of season, and plants wilt.
+  - Crops grow from sprouts to full plants you can see, then you harvest into farm storage.
+- **Crows** land on newly seeded plots. Walk up to shoo them, or they steal the seeds overnight. A scarecrow keeps most of them away.
+- **Farm animals**:
+  - Chickens give eggs daily, with the odd golden egg when they're very happy.
+  - The goat gives milk daily.
+  - Beehives give honey every 2 days. Bees are happier with lots of different crops growing.
+  - Feed (with farm produce or bought grain) and pet them daily. Happiness meters decide how much they give.
+- **Farm shed**: buy seeds, store and ship produce (the shipping bin pays 60%), buy animals, and build upgrades:
+  - field rows 3 and 4 (16 plots)
+  - scarecrow
+  - greenhouse: 4 plots that grow anything, even in winter
+  - windmill: waters every plot each morning and grinds wheat into flour
+  - big coop
+- **Farm cooking**: eggs, milk, carrots, strawberries, corn, potatoes, tomatoes, kale and flour are new pot ingredients, used straight from farm storage.
+  - 16 new recipes: custard, pasta, farmhouse bread, farmer's hash, root stew, corn chowder, strawberry shake, shortcake, garden pizza, fish & chips, carrot cake, buttered corn, kale frittata, omelette, tomato soup and honey milk.
+- **📒 Recipe book with stars**: every pot recipe, with ★/★★/★★★ for cooking it 1, 3 and 6 times, plus hints for undiscovered dishes. Open it from the shed or the 🚜 map button.
+- **🧺 Weekend farmers' market** (Saturdays and Sundays, 9 AM to 3 PM, on the Pinewick golf lawn):
+  - Stock up to 6 goods and price them Bargain, Fair, Premium or Steep.
+  - 8 customers (townsfolk you know) buy, haggle (accept, counter or refuse) or walk away.
+  - Reputation improves offers. Selling to friends raises friendship.
+- **🚜 Farm & recipes** map button: what's ready, thirsty or crow-attacked, the market times, and guide arrows.
+- 5 new badges. Save format **v44** (`S.farm`) with migration.
+- Headless test `s49` covers the gate, the shed (seeds, animals, upgrades), planting (field and greenhouse), watering, growth over days, harvest, crows, feeding, petting and collecting, the windmill, the recipe book, cooking a farm recipe from storage, a market day and migration.
+
+## Possible next prompt (Slice 45, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 45: Moss's monster-truck & racing league**. 1) A racing league with 5 tracks across the world (forest dirt track, city streets, desert canyon, snowy pass, moon crater), each with laps, checkpoints and AI rivals. 2) A garage to tune your vehicles (speed, grip, boost) and paint them. 3) Time trials with ghost replays of your best lap. 4) A league table with trophies and a championship finale. 5) Stunt ramps and a stunt score mode. Keep everything working, save format v45 with migration, and test in a headless browser.
