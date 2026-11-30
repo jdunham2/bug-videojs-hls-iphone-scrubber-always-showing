@@ -2,9 +2,11 @@
 /* Player preferences and tiny synthesized sound effects (WebAudio, no files). */
 
 const Prefs = (() => {
-  let p = { three: true, sound: true };
+  // phones start in performance mode: no shadows, lower resolution, thinner forests
+  const phone = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
+  let p = { three: true, sound: true, perf: !!phone };
   try { Object.assign(p, JSON.parse(localStorage.getItem('ashen-prefs') || '{}')); } catch (e) { /* storage unavailable */ }
-  p.save = () => { try { localStorage.setItem('ashen-prefs', JSON.stringify({ three: p.three, sound: p.sound })); } catch (e) { /* ignore */ } };
+  p.save = () => { try { localStorage.setItem('ashen-prefs', JSON.stringify({ three: p.three, sound: p.sound, perf: p.perf })); } catch (e) { /* ignore */ } };
   return p;
 })();
 

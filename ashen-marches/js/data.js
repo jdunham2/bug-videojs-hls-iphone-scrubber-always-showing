@@ -2,7 +2,9 @@
 /* Static game data: factions, towns, goods, gear, troops, traits, perks, injuries.
    Everything here is plain data so new content is a matter of adding rows. */
 
-const WORLD_W = 1200, WORLD_H = 800;
+const WORLD_W = 1900, WORLD_H = 800;
+/* The Ashwall ridge splits the west (the old Marches) from the Saltfang Coast. One pass crosses it. */
+const RIDGE_X = 1265, PASS_Y = 330;
 
 const FACTIONS = {
   valcrest: { name: 'House Valcrest', short: 'Valcrest', color: '#5b8fe0', dark: '#2c4f8f', quality: 1.25, troops: [['valcrest_footman', 6], ['valcrest_xbow', 2], ['valcrest_knight', 1]],
@@ -13,10 +15,20 @@ const FACTIONS = {
     desc: 'Orc-kin warbands from the eastern crags. Few, brutal, always hungry for land.' },
   bandits: { name: 'Brigands', short: 'Brigands', color: '#9b8670', dark: '#4f4234', quality: 1.0, troops: [['bandit_thug', 5], ['bandit_archer', 2], ['bandit_raider', 2]],
     desc: 'Deserters, debtors and worse. They raid caravans and burn villages.' },
+  redtide: { name: 'Red Tide Confederacy', short: 'Red Tide', color: '#a06fe0', dark: '#4f2f7a', quality: 1.15, troops: [['corsair', 5], ['harpooner', 2], ['bosun', 1]],
+    desc: 'Pirate captains of the Saltfang Coast, bound by a shared hatred of taxes. Rich in plunder, short on loyalty.' },
+  paleflame: { name: 'Order of the Pale Flame', short: 'Pale Flame', color: '#ece6d4', dark: '#8f8a7c', quality: 1.3, troops: [['flagellant', 4], ['templar', 2], ['pyre_archer', 2]],
+    desc: 'Zealots who burn what they call corruption. They call a great many things corruption.' },
+  thehorde: { name: 'The Ashen Horde', short: 'Horde', color: '#6b2a18', dark: '#2e110a', quality: 1.55, troops: [['orc_warrior', 5], ['orc_brute', 2], ['orc_skirm', 2]],
+    desc: 'A tide of orcs and worse pouring out of the crags. Every banner must answer it.' },
+  blight: { name: 'The Hollow', short: 'Hollow', color: '#7d8a7a', dark: '#3a4238', quality: 0.95, troops: [['hollow', 5], ['hollow_brute', 1]],
+    desc: 'Plague-dead that shamble out of the pits.' },
+  player: { name: 'Your company', short: 'Your banner', color: '#5fc4a6', dark: '#2c6b58', quality: 1.2, troops: [['militia', 1]], desc: 'Your own banner.' },
   beasts: { name: 'Wild Beasts', short: 'Beasts', color: '#86a65a', dark: '#40562a', quality: 0.9, troops: [['wolf', 1]],
     desc: 'Direwolf packs from the deep woods.' },
 };
-const MAJOR = ['valcrest', 'guild', 'blackmaw'];
+const MAJOR = ['valcrest', 'guild', 'blackmaw', 'redtide', 'paleflame'];
+const WEST = ['valcrest', 'guild', 'blackmaw'], EAST = ['redtide', 'paleflame'];
 
 const GOODS = {
   grain: { name: 'Grain', base: 8 },
@@ -33,6 +45,7 @@ const TOWN_KINDS = {
   mine: { label: 'Mining town', prod: { iron: 5 }, cons: { grain: 2.2, timber: 1.4, salt: 0.6, ale: 1.2 }, garrison: 9, smith: true },
   lumber: { label: 'Lumber camp', prod: { timber: 8, ale: 0.5 }, cons: { grain: 2, iron: 0.8, salt: 0.5, ale: 1 }, garrison: 8 },
   port: { label: 'Salt port', prod: { salt: 6, grain: 2 }, cons: { iron: 1, timber: 1.5, ale: 1.5 }, garrison: 10, smith: true },
+  keep: { label: 'Your keep', prod: { ale: 0.5 }, cons: { grain: 1 }, garrison: 6 },
   fort: { label: 'War camp', prod: { ale: 1, grain: 2.5 }, cons: { grain: 3, iron: 2.5, timber: 1, salt: 0.5, ale: 1 }, garrison: 18, smith: true },
 };
 
@@ -46,6 +59,11 @@ const TOWNS = [
   { name: 'Redhollow', kind: 'farm', owner: 'guild', x: 420, y: 640 },
   { name: 'Blackmaw Hold', kind: 'fort', owner: 'blackmaw', x: 1050, y: 170 },
   { name: 'Grimscar', kind: 'mine', owner: 'blackmaw', x: 830, y: 255 },
+  { name: 'Sanctum of Ash', kind: 'city', owner: 'paleflame', x: 1470, y: 180 },
+  { name: 'Cinderford', kind: 'farm', owner: 'paleflame', x: 1400, y: 470 },
+  { name: 'Saltfang', kind: 'port', owner: 'redtide', x: 1700, y: 600 },
+  { name: 'Gullrock', kind: 'mine', owner: 'redtide', x: 1755, y: 300 },
+  { name: "Wrecker's Cove", kind: 'lumber', owner: 'redtide', x: 1560, y: 715 },
 ];
 
 /* ---------- Gear ---------- */
@@ -104,6 +122,14 @@ const TROOPS = {
   orc_skirm: { name: 'Blackmaw Skirmisher', kind: 'orc', look: 'blackmaw', hp: [60, 68], melee: [48, 54], ranged: [48, 54], def: [2, 5], resolve: 45, weapon: ['bow'], armor: ['hide'], helmet: ['none'], shield: [null] },
   orc_brute: { name: 'Blackmaw Brute', kind: 'orc', look: 'blackmaw', hp: [100, 115], melee: [56, 62], ranged: 20, def: [-4, 0], resolve: 70, weapon: ['maul'], armor: ['scraps'], helmet: ['orchelm'], shield: [null], big: true },
   wolf: { name: 'Direwolf', kind: 'wolf', look: 'wolf', hp: [36, 44], melee: [56, 62], ranged: 0, def: [10, 14], resolve: 40, weapon: ['fangs'], armor: ['hide'], helmet: ['none'], shield: [null], move: 6 },
+  corsair: { name: 'Corsair', kind: 'human', look: 'redtide', hp: [48, 56], melee: [54, 60], ranged: 40, def: [4, 8], resolve: 42, weapon: ['sword', 'dagger', 'axe'], armor: ['rags', 'gambeson'], helmet: ['none', 'hood'], shield: [null, 'buckler'] },
+  harpooner: { name: 'Harpooner', kind: 'human', look: 'redtide', hp: [46, 52], melee: [46, 52], ranged: [54, 60], def: [2, 5], resolve: 40, weapon: ['crossbow'], armor: ['gambeson'], helmet: ['hood'], shield: [null] },
+  bosun: { name: 'Bosun', kind: 'human', look: 'redtide', hp: [64, 72], melee: [60, 66], ranged: 35, def: [4, 8], resolve: 55, weapon: ['greatsword', 'axe'], armor: ['mail'], helmet: ['cap'], shield: [null] },
+  flagellant: { name: 'Flagellant', kind: 'human', look: 'paleflame', hp: [52, 60], melee: [52, 58], ranged: 30, def: [0, 3], resolve: 80, weapon: ['club', 'maul'], armor: ['rags'], helmet: ['hood'], shield: [null] },
+  templar: { name: 'Templar', kind: 'human', look: 'paleflame', hp: [60, 68], melee: [60, 66], ranged: 30, def: [6, 10], resolve: 72, weapon: ['mace', 'sword'], armor: ['scale'], helmet: ['greathelm'], shield: ['kite'] },
+  pyre_archer: { name: 'Pyre Archer', kind: 'human', look: 'paleflame', hp: [46, 52], melee: [44, 48], ranged: [56, 62], def: [2, 5], resolve: 60, weapon: ['bow'], armor: ['gambeson'], helmet: ['hood'], shield: [null] },
+  hollow: { name: 'Hollow', kind: 'human', look: 'hollow', hp: [38, 46], melee: [46, 52], ranged: 0, def: [0, 2], resolve: 200, weapon: ['club', 'dagger', 'pitchfork'], armor: ['rags'], helmet: ['none'], shield: [null] },
+  hollow_brute: { name: 'Bloated Hollow', kind: 'human', look: 'hollow', hp: [80, 95], melee: [50, 56], ranged: 0, def: [-4, 0], resolve: 200, weapon: ['maul'], armor: ['rags'], helmet: ['none'], shield: [null], big: true },
   militia: { name: 'Militia', kind: 'human', look: 'militia', hp: [44, 52], melee: [48, 54], ranged: 35, def: [2, 6], resolve: 45, weapon: ['spear', 'pitchfork', 'club'], armor: ['gambeson'], helmet: ['cap', 'hood'], shield: [null, 'buckler'] },
 };
 
@@ -117,6 +143,9 @@ const PARTY_KINDS = {
   patrol: { label: 'Patrol', speed: 8, q: 1.2 },
   warband: { label: 'Warband', speed: 6.5, q: 1.25 },
   caravan: { label: 'Caravan', speed: 6, q: 0.75 },
+  ship: { label: 'Merchant ship', speed: 10, q: 0.8 },
+  garrison: { label: 'Town garrison', speed: 0, q: 1.35 },
+  pit: { label: 'Plague pit', speed: 0, q: 1.0 },
 };
 
 /* ---------- People ---------- */
@@ -219,7 +248,18 @@ const ABILITIES = {
   indomitable: { name: 'Indomitable', fat: 22, key: '4', desc: 'Halve damage taken until your next turn.', target: 'self' },
 };
 
-const LEADER_NAMES = { valcrest: ['Lord Aldous Valcrest', 'Lady Imogen Valcrest', 'Lord Cassius Valcrest', 'Lady Rowena Valcrest'], guild: ['Mistress Odile Marr', 'Master Fennick Gold', 'Speaker Hesper Vane', 'Master Quill Darrow'], blackmaw: ['Warchief Grukka', 'Warchief Ozzra Bonejaw', 'Warchief Thrag the Old', 'Warchief Mukk Ironhide'] };
+const LEADER_NAMES = { valcrest: ['Lord Aldous Valcrest', 'Lady Imogen Valcrest', 'Lord Cassius Valcrest', 'Lady Rowena Valcrest'], guild: ['Mistress Odile Marr', 'Master Fennick Gold', 'Speaker Hesper Vane', 'Master Quill Darrow'], blackmaw: ['Warchief Grukka', 'Warchief Ozzra Bonejaw', 'Warchief Thrag the Old', 'Warchief Mukk Ironhide'],
+  redtide: ['Admiral Sable Harrow', 'Captain Wren Blackwake', 'Commodore Ash Mott', 'Queen Ysolde of Gulls'], paleflame: ['High Flamekeeper Aurel', 'Mother Superior Cassia', 'Inquisitor Varn', 'the Ember Saint'] };
+const OFFICER_FIRST = ['Ser Aldwin', 'Captain Roderic', 'Sister Maud', 'Bosun Grell', 'Factor Lyle', 'Ser Halvard', 'Brother Osk', 'Mate Tamsin'];
+const CONTRA = { name: 'Black lotus', buy: 55, sell: [120, 170] };
+const KEEP_COST = 1600;
+const KEEP_UPGRADES = {
+  walls: { name: 'Stone walls', cost: 900, desc: 'Raises the garrison to 14 and keeps raiders out.' },
+  barracks: { name: 'Barracks', cost: 700, desc: 'Room for 4 more mercenaries (16 in all). Recruits gather here.' },
+  yard: { name: 'Training yard', cost: 600, desc: 'Mercenaries in reserve gain 12 experience a day.' },
+  smithy: { name: 'Smithy', cost: 650, desc: 'Gear costs 20% less everywhere, and a forge sells arms here.' },
+};
+const CRISIS_DAY = 150;
 const LEADER_TRAITS = {
   ambitious: { name: 'Ambitious', desc: 'Hungry for land. Quick to declare war.' },
   cautious: { name: 'Cautious', desc: 'Prefers truces and strong garrisons.' },
@@ -227,4 +267,4 @@ const LEADER_TRAITS = {
   honourable: { name: 'Honourable', desc: 'Keeps treaties and pays contracts generously.' },
 };
 const RENOWN_RANKS = [[0, 'Unknown'], [60, 'Known'], [160, 'Respected'], [320, 'Famed'], [600, 'Legendary']];
-const TERRAIN_NAMES = { plains: 'Open plains', forest: 'Woodland', hills: 'Hill country', swamp: 'Marsh', mountain: 'Crags', road: 'Road', siege: 'Town walls' };
+const TERRAIN_NAMES = { plains: 'Open plains', forest: 'Woodland', hills: 'Hill country', swamp: 'Marsh', mountain: 'Crags', road: 'Road', siege: 'Town walls', coast: 'Coastline', ruins: 'Old ruins', sea: 'Sea' };

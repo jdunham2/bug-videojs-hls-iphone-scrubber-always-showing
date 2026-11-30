@@ -59,7 +59,7 @@ const OW = {
     const c = document.createElement('canvas'), S = 2; // 2x detail
     c.width = WORLD_W * S; c.height = WORLD_H * S;
     const ctx = c.getContext('2d');
-    const COL = { plains: [124, 140, 78], forest: [62, 92, 52], hills: [140, 128, 86], swamp: [86, 98, 74], mountain: [112, 104, 96] };
+    const COL = { sea: [44, 86, 108], plains: [124, 140, 78], forest: [62, 92, 52], hills: [140, 128, 86], swamp: [86, 98, 74], mountain: [112, 104, 96] };
     const B = 4;
     const nz = makeNoise(G.seed + 99);
     for (let y = 0; y < WORLD_H; y += B) for (let x = 0; x < WORLD_W; x += B) {
@@ -92,8 +92,8 @@ const OW = {
     }
     // roads baked into the terrain
     ctx.lineCap = 'round';
-    for (const [a, b] of G.roads) {
-      const A = G.towns[a], Bt = G.towns[b];
+    for (const path of G.roadPaths || []) for (let i = 0; i < path.length - 1; i++) {
+      const A = path[i], Bt = path[i + 1];
       ctx.strokeStyle = 'rgba(60,44,26,.55)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(A.x * S, A.y * S); ctx.lineTo(Bt.x * S, Bt.y * S); ctx.stroke();
       ctx.strokeStyle = '#b39a6a'; ctx.lineWidth = 5; ctx.setLineDash([14, 6]); ctx.beginPath(); ctx.moveTo(A.x * S, A.y * S); ctx.lineTo(Bt.x * S, Bt.y * S); ctx.stroke(); ctx.setLineDash([]);
     }
@@ -106,7 +106,7 @@ const OW = {
 
   visible(p) {
     if (p.revealed || contractTargets().has(p.id)) return true;
-    return U.dist(p, G.player) < VISION;
+    return U.dist(p, G.player) < visionRange();
   },
 
   draw() {
@@ -124,9 +124,9 @@ const OW = {
     // fog of vision
     ctx.save();
     ctx.fillStyle = 'rgba(16,12,8,.38)';
-    ctx.beginPath(); ctx.rect(0, 0, WORLD_W, WORLD_H); ctx.arc(G.player.x, G.player.y, VISION, 0, Math.PI * 2, true); ctx.fill('evenodd');
+    ctx.beginPath(); ctx.rect(0, 0, WORLD_W, WORLD_H); ctx.arc(G.player.x, G.player.y, visionRange(), 0, Math.PI * 2, true); ctx.fill('evenodd');
     ctx.strokeStyle = 'rgba(240,220,170,.18)'; ctx.lineWidth = 1.5 / k; ctx.setLineDash([6 / k, 6 / k]);
-    ctx.beginPath(); ctx.arc(G.player.x, G.player.y, VISION, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(G.player.x, G.player.y, visionRange(), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
     ctx.restore();
     const iz = 1 / Math.max(0.55, Math.min(1.4, k)); // icons keep a readable screen size
     const now = performance.now();
@@ -143,7 +143,17 @@ const OW = {
       if (!this.visible(p)) continue;
       this.drawParty(ctx, p, iz, targets.has(p.id), now);
     }
+    for (const r of G.ruins || []) { ctx.fillStyle = 'rgba(150,140,125,.9)'; for (let i = 0; i < 4; i++) ctx.fillRect(r.x - 8 + i * 5, r.y - 4 - (i % 2) * 5, 3, 6 + (i % 2) * 5); }
+    if (G.keepSite && !G.keepSite.bought) {
+      const k = G.keepSite; ctx.fillStyle = '#8f877a'; ctx.fillRect(k.x - 5, k.y - 14, 10, 16); ctx.fillStyle = '#5a5348'; ctx.fillRect(k.x - 7, k.y - 16, 3, 4); ctx.fillRect(k.x + 3, k.y - 17, 3, 5);
+      ctx.font = '700 10px Alegreya Sans, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,8,.85)'; ctx.strokeText('Watchtower for sale', k.x, k.y + 14); ctx.fillStyle = '#d8ccb0'; ctx.fillText('Watchtower for sale', k.x, k.y + 14);
+    }
     this.drawPlayer(ctx, iz, now);
+    // night and weather tint
+    const D = daylight(), wx = G.weather && G.weather.t;
+    if (D < 1) { ctx.fillStyle = `rgba(10,16,40,${0.45 * (1 - D)})`; ctx.fillRect(0, 0, WORLD_W, WORLD_H); }
+    if (wx === 'fog') { ctx.fillStyle = 'rgba(160,160,150,.22)'; ctx.fillRect(0, 0, WORLD_W, WORLD_H); }
+    if (wx === 'rain') { ctx.strokeStyle = 'rgba(170,190,210,.35)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = 0; i < 120; i++) { const x = (i * 97 + now / 3) % WORLD_W, y = (i * 53 + now / 1.5) % WORLD_H; ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 12); } ctx.stroke(); }
     ctx.restore();
   },
 
@@ -207,6 +217,14 @@ const OW = {
       ctx.fillStyle = '#e8dcc0'; ctx.beginPath(); ctx.moveTo(-9, -4); ctx.quadraticCurveTo(-1, -14, 7, -4); ctx.fill();
       ctx.fillStyle = '#2a211a'; ctx.beginPath(); ctx.arc(-6, 4, 2.5, 0, 7); ctx.arc(4, 4, 2.5, 0, 7); ctx.fill();
       ctx.fillStyle = col; ctx.fillRect(7, -10, 6, 4); ctx.fillStyle = '#2a211a'; ctx.fillRect(7, -10, 1, 13);
+    } else if (p.kind === 'ship') {
+      ctx.fillStyle = '#5b3e24'; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.lineTo(7, 5); ctx.lineTo(-8, 5); ctx.fill();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(8, -2); ctx.lineTo(0, -2); ctx.fill();
+    } else if (p.kind === 'pit') {
+      ctx.fillStyle = '#2a2a20'; ctx.beginPath(); ctx.ellipse(0, 2, 11, 5, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(143,208,106,.7)'; ctx.beginPath(); ctx.ellipse(0, 2, 7, 3, 0, 0, 7); ctx.fill();
+    } else if (p.kind === 'garrison') {
+      // a temporary stand-in for a town's defenders: never drawn
     } else if (p.kind === 'wolves') {
       drawFigure(ctx, 0, -2, 22, { kind: 'wolf', skin: '#6d6a66' }, { noShadow: true });
     } else {
@@ -240,6 +258,7 @@ const OW = {
     const k = this.scale(), rad = 16 / Math.min(1.4, k);
     for (const p of G.parties) if (this.visible(p) && U.dist(p, w) < rad) return { party: p };
     for (const t of G.towns) if (U.dist(t, w) < rad * 1.4) return { town: t };
+    if (G.keepSite && !G.keepSite.bought && U.dist(G.keepSite, w) < rad * 1.4) return { site: true };
     return null;
   },
   click(w, forced) {
@@ -247,7 +266,8 @@ const OW = {
     const hit = forced !== undefined ? forced : this.hitTest(w), P = G.player;
     if (!hit && !w) return;
     Sfx.play('click');
-    if (hit && hit.town) { P.goal = { type: 'town', id: hit.town.id }; P.tx = hit.town.x; P.ty = hit.town.y; }
+    if (hit && hit.site) { P.goal = { type: 'site' }; P.tx = G.keepSite.x; P.ty = G.keepSite.y; }
+    else if (hit && hit.town) { P.goal = { type: 'town', id: hit.town.id }; P.tx = hit.town.x; P.ty = hit.town.y; }
     else if (hit && hit.party) { P.goal = { type: 'party', id: hit.party.id }; P.tx = hit.party.x; P.ty = hit.party.y; hit.party.ignoreUntil = 0; }
     else { P.goal = { type: 'point' }; P.tx = U.clamp(w.x, 10, WORLD_W - 10); P.ty = U.clamp(w.y, 10, WORLD_H - 10); }
     G.running = true;
@@ -259,10 +279,11 @@ const OW = {
     const tip = document.getElementById('mapTip');
     const hit = forced !== undefined ? forced : this.hover && this.hitTest(this.hover);
     if (!hit) { tip.hidden = true; return; }
+    if (hit.site) { tip.innerHTML = `<b>Ruined watchtower</b><br><span class="dim">For sale: ${KEEP_COST} crowns. Rebuild it as your own keep.</span>`; tip.hidden = false; tip.style.left = Math.min(p.sx + 14, this.W - 230) + 'px'; tip.style.top = Math.min(p.sy + 14, this.H - 90) + 'px'; return; }
     let html;
     if (hit.town) {
       const t = hit.town;
-      html = `<b>${U.esc(t.name)}</b> <span class="chip" style="--c:${FACTIONS[t.owner].color}">${FACTIONS[t.owner].short}</span><br><span class="dim">${TOWN_KINDS[t.kind].label} · prosperity ${Math.round(t.prosperity)} · garrison ${t.garrison}</span>`;
+      html = `<b>${U.esc(t.name)}</b> <span class="chip" style="--c:${FACTIONS[t.owner].color}">${FACTIONS[t.owner].short}</span>${t.plague ? ' <span class="neg">Plague</span>' : ''}<br><span class="dim">${TOWN_KINDS[t.kind].label} · prosperity ${Math.round(t.prosperity)} · garrison ${t.garrison}</span>`;
       if (t.siege) html += '<br><span class="neg">Under siege</span>';
       if (t.raidedUntil > G.day) html += '<br><span class="neg">Recently sacked</span>';
     } else {

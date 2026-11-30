@@ -285,7 +285,7 @@ const EVENTS = [
     text: c => `A column of families trudges past with everything they own on their backs. They fled ${c.t.name}. A boy asks if you are going to fight the people who did it.`,
     choices: [
       { label: 'Share some food (-5)', ok: c => { G.food = Math.max(0, G.food - 5); changeRep(c.t.owner, 5); for (const m of alive()) changeMood(m, m.traits.includes('pious') ? 8 : 2); return 'Small kindnesses, remembered.'; } },
-      { label: 'Hire any who can fight', ok: () => { if (alive().length >= 12) return 'You have no room for more mouths.'; const m = makeMerc('farmhand'); m.wage = 6; m.joined = G.day; addHistory(m, 'A refugee who took up a spear'); G.roster.push(m); return `${m.name} steps forward, gripping a pitchfork. They join for 6 crowns a week.`; } },
+      { label: 'Hire any who can fight', ok: () => { if (alive().length >= rosterCap()) return 'You have no room for more mouths.'; const m = makeMerc('farmhand'); m.wage = 6; m.joined = G.day; addHistory(m, 'A refugee who took up a spear'); G.roster.push(m); return `${m.name} steps forward, gripping a pitchfork. They join for 6 crowns a week.`; } },
     ],
   },
 ];

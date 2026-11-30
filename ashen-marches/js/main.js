@@ -26,6 +26,7 @@ const Game = {
   begin(name, slot) {
     this.slot = slot || this.firstFreeSlot();
     newGame(name);
+    FACTIONS.player.name = G.company;
     this.buildWorld();
     UI.closeAll();
     UI.side(); UI.hud();
@@ -57,7 +58,8 @@ const Game = {
         this.slot = n;
       }
       if (!raw || !raw.towns) return false;
-      G = migrate(raw);
+      G = migrateV3(migrate(raw));
+      FACTIONS.player.name = G.company;
       G.running = false;
       initTerrain();
       this.buildWorld();
@@ -96,6 +98,10 @@ const Game = {
       Tutorial.on('town');
     } else if (enc.party) {
       UI.openEncounter(enc);
+    } else if (enc.search) {
+      UI.openSearch(enc.search);
+    } else if (enc.site) {
+      UI.openKeepSite();
     }
   },
 };
@@ -212,13 +218,49 @@ function processAftermath(res) {
   for (const f of MAJOR) if (after[f] !== bf[f]) rep.lines.push(`${FACTIONS[f].name}: standing ${after[f] > bf[f] ? '+' : ''}${after[f] - bf[f]}.`);
   if (res.victory && (res.partyKind === 'camp')) rep.lines.push('The roads nearby are safer. Nearby towns will prosper.');
   if (res.victory) Tutorial.on('battle');
+  if (res.prisoners && res.prisoners.length) rep.prisoners = { list: res.prisoners, faction: res.faction, decided: false };
+  if (res.partyKind === 'garrison' && !res.victory) { const p = partyById(res.partyId); if (p) { const t = townById(p.townId); if (t) t.garrison = Math.max(1, t.garrison - res.kills); removeParty(p); } }
   return rep;
+}
+
+/* Wounded enemies left on the field: spare, ransom or execute. */
+const OFFICER_TROOPS = ['valcrest_knight', 'templar', 'bosun', 'guild_guard', 'valcrest_footman', 'bandit_raider'];
+function decidePrisoners(pr, choice) {
+  if (!pr || pr.decided) return '';
+  pr.decided = true;
+  const n = pr.list.length, f = pr.faction, major = MAJOR.includes(f);
+  let msg = '';
+  if (choice === 'spare') {
+    if (major) changeRep(f, 5);
+    for (const m of alive()) changeMood(m, m.traits.includes('pious') ? 6 : m.traits.includes('bloodthirsty') ? -4 : 1);
+    msg = `You bind their wounds and let ${n === 1 ? 'the prisoner' : 'the ' + n + ' prisoners'} go.`;
+  } else if (choice === 'ransom') {
+    const each = major ? 45 : 15, gold = each * n;
+    G.crowns += gold; G.stats.earned += gold;
+    if (major) changeRep(f, 2);
+    msg = major ? `${FACTIONS[f].name} pays ${gold} crowns to have ${n === 1 ? 'their soldier' : 'their soldiers'} back.` : `The magistrate pays a ${gold}-crown bounty for the brigands.`;
+    // an officer remembers who held the knife to their throat
+    const off = pr.list.find(x => OFFICER_TROOPS.includes(x.troop));
+    if (off && U.chance(major ? 0.6 : 0.4)) {
+      const r = makeRival(major ? f : null); r.met = true; r.level = 2; r.vengeanceDay = G.day + U.ri(10, 16);
+      r.scars.push(`Ransomed by ${G.company}`);
+      addLog(`${r.name} was among the ransomed, and swore to repay the humiliation.`, 'rumor', true);
+      msg += ` One of them, ${r.name}, spat at your feet as they left.`;
+    }
+  } else {
+    if (major) changeRep(f, -8, 'you executed prisoners');
+    for (const m of alive()) changeMood(m, m.traits.includes('bloodthirsty') ? 6 : m.traits.includes('pious') ? -10 : -2);
+    gainRenown(3, 'a grim reputation');
+    msg = `The prisoners are put to the sword. Word of it will travel.`;
+  }
+  addLog(msg, 'company');
+  return msg;
 }
 
 /* A captured rival can hang, or swear their sword to the company. */
 function decideCaptive(r, recruit) {
   r.captured = false;
-  if (!recruit || alive().length >= 12) {
+  if (!recruit || alive().length >= rosterCap()) {
     r.alive = false; r.fate = `Hanged by ${G.company}`;
     addLog(`${r.name} was hanged from the nearest oak.`, 'battle', true);
     for (const m of alive()) changeMood(m, m.traits.includes('bloodthirsty') ? 8 : m.traits.includes('pious') ? -4 : 2);

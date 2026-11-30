@@ -143,11 +143,15 @@ function initTerrain() {
 function elevAt(x, y) {
   let e = fbm(W.noiseE, x / 210, y / 210, 4) + (x / WORLD_W) * 0.16 - (y / WORLD_H) * 0.05;
   // flatten ground around towns so settlements sit on workable land
+  // the Ashwall ridge, broken by a single pass
+  const rk = Math.max(0, 1 - Math.abs(x - RIDGE_X) / 60);
+  if (rk > 0) e += rk * 0.42 * (1 - Math.max(0, 1 - Math.abs(y - PASS_Y) / 48));
   for (const t of TOWNS) { const d = Math.hypot(t.x - x, t.y - y); if (d < 60) e = U.lerp(0.45, e, d / 60); }
   return e;
 }
 const moistAt = (x, y) => fbm(W.noiseM, x / 170 + 40, y / 170 + 40, 3);
 function rawTerrain(x, y) {
+  if (isSea(x, y)) return 'sea';
   const e = elevAt(x, y), m = moistAt(x, y);
   if (e > 0.72) return 'mountain';
   if (e > 0.62) return 'hills';
@@ -168,25 +172,45 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 function onRoad(x, y) {
-  for (const [a, b] of G.roads) { const A = G.towns[a], B = G.towns[b]; if (segDist(x, y, A.x, A.y, B.x, B.y) < 9) return true; }
+  for (const path of G.roadPaths || []) for (let i = 0; i < path.length - 1; i++) { const A = path[i], B = path[i + 1]; if (segDist(x, y, A.x, A.y, B.x, B.y) < 9) return true; }
   return false;
 }
-const T_SPEED = { plains: 1, forest: 0.72, hills: 0.75, swamp: 0.55, mountain: 0.45 };
-function speedAt(x, y) { return onRoad(x, y) ? 1.3 : T_SPEED[terrainAt(x, y)]; }
+const T_SPEED = { plains: 1, forest: 0.72, hills: 0.75, swamp: 0.55, mountain: 0.45, sea: 0.08 };
+function speedAt(x, y) {
+  if (onRoad(x, y)) return 1.3;
+  if (inRidge(x, y) && !inPass(x, y)) return 0.16;
+  return T_SPEED[terrainAt(x, y)];
+}
 
+/* Roads: a spanning tree on each side of the ridge, joined through the pass. */
 function buildRoads() {
-  const n = G.towns.length, inTree = [0], edges = [];
-  while (inTree.length < n) {
-    let best = null;
-    for (const a of inTree) for (let b = 0; b < n; b++) if (!inTree.includes(b)) {
-      const d = U.dist(G.towns[a], G.towns[b]); if (!best || d < best[2]) best = [a, b, d];
+  const mst = ids => {
+    const inTree = [ids[0]], edges = [];
+    while (inTree.length < ids.length) {
+      let best = null;
+      for (const a of inTree) for (const b of ids) if (!inTree.includes(b)) { const d = U.dist(G.towns[a], G.towns[b]); if (!best || d < best[2]) best = [a, b, d]; }
+      inTree.push(best[1]); edges.push([best[0], best[1]]);
     }
-    inTree.push(best[1]); edges.push([best[0], best[1]]);
+    return edges;
+  };
+  const west = G.towns.filter(t => t.x < RIDGE_X && t.kind !== 'keep').map(t => t.id), east = G.towns.filter(t => t.x >= RIDGE_X).map(t => t.id);
+  const edges = mst(west).concat(east.length ? mst(east) : []);
+  for (const [a, b] of [[0, 2], [3, 5], [5, 6], [3, 4]]) if (G.towns[a] && G.towns[b] && !edges.some(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a))) edges.push([a, b]);
+  if (east.length) {
+    const PW = { x: RIDGE_X - 70, y: PASS_Y }, PE = { x: RIDGE_X + 70, y: PASS_Y };
+    const w = west.slice().sort((a, b) => U.dist(G.towns[a], PW) - U.dist(G.towns[b], PW))[0];
+    const e = east.slice().sort((a, b) => U.dist(G.towns[a], PE) - U.dist(G.towns[b], PE))[0];
+    edges.push([w, e]);
   }
-  // a couple of extra links so there are loops
-  const extra = [[0, 2], [3, 5], [5, 6], [3, 4]];
-  for (const [a, b] of extra) if (!edges.some(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a))) edges.push([a, b]);
   return edges;
+}
+function buildRoadPaths() {
+  const PW = { x: RIDGE_X - 70, y: PASS_Y }, PE = { x: RIDGE_X + 70, y: PASS_Y };
+  G.roadPaths = G.roads.map(([a, b]) => {
+    const A = G.towns[a], B = G.towns[b];
+    if ((A.x < RIDGE_X) !== (B.x < RIDGE_X)) { const [wA, eB] = A.x < RIDGE_X ? [A, B] : [B, A]; return [{ x: wA.x, y: wA.y }, PW, PE, { x: eB.x, y: eB.y }]; }
+    return [{ x: A.x, y: A.y }, { x: B.x, y: B.y }];
+  });
 }
 
 /* ---------- Diplomacy ---------- */
@@ -196,9 +220,10 @@ function hostile(a, b) {
   if (a === b) return false;
   if (a === 'player' || b === 'player') {
     const o = a === 'player' ? b : a;
-    if (o === 'bandits' || o === 'beasts') return true;
+    if (o === 'bandits' || o === 'beasts' || o === 'thehorde' || o === 'blight') return true;
     return (G.rep[o] || 0) <= -40;
   }
+  if (a === 'thehorde' || b === 'thehorde' || a === 'blight' || b === 'blight') return true;
   if ((a === 'bandits' && b === 'beasts') || (a === 'beasts' && b === 'bandits')) return false;
   if (a === 'bandits' || b === 'bandits' || a === 'beasts' || b === 'beasts') return true;
   return diplo(a, b) === 'war';
@@ -235,9 +260,9 @@ function gearFactor(town, base) {
   const local = priceOf(town, g), region = avgPrice(g);
   return U.clamp((local * 0.6 + region * 0.4) / GOODS[g].base, 0.7, 2.8);
 }
-function itemBuyPrice(town, base) { return Math.round(ITEMS[base].value * gearFactor(town, base)); }
+function itemBuyPrice(town, base) { return Math.round(ITEMS[base].value * gearFactor(town, base) * (keepHas('smithy') ? 0.8 : 1)); }
 function itemSellPrice(town, base) { return Math.max(1, Math.round(ITEMS[base].value * 0.42 * Math.min(1.6, gearFactor(town, base)))); }
-function cargoUsed() { return U.sum(GOOD_KEYS, g => G.cargo[g]) + U.sum(G.contracts.filter(c => c.type === 'delivery' && c.status === 'active'), c => c.qty); }
+function cargoUsed() { return (G.contra || 0) + U.sum(GOOD_KEYS, g => G.cargo[g]) + U.sum(G.contracts.filter(c => c.type === 'delivery' && c.status === 'active'), c => c.qty); }
 const cargoCap = () => 15 + 15 * (G.wagons || 1);
 const WAGON_COST = 350;
 const stakeCost = t => Math.round(380 + t.prosperity * 4);
@@ -260,7 +285,8 @@ function townDaily(t) {
   // garrison
   const f = G.factions[t.owner];
   const maxG = Math.round(k.garrison * (0.6 + t.prosperity / 140));
-  if (!sieged && t.garrison < maxG && f.treasury >= 6) { t.garrison++; f.treasury -= 6; }
+  if (!sieged && t.garrison < maxG && (f.treasury >= 6 || t.owner === 'player')) { t.garrison++; if (t.owner !== 'player') f.treasury -= 6; }
+  if (t.plague) plagueTown(t);
   // caravans
   const caravans = G.parties.filter(p => p.kind === 'caravan').length;
   if (!sieged && caravans < 12 && U.chance(t.owner === 'guild' ? 0.55 : 0.32)) spawnCaravan(t);
@@ -271,6 +297,8 @@ function townDaily(t) {
 }
 
 function spawnCaravan(t) {
+  if (!MAJOR.includes(t.owner)) return;
+  if (t.kind === 'port' && U.chance(0.45) && spawnShip(t)) return;
   let bestG = null, bestS = 55;
   for (const g of GOOD_KEYS) if (t.stock[g] > bestS) { bestS = t.stock[g]; bestG = g; }
   if (!bestG) return;
@@ -290,8 +318,9 @@ function spawnCaravan(t) {
 
 function genShop(t) {
   const k = TOWN_KINDS[t.kind];
-  const n = k.smith ? U.ri(6, 8) : U.ri(3, 5);
-  const pool = k.smith ? SHOP_POOL : SHOP_POOL.filter(b => ITEMS[b].value < 200);
+  const smith = k.smith || (t.keep && t.keep.smithy);
+  const n = smith ? U.ri(6, 8) : U.ri(3, 5);
+  const pool = smith ? SHOP_POOL : SHOP_POOL.filter(b => ITEMS[b].value < 200);
   t.shop = []; for (let i = 0; i < n; i++) t.shop.push(makeItem(U.pick(pool)));
 }
 const RECRUIT_BIAS = { city: ['sellsword', 'noble', 'thief', 'brawler'], farm: ['farmhand', 'farmhand', 'monk', 'hunter'], mine: ['brawler', 'deserter', 'farmhand'], lumber: ['hunter', 'hunter', 'farmhand'], port: ['thief', 'brawler', 'deserter'], fort: ['deserter', 'brawler'] };
@@ -334,7 +363,8 @@ function strengthWord(p) {
 function randomLand(minTownDist) {
   for (let i = 0; i < 200; i++) {
     const x = U.ri(60, WORLD_W - 60), y = U.ri(60, WORLD_H - 60);
-    if (terrainAt(x, y) === 'mountain') continue;
+    const tt = terrainAt(x, y);
+    if (tt === 'mountain' || tt === 'sea' || inRidge(x, y)) continue;
     if (G.towns.every(t => U.dist(t, { x, y }) > minTownDist) && U.dist(G.player, { x, y }) > 140) return { x, y };
   }
   return { x: U.ri(100, WORLD_W - 100), y: U.ri(100, WORLD_H - 100) };
@@ -354,11 +384,12 @@ function shortLabel(p) {
   return `${FACTIONS[p.faction].short} ${PARTY_KINDS[p.kind].label.toLowerCase()}`;
 }
 
-function makeRival() {
+function makeRival(faction) {
   const used = new Set(G.rivals.map(r => r.name));
   let name;
-  for (let i = 0; i < 20; i++) { name = U.pick(RIVAL_FIRST) + ' ' + U.pick(RIVAL_EPITHET); if (!used.has(name)) break; }
-  const r = { id: nid(), name, level: 1, alive: true, escapes: 0, wins: 0, scars: [], partyId: null, vengeanceDay: null, look: newLook('human', 'bandit'), met: false, fate: '' };
+  for (let i = 0; i < 20; i++) { name = faction ? U.pick(OFFICER_FIRST) + ' ' + U.pick(LAST) : U.pick(RIVAL_FIRST) + ' ' + U.pick(RIVAL_EPITHET); if (!used.has(name)) break; }
+  const look = faction ? TROOPS[FACTIONS[faction].troops[0][0]].look : 'bandit';
+  const r = { id: nid(), name, level: 1, alive: true, escapes: 0, wins: 0, scars: [], partyId: null, vengeanceDay: null, look: newLook(faction === 'blackmaw' ? 'orc' : 'human', look), met: false, fate: '', faction: faction || null };
   G.rivals.push(r);
   return r;
 }
@@ -368,7 +399,8 @@ function newLeader(f) {
   return { name, trait: U.pick(Object.keys(LEADER_TRAITS)), since: G.day };
 }
 const leaderOf = f => (G.leaders && G.leaders[f]) || { name: FACTIONS[f].name, trait: 'cautious' };
-const rivalTitle = r => RIVAL_TITLES[Math.min(RIVAL_TITLES.length - 1, r.level - 1)];
+const rivalTitle = r => r.faction ? ['Officer', 'Captain', 'Captain', 'Commander', 'Commander', 'Marshal'][Math.min(5, r.level - 1)] + ' of ' + FACTIONS[r.faction].short : rivalTitleBandit(r);
+const rivalTitleBandit = r => RIVAL_TITLES[Math.min(RIVAL_TITLES.length - 1, r.level - 1)];
 
 function spawnCamp(withRival) {
   const pt = randomLand(130);
@@ -392,7 +424,7 @@ function newGame(companyName) {
     company: companyName || 'The Ashen Company',
     player: { x: 250, y: 380, tx: null, ty: null, goal: null }, running: false,
     roster: [], stash: [], cargo: {}, towns: [], parties: [], rivals: [], contracts: [], log: [],
-    factions: {}, diplo: {}, rel: {}, warSince: {}, rep: { valcrest: 5, guild: 5, blackmaw: -25 },
+    factions: {}, diplo: {}, rel: {}, warSince: {}, rep: { valcrest: 5, guild: 5, blackmaw: -25, redtide: -5, paleflame: 0 },
     nextPayday: 8, nextEventDay: 3, lastWarDay: 1,
     stats: { battles: 0, wins: 0, deaths: 0, kills: 0, earned: 0 }, fallen: [],
     v2: true, renown: 0, wagons: 1, stakes: [], leaders: {}, tut: 0,
@@ -405,13 +437,17 @@ function newGame(companyName) {
     for (const g of GOOD_KEYS) t.stock[g] = 30 + ((TOWN_KINDS[d.kind].prod[g] || 0) * 9) + U.ri(-6, 6);
     return t;
   });
-  G.roads = buildRoads();
+  G.roads = buildRoads(); buildRoadPaths();
   for (const f of MAJOR) G.factions[f] = { treasury: 300, warband: null, lostTowns: 0, wonTowns: 0 };
   for (const f of MAJOR) G.leaders[f] = newLeader(f);
   G.factions.bandits = { treasury: 0 }; G.factions.beasts = { treasury: 0 };
+  for (const f of ['thehorde', 'blight', 'player']) G.factions[f] = { treasury: 0, warband: null, lostTowns: 0, wonTowns: 0 };
   for (const a of MAJOR) for (const b of MAJOR) if (a < b) { G.rel[pairKey(a, b)] = 0; G.diplo[pairKey(a, b)] = 'peace'; }
   G.rel[pairKey('valcrest', 'blackmaw')] = -60; G.diplo[pairKey('valcrest', 'blackmaw')] = 'war'; G.warSince[pairKey('valcrest', 'blackmaw')] = 1;
   G.rel[pairKey('valcrest', 'guild')] = 15; G.rel[pairKey('guild', 'blackmaw')] = -20;
+  G.rel[pairKey('redtide', 'paleflame')] = -60; G.diplo[pairKey('redtide', 'paleflame')] = 'war'; G.warSince[pairKey('redtide', 'paleflame')] = 1;
+  G.rel[pairKey('blackmaw', 'paleflame')] = -25; G.rel[pairKey('guild', 'redtide')] = -10;
+  initEast();
 
   for (const bg of ['sellsword', 'hunter', 'farmhand', 'deserter']) G.roster.push(makeMerc(bg));
   G.roster[0].name = U.pick(['Garrick', 'Sigrun', 'Odo', 'Maren']) + ' ' + U.pick(['Ashford', 'Crowe', 'Harrow']);
@@ -434,12 +470,13 @@ function newGame(companyName) {
 function genBoard(t) {
   t.board = [];
   const f = t.owner;
-  if (t.siege) return;
+  if (t.siege || !MAJOR.includes(f)) return;
   const offers = [];
   // lairs
   for (const p of G.parties) {
-    if ((p.kind === 'camp' || p.kind === 'den') && U.dist(p, t) < 480 && !G.contracts.some(c => c.targetId === p.id && c.status === 'active')) {
+    if ((p.kind === 'camp' || p.kind === 'den' || p.kind === 'pit') && U.dist(p, t) < 480 && !G.contracts.some(c => c.targetId === p.id && c.status === 'active')) {
       const r = p.rivalId && rivalById(p.rivalId);
+      if (p.kind === 'pit') { offers.push({ type: 'lair', targetId: p.id, title: 'Burn the plague pit', desc: `The Hollow crawl out of a pit ${regionName(p)}. Burn it and the sickness will weaken.`, reward: Math.round(220 + p.strength * 25), danger: p, weight: 3 }); continue; }
       offers.push({ type: 'lair', targetId: p.id, title: p.kind === 'den' ? 'Clear the direwolf den' : r ? `Destroy ${r.name}'s camp` : 'Burn out the brigand camp',
         desc: p.kind === 'den' ? `Wolves have been taking livestock ${regionName(p)}. Kill the pack at its den.` : `A brigand camp ${regionName(p)} has been bleeding the roads.${r ? ` It is led by ${r.name}, a ${rivalTitle(r).toLowerCase()}.` : ''}`,
         reward: Math.round(110 + p.strength * 20 + (r ? r.level * 40 : 0)), danger: p });
@@ -471,6 +508,8 @@ function genBoard(t) {
         reward: Math.round(160 + p.strength * 22), danger: p, weight: 2 });
     }
   }
+  for (const p of G.parties) if (p.faction === 'thehorde' && U.dist(p, t) < 750 && !G.contracts.some(c => c.targetId === p.id && c.status === 'active'))
+    offers.push({ type: 'war', targetId: p.id, enemy: 'thehorde', title: 'Stop the Horde', desc: `A host of the Ashen Horde is moving ${regionName(p)}. Every crown in ${t.name} is offered to whoever breaks it.`, reward: Math.round(320 + p.strength * 25), danger: p, weight: 4 });
   // supply runs (buy elsewhere, bring here)
   let low = null; for (const g of GOOD_KEYS) if (t.stock[g] < 22 && (!low || t.stock[g] < t.stock[low])) low = g;
   if (low) {
@@ -563,8 +602,13 @@ function tickHour() {
 }
 
 function stepToward(o, tx, ty, speed) {
+  const r = o.kind === 'ship' ? null : routeVia(o, tx, ty);
+  if (r) { stepRaw(o, r.x, r.y, speed); return false; }
+  return stepRaw(o, tx, ty, speed);
+}
+function stepRaw(o, tx, ty, speed) {
   const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy);
-  const s = speed * speedAt(o.x, o.y);
+  const s = speed * (o.kind === 'ship' ? 1 : speedAt(o.x, o.y)) * weatherSpeed();
   if (d <= s) { o.x = tx; o.y = ty; return true; }
   o.x += dx / d * s; o.y += dy / d * s;
   return false;
@@ -595,7 +639,7 @@ function moveRandomNear(p, cx, cy, rad) {
 }
 
 function seesPlayer(p, rad) {
-  return hostile(p.faction, 'player') && hourAbs() >= p.ignoreUntil && U.dist(p, G.player) < rad;
+  return hostileToPlayer(p) && hourAbs() >= p.ignoreUntil && U.dist(p, G.player) < rad;
 }
 
 function partyAI(p) {
@@ -698,6 +742,7 @@ function partyAI(p) {
       stepToward(p, P.x, P.y, p.speed);
       return;
     }
+    case 'ship': { shipAI(p); return; }
   }
 }
 
@@ -721,7 +766,7 @@ function raidTown(p, t) {
 function pickWarTarget(f, from) {
   let best = null, bs = 1e9;
   for (const t of G.towns) {
-    if (!hostile(t.owner, f) || !MAJOR.includes(t.owner)) continue;
+    if (!hostile(t.owner, f) || !(MAJOR.includes(t.owner) || t.owner === 'player' || t.owner === 'thehorde')) continue;
     const s = t.garrison * 2 + U.dist(t, from) / 30 + (t.siege ? 30 : 0);
     if (s < bs) { bs = s; best = t; }
   }
@@ -766,6 +811,8 @@ function autoBattle(a, b) {
 }
 
 function onLairCleared(p, by) {
+  if (p.kind === 'pit' && by === 'player' && G.crisis) G.crisis.pitsBurned = (G.crisis.pitsBurned || 0) + 1;
+  if (p.kind === 'pit') addLog(`A plague pit ${regionName(p)} has been burned.`, 'world', true);
   for (const t of G.towns) if (U.dist(t, p) < 300) t.prosperity = Math.min(100, t.prosperity + 6);
   for (const q of G.parties.slice()) if (q.home === p.id && !q.marked) { q.home = null; if (q.kind === 'wolves') q.born = G.day - 8; }
   if (by !== 'player') addLog(`${FACTIONS[by] ? FACTIONS[by].name : 'Someone'} destroyed the ${p.kind === 'den' ? 'direwolf den' : 'brigand camp'} ${regionName(p)}.`, 'battle');
@@ -773,12 +820,19 @@ function onLairCleared(p, by) {
 
 function checkPlayerEncounter() {
   const P = G.player;
+  if (P.goal && P.goal.type === 'site' && G.keepSite && !G.keepSite.bought && U.dist(G.keepSite, P) < 8) { P.goal = null; P.tx = P.ty = null; G.running = false; return { site: true }; }
   for (const p of G.parties) {
+    if (p.kind === 'ship') continue;
     const d = U.dist(p, P);
     const goal = P.goal && P.goal.type === 'party' && P.goal.id === p.id;
     if (goal && d < 13) return { party: p, initiated: true };
     if (hourAbs() < p.ignoreUntil) continue;
-    if (hostile(p.faction, 'player') && p.speed > 0 && d < 12) return { party: p, initiated: false };
+    if (hostileToPlayer(p) && p.speed > 0 && d < 12) return { party: p, initiated: false };
+    // patrols search wagons carrying contraband
+    if (G.contra > 0 && p.kind === 'patrol' && !hostileToPlayer(p) && d < 14 && hourAbs() >= (p.searchedUntil || 0)) {
+      p.searchedUntil = hourAbs() + 48;
+      if (U.chance(p.faction === 'paleflame' ? 0.8 : p.faction === 'redtide' ? 0.1 : 0.5)) return { search: p };
+    }
   }
   if (P.goal && P.goal.type === 'town' && !P.goal.arrived) {
     const t = townById(P.goal.id);
@@ -803,6 +857,7 @@ function roadTrade() {
 }
 
 function dailyTick() {
+  weatherDaily();
   roadTrade();
   for (const t of G.towns) townDaily(t);
   sieges();
@@ -811,6 +866,8 @@ function dailyTick() {
   banditsDaily();
   rivalsDaily();
   companyDaily();
+  keepDaily();
+  crisisDaily();
   checkContractsDaily();
 }
 
@@ -881,6 +938,7 @@ function factionDaily(f) {
   }
   // warbands
   const atWar = MAJOR.filter(e => e !== f && diplo(f, e) === 'war' && G.towns.some(t => t.owner === e));
+  if (G.towns.some(t => t.owner === 'thehorde' || (t.owner === 'player' && hostile('player', f)))) atWar.push('x');
   if (atWar.length && !partyById(F.warband) && F.treasury >= 300 && G.day >= (F.nextMuster || 0)) {
     const from = U.pick(towns);
     const target = pickWarTarget(f, from);
@@ -906,8 +964,11 @@ function diplomacy() {
     if (la === 'ambitious' || lb === 'ambitious') drift -= 2;
     if (la === 'cautious' && lb === 'cautious') drift += 2;
     // a common enemy draws factions together
-    const third = MAJOR.find(x => x !== a && x !== b);
-    if (diplo(a, third) === 'war' && diplo(b, third) === 'war') drift += 5;
+    if (MAJOR.some(x => x !== a && x !== b && !G.factions[x].dead && diplo(a, x) === 'war' && diplo(b, x) === 'war')) drift += 5;
+    if (a === 'paleflame' || b === 'paleflame') drift -= 2;
+    // factions on opposite sides of the ridge rarely care about each other
+    if (WEST.includes(a) !== WEST.includes(b)) drift = Math.round(drift * 0.4) + (G.rel[k] < 0 ? 1 : 0);
+    if (G.crisis && G.crisis.active && G.crisis.type === 'horde') { if (st === 'war') setDiplo(a, b, 'peace'); continue; }
     // the strong eye the weak
     const ta = G.towns.filter(t => t.owner === a).length, tb = G.towns.filter(t => t.owner === b).length;
     if (Math.abs(ta - tb) >= 3) drift -= 2;
@@ -930,7 +991,7 @@ function diplomacy() {
   // the world should never stay quiet for long
   const anyWar = MAJOR.some((a, i) => MAJOR.slice(i + 1).some(b => diplo(a, b) === 'war'));
   if (anyWar) G.lastWarDay = G.day;
-  else if (G.day - G.lastWarDay > 16) {
+  else if (G.day - G.lastWarDay > 16 && !(G.crisis && G.crisis.active && G.crisis.type === 'horde')) {
     const victim = U.pick(MAJOR.filter(f => f !== 'blackmaw' && !G.factions[f].dead));
     if (victim && !G.factions.blackmaw.dead) setDiplo('blackmaw', victim, 'war', 'with fire and drums');
   }
@@ -974,7 +1035,7 @@ function rivalsDaily() {
       if (x > 30 && y > 30 && x < WORLD_W - 30 && y < WORLD_H - 30) { pt = { x, y }; break; }
     }
     if (!pt) pt = randomLand(80);
-    const p = addParty({ kind: 'rival', faction: 'bandits', x: pt.x, y: pt.y, strength: Math.round(5 + r.level * 1.6), rivalId: r.id });
+    const p = addParty({ kind: 'rival', faction: r.faction || 'bandits', x: pt.x, y: pt.y, strength: Math.round(5 + r.level * 1.6), rivalId: r.id });
     r.partyId = p.id;
     addLog(`Word reaches the camp: ${r.name}, ${rivalTitle(r).toLowerCase()}, has gathered a band and is hunting ${G.company}.`, 'rumor', true);
   }
@@ -997,7 +1058,9 @@ function companyDaily() {
     let income = 0;
     for (const id of G.stakes || []) { const t = townById(id); if (t && !hostile(t.owner, 'player') && !t.siege) income += Math.round(t.prosperity * 0.7); }
     if (income) { G.crowns += income; G.stats.earned += income; addLog(`Your workshop stakes paid ${income} crowns.`, 'trade'); }
-    const total = U.sum(ms, m => m.wage) + ((G.wagons || 1) - 1) * 6;
+    const taxes = Math.round(U.sum(G.towns.filter(t => t.owner === 'player' && t.kind !== 'keep' && !t.siege), t => t.prosperity * 1.4));
+    if (taxes) { G.crowns += taxes; G.stats.earned += taxes; addLog(`Your towns paid ${taxes} crowns in taxes.`, 'trade'); }
+    const total = U.sum(ms, m => m.wage) + ((G.wagons || 1) - 1) * 6 + keepUpkeep();
     if (G.crowns >= total) { G.crowns -= total; addLog(`Paid ${total} crowns in wages.`, 'company'); }
     else {
       const paid = G.crowns; G.crowns = 0;
@@ -1031,7 +1094,9 @@ function applyBattleOutcome(res) {
   G.stats.kills += res.kills;
   if (p) {
     if (res.victory) {
-      if (p.kind === 'camp' || p.kind === 'den') onLairCleared(p, 'player');
+      if (p.kind === 'camp' || p.kind === 'den' || p.kind === 'pit') onLairCleared(p, 'player');
+      if (p.kind === 'garrison') captureTown(townById(p.townId));
+      if (p.faction === 'thehorde' && G.crisis) G.crisis.playerWins = (G.crisis.playerWins || 0) + 1;
       // reputation consequences
       if (MAJOR.includes(p.faction)) {
         changeRep(p.faction, -30, 'you attacked their troops');

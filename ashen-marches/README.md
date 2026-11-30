@@ -21,11 +21,21 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 - **Economy**: wagons for cargo space, workshop stakes for weekly income, renown ranks that raise contract pay and recruit quality.
 - **Polish**: synthesized sound effects, a day-one tutorial, 3 save slots, export/import as text or a .json file.
 
+## Phase 3
+- **Initiative**: every unit on the field acts in one initiative order (shown as a portrait bar). Light, quick fighters go first; fatigue slows. Wait sends a soldier to the back of the round; Auto lets the company fight itself.
+- **The Saltfang Coast**: the map is now 1900 wide. The Ashwall ridge splits it, crossable at one pass (everyone routes through it). Two new factions: the Red Tide Confederacy (pirates) and the Order of the Pale Flame (zealots), 5 towns, a sea along the east and south coasts with merchant ships, corsair piracy, and coastal and ruins battle maps.
+- **Aftermath choices**: spare, ransom or execute wounded enemies; ransomed officers can return as named faction rivals who hunt you.
+- **Smuggling**: black lotus bought in pirate ports sells high elsewhere; patrols search wagons (bribe, bluff, hand over or fight).
+- **3D**: day/night cycle and weather on the overworld (rain slows travel, fog and night shorten sight), sea and ships, ruins, animated siege engines, tumbling deaths with knock-back, a free battle camera (WASD, right-drag to tilt), and a performance mode (on by default on phones).
+- **Long-term goals**: buy and rebuild Greywatch keep (walls, barracks, training yard, smithy), raise your own banner, storm towns and rule them for taxes.
+- **Day-150 crisis**: either the Ashen Horde (factions forced into truce, hosts sacking towns) or the Grey Plague (spreading infection, plague pits to burn).
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
 | `data.js` | All content tables: factions, towns, goods, items, troops, traits, perks, abilities |
 | `world.js` | Game state, world generation, hourly/daily simulation, economy, faction AI, contracts, rivals |
+| `world-east.js` | Ridge and pass routing, sea trade, weather and daylight, contraband, keep, banner, crisis, save migration |
 | `battle.js` | Tactical rules, map generation, enemy AI |
 | `battle-ui.js` | Battle rendering and input |
 | `overworld.js` | Map rendering, camera, input |

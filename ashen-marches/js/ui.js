@@ -66,13 +66,13 @@ const UI = {
     const ms = alive();
     const mood = ms.length ? U.sum(ms, m => m.mood) / ms.length : 0;
     const days = ms.length ? Math.floor(G.food / ms.length) : 0;
-    e$('hDay').innerHTML = `Day ${G.day} <span class="dim">${String(G.hour).padStart(2, '0')}:00</span>`;
+    e$('hDay').innerHTML = `Day ${G.day} <span class="dim">${String(G.hour).padStart(2, '0')}:00 · ${weatherWord()}</span>${G.crisis && G.crisis.active ? ` <span class="neg">${G.crisis.type === 'horde' ? 'Horde!' : 'Plague!'}</span>` : ''}`;
     e$('hCrowns').textContent = fmt(G.crowns);
     e$('hFood').innerHTML = `${G.food} <span class="dim">${days}d</span>`;
     e$('hFood').classList.toggle('warn', days < 3);
     e$('hMood').textContent = moodWord(mood);
     e$('hMood').className = mood < 35 ? 'neg' : mood >= 65 ? 'pos' : '';
-    e$('hSize').textContent = `${ms.length}/12`;
+    e$('hSize').textContent = `${ms.length}/${rosterCap()}`;
     e$('hRenown').textContent = renownRank();
     e$('hPay').textContent = `in ${Math.max(0, G.nextPayday - G.day)}d`;
     const run = e$('btnRun');
@@ -146,7 +146,17 @@ const UI = {
   },
 
   worldPanel() {
-    let h = '<div class="ph"><h3>The Ashen Marches</h3></div>';
+    let h = '<div class="ph"><h3>The Ashen Marches</h3><span class="dim sm">west of the Ashwall · Saltfang Coast east</span></div>';
+    if (G.crisis && G.crisis.active) {
+      const C = G.crisis;
+      h += C.type === 'horde' ? `<div class="warnbox"><b>The Ashen Horde</b> · ${G.parties.filter(p => p.faction === 'thehorde').length} hosts in the field, ${G.towns.filter(t => t.owner === 'thehorde').length} towns taken. The great factions have made peace to face it. Contracts against the Horde pay best.</div>`
+        : `<div class="warnbox"><b>The Grey Plague</b> · ${G.towns.filter(t => t.plague).length} towns infected, ${G.parties.filter(p => p.kind === 'pit').length} plague pits remain. Burn the pits and the sickness fades.</div>`;
+    } else if (G.crisis && !G.crisis.active) h += `<div class="okbox">The ${G.crisis.type === 'horde' ? 'Ashen Horde' : 'Grey Plague'} was overcome on day ${G.crisis.ended}.</div>`;
+    else if (G.day >= CRISIS_DAY - 10) h += '<div class="warnbox">Something terrible is coming. The rumours grow every day.</div>';
+    if (G.indep || keepTown()) {
+      const mine = G.towns.filter(t => t.owner === 'player');
+      h += `<div class="fac" style="--c:${PLAYER_COLOR}"><div class="row sb"><b>${G.indep ? U.esc(G.company) + ' (your banner)' : 'Your keep'}</b><span class="dim sm">${mine.length} holding${mine.length === 1 ? '' : 's'}</span></div><div class="dim sm">${mine.map(t => U.esc(t.name)).join(', ')}</div></div>`;
+    }
     for (const f of MAJOR) {
       const F = FACTIONS[f], towns = G.towns.filter(t => t.owner === f);
       const troops = U.sum(towns, t => t.garrison) + U.sum(G.parties.filter(p => p.faction === f && p.kind !== 'caravan'), p => p.strength);
@@ -256,7 +266,7 @@ const UI = {
   openEncounter(enc) {
     const p = enc.party;
     G.running = false;
-    const hostileP = hostile(p.faction, 'player');
+    const hostileP = hostileToPlayer(p);
     const r = p.rivalId && rivalById(p.rivalId);
     const sample = r ? unitFromRival(r) : enemyUnitsFor(Object.assign({}, p, { rivalId: null, strength: 1 }))[0];
     const est = U.clamp(Math.round(p.strength * (p.kind === 'camp' ? 0.7 : 0.85)), 2, 11);
@@ -291,6 +301,34 @@ const UI = {
     }, { cls: 'enc', closable: false });
   },
 
+  openSearch(p) {
+    G.running = false;
+    const bribe = 60 + G.contra * 10;
+    this.open(c => {
+      c.innerHTML = `<h2>Halt! Inspection.</h2><p>A ${U.esc(partyLabel(p))} blocks the road. "Open the wagons." Under the sacks are ${G.contra} loads of ${CONTRA.name.toLowerCase()}.</p>
+        <div class="col"><button class="btn" id="sBribe" ${G.crowns >= bribe ? '' : 'disabled'}>Bribe the sergeant (${bribe} crowns)</button>
+        <button class="btn" id="sBluff">Talk your way out (${U.esc(bestBy('resolve').name.split(' ')[0])}, ${U.clamp(mstat(bestBy('resolve'), 'resolve') - 15, 5, 95)}%)</button>
+        <button class="btn" id="sGive">Hand it over and pay the fine (50 crowns)</button>
+        <button class="btn danger" id="sFight">Draw steel</button></div>`;
+      const done = msg => { if (msg) this.toast(msg, 'company'); this.closeAll(); };
+      const confiscate = extra => { const n = G.contra; G.contra = 0; G.crowns = Math.max(0, G.crowns - 50); changeRep(p.faction, -6 - (extra || 0)); addLog(`${FACTIONS[p.faction].short} soldiers seized ${n} loads of contraband.`, 'company'); };
+      e$('sBribe').onclick = () => { G.crowns -= bribe; done('The sergeant pockets the coin and waves you on.'); };
+      e$('sBluff').onclick = () => { if (U.ri(1, 100) <= mstat(bestBy('resolve'), 'resolve') - 15) done('"Just salt fish, sergeant." They believe you.'); else { confiscate(4); done('They find it. The contraband is seized and you are fined.'); } };
+      e$('sGive').onclick = () => { confiscate(0); done('Contraband seized. A fine and a black mark.'); };
+      e$('sFight').onclick = () => { this.closeAll(); Game.fight(p); };
+    }, { cls: 'small', closable: false });
+  },
+  openKeepSite() {
+    G.running = false;
+    this.open(c => {
+      c.innerHTML = `<h2>The ruined watchtower</h2><p>A broken tower on a hill, walls tumbled, a well that still runs sweet. A notary from Valcrest Keep holds the deed: ${KEEP_COST} crowns and it is yours to rebuild.</p>
+        <p class="dim sm">A keep gives you a home: upgrades for walls, barracks, a training yard and a smithy, and in time a banner of your own.</p>
+        <div class="row end"><button class="btn" id="kLeave">Not yet</button><button class="btn primary" id="kBuy" ${G.crowns >= KEEP_COST ? '' : 'disabled'}>Buy it (${KEEP_COST})</button></div>`;
+      e$('kLeave').onclick = () => this.closeAll();
+      e$('kBuy').onclick = () => { const t = buyKeep(); this.closeAll(); if (t) { Sfx.play('coin'); this.side(); this.townTab = 'keep'; this.openTown(t, ['Welcome to Greywatch.']); } };
+    }, { cls: 'small' });
+  },
+
   /* ----- towns ----- */
   openTown(t, msgs) {
     G.running = false;
@@ -307,11 +345,12 @@ const UI = {
 
   townScreen(c, t) {
     const tabs = [['board', 'Notice board'], ['market', 'Market'], ['recruit', 'Recruits'], ['armory', 'Armoury'], ['tavern', 'Tavern']];
+    if (t.kind === 'keep') { tabs.splice(0, 1); tabs.unshift(['keep', 'Your keep']); if (this.townTab === 'board') this.townTab = 'keep'; }
     const st = [];
     if (t.siege) st.push('<span class="neg">Under siege</span>');
     if (t.raidedUntil > G.day) st.push(`<span class="neg">Sacked, recovering for ${t.raidedUntil - G.day} days</span>`);
     const due = G.contracts.filter(k => k.status === 'done' && k.townId === t.id);
-    let h = `<div class="town-head" style="--c:${FACTIONS[t.owner].color}"><div><h2>${U.esc(t.name)}</h2><div class="row wrap">${fchip(t.owner)}<span class="dim">${TOWN_KINDS[t.kind].label}</span><span class="dim">Garrison ${t.garrison}</span><span class="dim">Prosperity ${Math.round(t.prosperity)}</span>${st.join('')}</div></div><button class="btn" id="tClose">Leave town</button></div>`;
+    let h = `<div class="town-head" style="--c:${FACTIONS[t.owner].color}"><div><h2>${U.esc(t.name)}</h2><div class="row wrap">${fchip(t.owner)}<span class="dim">${TOWN_KINDS[t.kind].label}</span><span class="dim">Garrison ${t.garrison}</span><span class="dim">Prosperity ${Math.round(t.prosperity)}</span>${st.join('')}${t.plague ? '<span class="neg">Plague</span>' : ''}</div></div><span class="row">${canAssault(t) ? '<button class="btn danger" id="tAssault">Assault the walls</button>' : ''}<button class="btn" id="tClose">Leave town</button></span></div>`;
     if (this.townMsgs.length) h += `<div class="okbox">${this.townMsgs.map(U.esc).join('<br>')}</div>`;
     if (due.length) h += `<div class="okbox">${due.map(k => `<div class="row sb"><span>${U.esc(k.title)}: complete</span><button class="btn primary tiny" data-collect="${k.id}">Collect ${k.reward} crowns</button></div>`).join('')}</div>`;
     h += `<div class="ttabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" class="${this.townTab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tbody">`;
@@ -319,6 +358,8 @@ const UI = {
     h += '</div>';
     c.innerHTML = h;
     e$('tClose').onclick = () => this.back();
+    const as = c.querySelector('#tAssault');
+    if (as) as.onclick = () => this.confirm(`Assault ${t.name}?`, `${FACTIONS[t.owner].name} will treat it as war. The garrison (${t.garrison}) will fight from behind its walls. Win, and the town is yours.`, 'Storm the gates', () => { this.closeAll(); Game.fight(assaultParty(t)); });
     c.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { this.townTab = b.dataset.ttab; this.townMsgs = []; this.rerender(); });
     c.querySelectorAll('[data-collect]').forEach(b => b.onclick = () => { turnIn(G.contracts.find(k => k.id === +b.dataset.collect)); Sfx.play('coin'); Tutorial.on('paid'); this.rerender(); });
     this.bindTown(c, t);
@@ -340,6 +381,18 @@ const UI = {
     }
     return h;
   },
+  town_keep(t) {
+    const K = t.keep || {};
+    let h = `<p class="dim sm">Greywatch is yours. Upkeep is ${keepUpkeep()} crowns a week. Your reserve rests here, and every upgrade makes the company stronger.</p><div class="items">`;
+    for (const k in KEEP_UPGRADES) {
+      const u = KEEP_UPGRADES[k];
+      h += `<div class="item"><b>${u.name}${K[k] ? ' <span class="pos">· built</span>' : ''}</b><span class="dim sm">${u.desc}</span>${K[k] ? '<span></span>' : `<button class="btn tiny" data-up="${k}" ${G.crowns >= u.cost ? '' : 'disabled'}>Build ${u.cost}</button>`}</div>`;
+    }
+    h += '</div>';
+    if (G.indep) h += `<div class="okbox"><b>${U.esc(G.company)} flies its own banner.</b> Ride to any town and choose "Assault the walls" to take it. Your towns pay taxes each payday, and the great houses will come for them.</div>`;
+    else h += `<div class="pbox"><b>Raise your own banner</b><p class="dim sm">Needs 3 upgrades and Famed renown (320). You become a power in your own right: you can storm towns and rule them, and every faction will think less of you. ${keepLevel()}/3 upgrades · renown ${G.renown || 0}/320.</p><button class="btn primary tiny" id="kBanner" ${canRaiseBanner() ? '' : 'disabled'}>Raise the banner</button></div>`;
+    return h;
+  },
   town_market(t) {
     let h = `<div class="row sb"><span class="dim">Cargo ${cargoUsed()}/${cargoCap()} · Crowns <b class="gold">${fmt(G.crowns)}</b></span><span class="dim sm">Prices move with supply. Arrows compare to the region.</span></div>
       <div class="scroll"><table class="mkt"><thead><tr><th>Good</th><th>Stock</th><th>Buy</th><th>Sell</th><th>Have</th><th></th></tr></thead><tbody>`;
@@ -352,14 +405,20 @@ const UI = {
     const fp = foodPrice(t), ms = alive().length;
     h += `</tbody></table></div><div class="pbox row sb wrap"><span><b>Provisions</b> <span class="dim">${fp} crowns each · you have ${G.food} (${ms ? Math.floor(G.food / ms) : 0} days)</span></span>
       <span class="acts"><button class="btn tiny" data-food="5">+5</button><button class="btn tiny" data-food="10">+10</button><button class="btn tiny" data-food="25">+25</button></span></div>
+      ${this.contraRow(t)}
       <div class="pbox row sb wrap"><span><b>Wagons</b> <span class="dim">${G.wagons || 1} owned · each adds 15 cargo space and costs 6 crowns a week</span></span>
       <button class="btn tiny" id="tWagon" ${G.crowns >= WAGON_COST && (G.wagons || 1) < 5 ? '' : 'disabled'}>Buy a wagon (${WAGON_COST})</button></div>`;
     return h;
   },
+  contraRow(t) {
+    if (sellsContra(t)) return `<div class="pbox row sb wrap"><span><b>${CONTRA.name}</b> <span class="dim">contraband, ${contraBuyPrice(t)} a load · you carry ${G.contra || 0}. Sells for far more elsewhere, but patrols search wagons.</span></span><span class="acts"><button class="btn tiny" data-cbuy="1">+1</button><button class="btn tiny" data-cbuy="5">+5</button></span></div>`;
+    if (!G.contra) return '';
+    return `<div class="pbox row sb wrap"><span><b>${CONTRA.name}</b> <span class="dim">a fence will take it for ${contraSellPrice(t)} a load · you carry ${G.contra}</span></span><button class="btn tiny" data-csell="1">Sell all</button></div>`;
+  },
   town_recruit(t) {
     if (!t.recruits.length) return '<p class="dim">Nobody here is looking for work. Check back in a few days.</p>';
-    const full = alive().length >= 12;
-    return `<p class="dim sm">${full ? 'Your company is full (12). Only 8 can take the field; the rest wait in reserve.' : 'Hire cost is paid now; wages weekly.'}</p><div class="recruits">` + t.recruits.map((m, i) => {
+    const full = alive().length >= rosterCap();
+    return `<p class="dim sm">${full ? `Your company is full (${rosterCap()}). Only 8 can take the field; the rest wait in reserve.` : 'Hire cost is paid now; wages weekly.'}</p><div class="recruits">` + t.recruits.map((m, i) => {
       const cost = hireCost(m);
       return `<div class="recruit">${portraitImg(mercDoll(m), 64)}<div><b>${U.esc(m.name)}</b><div class="dim sm">L${m.level} ${BACKGROUNDS[m.bg].name} · ${m.traits.map(x => TRAITS[x].name).join(', ')}</div>
         <div class="dim sm">Mel ${mstat(m, 'melee')} · Rng ${mstat(m, 'ranged')} · HP ${mstat(m, 'mhp')} · Res ${mstat(m, 'resolve')} · ${ITEMS[m.weapon.base].name}</div>
@@ -412,6 +471,10 @@ const UI = {
 
   bindTown(c, t) {
     const q = s => c.querySelectorAll(s);
+    q('[data-up]').forEach(b => b.onclick = () => { if (buildKeepUpgrade(b.dataset.up)) Sfx.play('coin'); this.rerender(); });
+    const kb = c.querySelector('#kBanner'); if (kb) kb.onclick = () => this.confirm('Raise your own banner?', 'Every great faction will think less of you, and they may come to take what is yours.', 'Raise it', () => { raiseBanner(); this.rerender(); this.side(); });
+    q('[data-cbuy]').forEach(b => b.onclick = () => { const n = +b.dataset.cbuy, p = contraBuyPrice(t); let k = 0; for (; k < n && G.crowns >= p && cargoUsed() < cargoCap(); k++) { G.crowns -= p; G.contra = (G.contra || 0) + 1; } if (!k) this.toast('No room or not enough crowns.'); this.rerender(); });
+    q('[data-csell]').forEach(b => b.onclick = () => { const p = contraSellPrice(t), g = p * G.contra; G.crowns += g; G.stats.earned += g; addLog(`Fenced ${G.contra} loads of ${CONTRA.name.toLowerCase()} in ${t.name} for ${g} crowns.`, 'trade'); G.contra = 0; Sfx.play('coin'); this.rerender(); });
     q('[data-accept]').forEach(b => b.onclick = () => { const o = t.board.find(x => x.id === +b.dataset.accept); const err = acceptContract(t, o); if (err) this.toast(err); else Tutorial.on('accept'); this.rerender(); this.side(); });
     q('[data-deliver]').forEach(b => b.onclick = () => { const k = G.contracts.find(x => x.id === +b.dataset.deliver); G.cargo[k.good] -= k.qty; t.stock[k.good] += k.qty; k.status = 'done'; turnIn(k); this.rerender(); this.side(); });
     q('[data-buy]').forEach(b => b.onclick = () => {
@@ -434,7 +497,7 @@ const UI = {
     });
     q('[data-hire]').forEach(b => b.onclick = () => {
       const m = t.recruits[+b.dataset.hire], cost = hireCost(m);
-      if (G.crowns < cost || alive().length >= 12) return;
+      if (G.crowns < cost || alive().length >= rosterCap()) return;
       G.crowns -= cost; m.joined = G.day; addHistory(m, `Joined ${G.company} in ${t.name}`);
       G.roster.push(m); t.recruits = t.recruits.filter(x => x !== m);
       addLog(`${m.name} (${BACKGROUNDS[m.bg].name}) joined the company in ${t.name}.`, 'company');
@@ -474,10 +537,13 @@ const UI = {
         <div class="am-list">${rows}</div>
         ${loot.length ? `<div class="pbox"><h4>Spoils</h4><div>${loot.join(' · ')}</div>${rep.items.length ? '<div class="dim sm">Gear goes to the stash. Equip it from a mercenary\'s sheet or sell it in town.</div>' : ''}</div>` : ''}
         ${rep.lines.length ? `<div class="pbox"><h4>Consequences</h4>${rep.lines.map(l => `<p>${U.esc(l)}</p>`).join('')}</div>` : ''}
+        ${rep.prisoners && !rep.prisoners.decided ? `<div class="warnbox"><b>${rep.prisoners.list.length} wounded ${rep.prisoners.list.length === 1 ? 'enemy lies' : 'enemies lie'} on the field</b> <span class="dim sm">(${U.esc(rep.prisoners.list.map(x => x.name).join(', '))})</span>
+          <div class="row end"><button class="btn tiny" data-pr="spare">Spare them</button><button class="btn tiny" data-pr="ransom">Ransom them</button><button class="btn danger tiny" data-pr="execute">Execute them</button></div></div>` : rep.prisoners && rep.prisoners.msg ? `<div class="pbox">${U.esc(rep.prisoners.msg)}</div>` : ''}
         ${(rep.captured || []).filter(r => r.captured).map(r => `<div class="warnbox"><b>${U.esc(r.name)}</b>, ${rivalTitle(r).toLowerCase()} (level ${r.level}), is your prisoner.
-          <div class="row end"><button class="btn danger tiny" data-hang="${r.id}">Hang them</button><button class="btn tiny" data-recruit="${r.id}" ${alive().length >= 12 ? 'disabled' : ''}>Make them swear to the company</button></div></div>`).join('')}
-        <div class="row end"><button class="btn primary" id="amOk" ${(rep.captured || []).some(r => r.captured) ? 'disabled title="Decide the prisoner\'s fate first"' : ''}>${G.over ? 'Read the last page' : 'Break camp'}</button></div>`;
+          <div class="row end"><button class="btn danger tiny" data-hang="${r.id}">Hang them</button><button class="btn tiny" data-recruit="${r.id}" ${alive().length >= rosterCap() ? 'disabled' : ''}>Make them swear to the company</button></div></div>`).join('')}
+        <div class="row end"><button class="btn primary" id="amOk" ${(rep.captured || []).some(r => r.captured) || (rep.prisoners && !rep.prisoners.decided) ? 'disabled title="Decide the prisoner\'s fate first"' : ''}>${G.over ? 'Read the last page' : 'Break camp'}</button></div>`;
       e$('amOk').onclick = () => { this.closeAll(); if (G.over) this.gameOver(); };
+      c.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { rep.prisoners.msg = decidePrisoners(rep.prisoners, b.dataset.pr); this.rerender(); this.side(); });
       c.querySelectorAll('[data-hang]').forEach(b => b.onclick = () => { decideCaptive(rivalById(+b.dataset.hang), false); this.rerender(); this.side(); });
       c.querySelectorAll('[data-recruit]').forEach(b => b.onclick = () => { const m = decideCaptive(rivalById(+b.dataset.recruit), true); if (m) this.toast(`${m.name} joins the company, sullen and dangerous.`, 'company'); this.rerender(); this.side(); });
     }, { cls: 'after', closable: false });
@@ -527,7 +593,7 @@ const UI = {
       c.innerHTML = `<h2>Camp</h2><p class="dim">The game saves on its own to slot ${Game.slot} whenever you leave a town or finish a battle.</p>
         ${this.slotList(false)}
         <div class="row wrap" style="margin-top:10px"><button class="btn" id="mSave">Save now</button><button class="btn" id="mIO">Export / import</button><button class="btn" id="mHelp">How to play</button></div>
-        <div class="row wrap" style="margin-top:8px"><button class="btn" id="m3d">Graphics: ${Prefs.three ? '3D' : '2D'}</button><button class="btn" id="mSnd">Sound: ${Prefs.sound ? 'on' : 'off'}</button><button class="btn danger ghost" id="mNew">Abandon this company</button></div>
+        <div class="row wrap" style="margin-top:8px"><button class="btn" id="m3d">Graphics: ${Prefs.three ? '3D' : '2D'}</button><button class="btn" id="mSnd">Sound: ${Prefs.sound ? 'on' : 'off'}</button><button class="btn" id="mPerf">Performance mode: ${Prefs.perf ? 'on' : 'off'}</button><button class="btn danger ghost" id="mNew">Abandon this company</button></div>
         <div class="row end"><button class="btn primary" id="mBack">Back to the road</button></div>`;
       this.bindSlots(c);
       e$('mSave').onclick = () => { Game.save(); this.toast('Saved.'); this.back(); };
@@ -543,6 +609,7 @@ const UI = {
         e$('ioFile').onchange = ev => { const f = ev.target.files[0]; if (!f) return; f.text().then(t => { e$('ioTxt').value = t; }); };
       });
       e$('m3d').onclick = () => { Prefs.three = !Prefs.three; Prefs.save(); this.toast(`Graphics set to ${Prefs.three ? '3D' : '2D'}. Reloading the view.`); Game.save(); setTimeout(() => location.reload(), 400); };
+      e$('mPerf').onclick = () => { Prefs.perf = !Prefs.perf; Prefs.save(); this.toast(`Performance mode ${Prefs.perf ? 'on' : 'off'}. Reloading the view.`); Game.save(); setTimeout(() => location.reload(), 400); };
       e$('mSnd').onclick = () => { Prefs.sound = !Prefs.sound; Prefs.save(); this.rerender(); };
       e$('mNew').onclick = () => this.confirm('Abandon this company?', 'This slot will be deleted and a new campaign begins.', 'Abandon', () => { Game.wipe(); this.closeAll(); this.intro(); });
       e$('mBack').onclick = () => this.back();
@@ -557,6 +624,10 @@ const HELP_HTML = `<h2>How to play</h2>
 <h4>Battle</h4><p>Select a soldier, click a highlighted tile to move, click a red-marked enemy to attack. Each soldier can move then act once per turn. High ground and flanking help; trees hide targets; mud bogs them down. Stepping away from an adjacent enemy gives them a free strike. Losses shake morale, and broken enemies flee. Downed mercenaries may die, or survive with an injury.</p>
 <h4>Fatigue and reach</h4><p>Every move and ability costs fatigue; heavy gear lowers the maximum. Soldiers recover 15 a turn. Halberds strike from two tiles away; greatswords split through to the enemy behind.</p>
 <h4>Camera</h4><p>Q and E (or the ⟲ ⟳ buttons) rotate the 3D view; drag to pan the map or turn the battle camera; scroll or pinch to zoom. Switch to 2D in Camp if your device struggles.</p>
+<h4>Initiative</h4><p>Every soldier on the field acts in initiative order, shown along the top. Quick, lightly armoured fighters go first; fatigue slows everyone. Wait sends a soldier to the back of the round; Auto lets the company fight on its own.</p>
+<h4>The Saltfang Coast</h4><p>East of the Ashwall ridge lie the Red Tide pirates and the Order of the Pale Flame. The only road through the ridge is the pass. Ships carry trade along the coast; pirates prey on them. Pirate ports sell black lotus, which fetches a fortune elsewhere if patrols don't search your wagons.</p>
+<h4>Your keep</h4><p>Buy the ruined watchtower west of Millbrook, build it up, and with enough renown raise your own banner. Then you can storm towns and rule them.</p>
+<h4>The crisis</h4><p>Around day 150 something terrible comes for the Marches. Every banner will have to answer it.</p>
 <h4>Rivals</h4><p>Named brigand captains who escape or beat you come back later, higher level and better equipped, hunting you.</p>`;
 
 function itemStats(base) {

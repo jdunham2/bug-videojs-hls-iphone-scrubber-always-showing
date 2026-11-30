@@ -6,7 +6,7 @@
 const BT = {
   grass: { cost: 1, col: '#5d7a3a', h: 0.22 }, road: { cost: 1, col: '#9a8357', h: 0.2 }, forest: { cost: 2, col: '#3f5e2c', h: 0.24 },
   hill: { cost: 2, col: '#8a8a52', h: 0.62 }, mud: { cost: 2, col: '#5f4f36', h: 0.16 }, rock: { cost: 99, col: '#5d7a3a', h: 0.22 },
-  water: { cost: 99, col: '#3b6077', h: 0.06 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 },
+  water: { cost: 99, col: '#3b6077', h: 0.06 }, sand: { cost: 2, col: '#cdb47e', h: 0.16 }, rubble: { cost: 2, col: '#7f786b', h: 0.3 }, ruin: { cost: 99, col: '#8b8476', h: 0.24 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 },
 };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -38,6 +38,17 @@ function genBattleMap(terrain, w, h) {
       const ry = U.ri(3, h - 4);
       blob('forest', 3, 5); scatter('rock', 2); blob('hill', 1, 5);
       for (let x = 0; x < w; x++) { tiles[ry][x].t = 'road'; if (U.chance(0.3)) tiles[ry + (U.chance(0.5) ? 1 : -1)][x].t = 'road'; }
+      break;
+    }
+    case 'coast': {
+      // the sea eats the bottom of the field; a sand strip runs above it
+      for (let x = 0; x < w; x++) { const d = 1 + (Math.sin(x * 0.9 + w) > 0.3 ? 1 : 0); for (let y = h - d; y < h; y++) tiles[y][x].t = 'water'; tiles[h - d - 1][x].t = 'sand'; if (U.chance(0.5)) tiles[h - d - 2][x].t = 'sand'; }
+      scatter('rock', 4); blob('sand', 2, 4); blob('hill', 1, 4);
+      break;
+    }
+    case 'ruins': {
+      for (let i = 0; i < 5; i++) { let x = U.ri(3, w - 4), y = U.ri(1, h - 2); const horiz = U.chance(0.5), len = U.ri(2, 4); for (let k = 0; k < len; k++) { if (tiles[y] && tiles[y][x] && U.chance(0.8)) tiles[y][x].t = 'ruin'; horiz ? x++ : y++; } }
+      blob('rubble', 4, 4); scatter('ruin', 3); blob('forest', 1, 3);
       break;
     }
     case 'siege': {
@@ -91,6 +102,7 @@ function unitFromMerc(m) {
     hp: Math.max(1, m.hp), mhp: mstat(m, 'mhp'), melee: mstat(m, 'melee'), ranged: mstat(m, 'ranged'), def: mstat(m, 'def'),
     resolve: mstat(m, 'resolve'), move: mstat(m, 'move'), armor: mstat(m, 'armor'), helm: mstat(m, 'helm'), shieldDef: mstat(m, 'shield'),
     mfat: mstat(m, 'mfat'), fat: 0,
+    init: 95 + (m.traits.includes('quick') ? 8 : 0) + m.level * 2 - Math.round(gearWeight(weapon, m.armor && m.armor.base, m.helmet && m.helmet.base, m.shield && m.shield.base) / 2),
     weapon, shield: m.shield ? m.shield.base : null, perks: m.perks.slice(), traits: m.traits.slice(),
     friends: Object.keys(bonds).filter(k => bonds[k] >= 30).map(k => 'm' + k),
     doll: mercDoll(m), abil: abilitiesFor(weapon, m.shield, m.perks), st: {}, xp: 0, kills: 0, hits: 0,
@@ -108,6 +120,7 @@ function unitFromTroop(key, team, faction, extra) {
     hp: 0, mhp: rangeVal(T.hp), melee: rangeVal(T.melee), ranged: rangeVal(T.ranged), def: rangeVal(T.def), resolve: T.resolve,
     move: T.move || 4, armor: ITEMS[armor].armor, helm: ITEMS[helmet].armor, shieldDef: shield ? ITEMS[shield].def : 0,
     mfat: (T.kind === 'human' ? 100 : 120) - gearWeight(weapon, armor, helmet, shield), fat: 0,
+    init: (T.kind === 'wolf' ? 120 : T.kind === 'orc' ? 86 : 96) - Math.round(gearWeight(weapon, armor, helmet, shield) / 2) + U.ri(-4, 4),
     weapon, shield, perks: [], traits: [], friends: [], doll, abil: abilitiesFor(weapon, shield, []), st: {}, xp: 0, kills: 0, hits: 0,
   };
   Object.assign(u, extra || {});
@@ -120,13 +133,14 @@ function unitFromRival(r) {
   const armor = L >= 4 ? 'scale' : L >= 2 ? 'mail' : 'gambeson';
   const helmet = L >= 5 ? 'greathelm' : L >= 3 ? 'kettle' : 'cap';
   const shield = ITEMS[weapon].twoHand ? null : L >= 3 ? 'kite' : 'buckler';
-  const u = unitFromTroop('bandit_raider', 'E', 'bandits');
+  const tmpl = r.faction ? FACTIONS[r.faction].troops[0][0] : 'bandit_raider';
+  const u = unitFromTroop(tmpl, 'E', r.faction || 'bandits');
   Object.assign(u, {
-    name: r.name.split(' ')[0], full: `${r.name}, ${rivalTitle(r)}`, rivalId: r.id, leader: true,
+    name: r.name.split(' ').slice(0, r.faction ? 2 : 1).join(' '), full: `${r.name}, ${rivalTitle(r)}`, rivalId: r.id, leader: true,
     mhp: 66 + L * 7, melee: 62 + L * 3, def: 6 + L, resolve: 60 + L * 4, weapon, shield, armor: ITEMS[armor].armor + Math.floor(L / 2), helm: ITEMS[helmet].armor, shieldDef: shield ? ITEMS[shield].def : 0,
     mfat: 110 - gearWeight(weapon, armor, helmet, shield), abil: abilitiesFor(weapon, shield, L >= 3 ? ['rally'] : []),
   });
-  u.doll = Object.assign({}, r.look, { weapon, armor, helmet, shield, kind: 'human', look: 'bandit', tabard: '#3a2f28' });
+  u.doll = Object.assign({}, r.look, { weapon, armor, helmet, shield, kind: r.look.kind || 'human', look: r.faction ? TROOPS[tmpl].look : 'bandit', tabard: r.faction ? FACTIONS[r.faction].color : '#3a2f28' });
   u.hp = u.mhp;
   return u;
 }
@@ -162,7 +176,9 @@ Battle.start = function (opts) {
     const siegeTown = p.state === 'siege' && G.towns.find(t => t.siege && t.siege.by === p.id);
     let terrain = terrainAt(p.x, p.y);
     if (onRoad(p.x, p.y)) terrain = 'road';
-    if (siegeTown) terrain = 'siege';
+    if (siegeTown || p.kind === 'garrison') terrain = 'siege';
+    else if (nearSea(p)) terrain = 'coast';
+    else if ((G.ruins || []).some(r => U.dist(r, p) < 55)) terrain = 'ruins';
     const B = Battle.B = {
       w, h, tiles: genBattleMap(terrain, w, h), terrain, units: [], round: 1, phase: 'D', sel: null, abil: null, busy: false,
       floaters: [], fx: [], log: [], party: p, resolve, over: false, hover: null, initial: { P: 0, E: 0 }, lost: { P: 0, E: 0 },
@@ -177,11 +193,12 @@ Battle.start = function (opts) {
     if (squad.some(m => m.perks.includes('inspiring'))) for (const u of B.units) u.resolve += 6;
     // enemies
     const foes = enemyUnitsFor(p);
-    const fx = siegeTown ? w - 6 : w - 2;
+    const assault = p.kind === 'garrison';
+    const fx = assault ? w - 2 : siegeTown ? w - 6 : w - 2;
     const fy = spread(foes.length, h);
     foes.forEach((u, i) => {
       u.x = fx + (foes.length > 6 && i % 2 ? 1 : 0);
-      if (!siegeTown && foes.length > 6 && i % 2) u.x = w - 1;
+      if ((!siegeTown || assault) && foes.length > 6 && i % 2) u.x = w - 1;
       u.y = fy[i]; u.ang = Math.PI;
       if (u.leader) u.x = siegeTown ? fx + 1 : w - 1;
       place(u);
@@ -286,7 +303,7 @@ function lineBlocked(a, b) {
     const e2 = 2 * err; if (e2 > -dy) { err -= dy; x0 += sx; } if (e2 < dx) { err += dx; y0 += sy; }
     if (x0 === x1 && y0 === y1) break;
     const t = tileAt(x0, y0).t;
-    if (t === 'rock' || t === 'wall') return true;
+    if (t === 'rock' || t === 'wall' || t === 'ruin') return true;
   }
   return false;
 }
@@ -467,6 +484,8 @@ async function attack(att, def, abil, opt) {
 async function down(u, by) {
   const B = Battle.B;
   u.hp = 0;
+  u.killDir = by ? { dx: u.x - by.x, dy: u.y - by.y } : { dx: u.team === 'E' ? 1 : -1, dy: 0 };
+  if (u.team === 'E' && !u.leader && u.kind === 'human' && u.troop && !u.troop.startsWith('hollow') && U.chance(0.35)) u.wounded = true;
   if (by) { by.kills++; by.xp += 25; }
   if (u.leader && U.chance(0.4)) {
     u.gone = true; u.fled = true;
@@ -542,56 +561,75 @@ async function useSelf(u, abil) {
   return true;
 }
 
-/* ---------- Turn flow ---------- */
+/* ---------- Turn flow: one initiative queue for every unit on the field ---------- */
 function beginBattle() {
   const B = Battle.B;
   if (B.phase !== 'D') return;
   B.tactician = live('P').some(u => u.perks.includes('tactician'));
   blog('The lines close.');
-  startPlayerPhase();
+  startRound();
 }
 function refreshUnit(u) {
   u.st.riposte = u.st.spearwall = u.st.shieldwall = u.st.indomitable = u.st.rushed = u.st.rushUsed = false;
   u.fat = Math.max(0, u.fat - 15);
 }
-function startPlayerPhase() {
+const initScore = u => (u.init || 95) - u.fat * 0.25 + Math.random() * 8;
+function startRound() {
   const B = Battle.B;
-  B.phase = 'P';
-  for (const u of live()) if (u.team === 'P') {
-    u.moved = false; u.acted = false;
-    refreshUnit(u);
-    if (u.st.stunned) { u.st.stunned = false; u.acted = true; u.moved = true; floater(u, 'Stunned', '#9ad0ff'); }
+  for (const u of live()) { if (u.st.wavering) u.st.wavering--; u.st.rallied = false; u.waited = false; u.done = false; }
+  B.queue = live().map(u => ({ u, s: initScore(u) })).sort((a, b) => b.s - a.s).map(o => o.u);
+  B.qi = 0;
+  BattleUI.banner(`Round ${B.round}`);
+  nextTurn();
+}
+async function nextTurn() {
+  const B = Battle.B;
+  if (B.over) return;
+  while (B.qi < B.queue.length && B.queue[B.qi].gone) B.qi++;
+  if (B.qi >= B.queue.length) { B.round++; startRound(); return; }
+  const u = B.queue[B.qi];
+  B.active = u;
+  if (u.turnRound !== B.round) { refreshUnit(u); u.turnRound = B.round; u.moved = false; u.acted = false; }
+  if (u.st.stunned) {
+    u.st.stunned = false; u.done = true; floater(u, 'Stunned', '#9ad0ff');
+    BattleUI.refresh(); await U.sleep(Battle.fast ? 60 : 380);
+    B.qi++; nextTurn(); return;
   }
-  for (const u of live()) { if (u.st.wavering) u.st.wavering--; u.st.rallied = false; }
-  BattleUI.banner(`Round ${B.round}: your move`);
-  B.sel = null; B.abil = null;
-  selectNext();
+  if (u.team === 'P' && !B.auto) {
+    B.phase = 'P'; B.busy = false; B.sel = u; B.abil = null; B.reach = reachable(u);
+    BattleUI.refresh();
+    return;
+  }
+  B.phase = 'AI'; B.sel = u; B.reach = null; B.busy = true;
   BattleUI.refresh();
+  await aiAct(u);
+  u.st.pinned = false; u.done = true; u.acted = true;
+  B.busy = false;
+  if (checkEnd()) return;
+  await U.sleep(Battle.fast ? 40 : 170);
+  B.qi++;
+  nextTurn();
 }
-function selectNext() {
-  const B = Battle.B;
-  const ready = live('P').filter(u => !u.acted);
-  if (!ready.length) { B.sel = null; BattleUI.refresh(); return; }
-  const cur = ready.indexOf(B.sel);
-  B.sel = ready[(cur + 1) % ready.length];
-  B.abil = null;
-  B.reach = reachable(B.sel);
-  BattleUI.refresh();
+/* Wait: step to the back of this round's queue (once per round, before moving). */
+function waitUnit() {
+  const B = Battle.B, u = B.active;
+  if (!u || B.busy || B.phase !== 'P' || B.over) return;
+  if (u.waited || u.moved || u.acted) { BattleUI.flashTip(u.waited ? 'Already waited this round' : 'Only before moving or acting'); return; }
+  u.waited = true;
+  B.queue.splice(B.qi, 1); B.queue.push(u);
+  floater(u, 'Waits', '#cfd6dd');
+  nextTurn();
 }
-function selectUnit(u) {
-  const B = Battle.B;
-  if (!u || u.team !== 'P' || (u.acted && B.phase === 'P')) return;
-  B.sel = u; B.abil = null; B.reach = B.phase === 'P' ? reachable(u) : null;
-  BattleUI.refresh();
-}
+const selectNext = waitUnit;
+function selectUnit(u) { const B = Battle.B; if (B.phase === 'D' && u && u.team === 'P') { B.sel = u; BattleUI.refresh(); } }
 function finishUnit(u) {
-  u.acted = true; u.moved = true;
+  u.acted = true; u.moved = true; u.done = true;
   if (u.st.pinned) u.st.pinned = false;
   if (checkEnd()) return;
   const B = Battle.B;
-  if (B.sel === u) selectNext();
-  else BattleUI.refresh();
+  if (B.active === u) { B.qi++; nextTurn(); } else BattleUI.refresh();
 }
+function advanceAfterLoss() { const B = Battle.B; if (!checkEnd()) { B.qi++; nextTurn(); } }
 
 function deployClick(tx, ty) {
   const B = Battle.B;
@@ -615,9 +653,9 @@ async function playerClick(tx, ty) {
   if (B.phase === 'D') { deployClick(tx, ty); return; }
   if (B.phase !== 'P') return;
   const clicked = unitAt(tx, ty);
-  const u = B.sel;
-  if (clicked && clicked.team === 'P' && clicked !== u && !clicked.acted) { selectUnit(clicked); return; }
-  if (!u) { if (clicked && clicked.team === 'P') selectUnit(clicked); return; }
+  const u = B.active;
+  if (!u || u.team !== 'P') return;
+  if (clicked && clicked.team === 'P' && clicked !== u) { BattleUI.flashTip(`${clicked.name} acts later (initiative)`); return; }
   const primary = u.abil.find(a => ABILITIES[a].target === 'enemy' && !ABILITIES[a].needStill) || u.abil[0];
   const abil = B.abil && ABILITIES[B.abil].target === 'enemy' ? B.abil : primary;
   if (clicked && isFoe(u, clicked)) {
@@ -626,7 +664,7 @@ async function playerClick(tx, ty) {
       B.busy = true; BattleUI.refresh();
       await attack(u, clicked, abil);
       B.busy = false;
-      if (u.gone) { if (!checkEnd()) selectNext(); return; }
+      if (u.gone) { advanceAfterLoss(); return; }
       if (u.st.rushed && !u.st.rushUsed) { u.st.rushUsed = true; u.moved = true; B.reach = reachable(u); if (!checkEnd()) BattleUI.refresh(); return; }
       finishUnit(u);
       return;
@@ -640,7 +678,7 @@ async function playerClick(tx, ty) {
         await moveUnit(u, pathTo(B.reach, best.x, best.y));
         if (!u.gone && canTarget(u, clicked, abil)) await attack(u, clicked, abil);
         B.busy = false;
-        if (!u.gone) finishUnit(u); else { checkEnd() || selectNext(); }
+        if (!u.gone) finishUnit(u); else advanceAfterLoss();
         return;
       }
     }
@@ -652,7 +690,7 @@ async function playerClick(tx, ty) {
     B.busy = true; BattleUI.refresh();
     await moveUnit(u, pathTo(B.reach, tx, ty));
     B.busy = false;
-    if (u.gone) { if (!checkEnd()) selectNext(); return; }
+    if (u.gone) { advanceAfterLoss(); return; }
     B.reach = reachable(u);
     const canAct = u.abil.some(a => ABILITIES[a].target === 'self' && a !== 'sweep' && canAfford(u, a)) || foesOf(u).some(f => u.abil.some(a => canTarget(u, f, a)));
     if (!canAct) finishUnit(u); else BattleUI.refresh();
@@ -661,44 +699,39 @@ async function playerClick(tx, ty) {
 }
 
 async function playerAbility(abil) {
-  const B = Battle.B, u = B.sel;
-  if (!u || B.busy || B.phase !== 'P' || B.over) return;
+  const B = Battle.B, u = B.active;
+  if (!u || u.team !== 'P' || B.busy || B.phase !== 'P' || B.over) return;
   if (!canAfford(u, abil)) { BattleUI.flashTip('Too exhausted'); return; }
   if (ABILITIES[abil].target === 'self') {
     if (abil === 'sweep' && !adjFoes(u).length) { BattleUI.flashTip('No enemies adjacent'); return; }
     B.busy = true; BattleUI.refresh();
     await useSelf(u, abil);
     B.busy = false;
-    if (!u.gone) finishUnit(u); else if (!checkEnd()) selectNext();
+    if (!u.gone) finishUnit(u); else advanceAfterLoss();
   } else {
     if (ABILITIES[abil].needStill && u.moved && !u.perks.includes('quickdraw')) { BattleUI.flashTip('Only before moving'); return; }
     B.abil = B.abil === abil ? null : abil; BattleUI.refresh();
   }
 }
 
-async function endPlayerTurn() {
+/* End turn ends the active soldier's turn (Hold). */
+function endPlayerTurn() {
   const B = Battle.B;
   if (B.phase === 'D') { beginBattle(); return; }
-  if (B.busy || B.over || B.phase !== 'P') return;
-  B.phase = 'AI'; B.sel = null; B.abil = null; B.busy = true;
-  for (const u of live('P')) if (u.st.pinned) u.st.pinned = false;
+  if (B.busy || B.over || B.phase !== 'P' || !B.active) return;
+  finishUnit(B.active);
+}
+function toggleAuto() {
+  const B = Battle.B; B.auto = !B.auto;
+  if (B.auto && B.phase === 'P' && !B.busy && B.active && B.active.team === 'P') { const u = B.active; u.turnRound = B.round; nextTurnAI(u); }
   BattleUI.refresh();
-  for (const team of ['A', 'E']) {
-    const us = live(team);
-    if (us.length) BattleUI.banner(team === 'A' ? 'Allies advance' : 'Enemy turn');
-    for (const u of us) {
-      if (u.gone || B.over) continue;
-      refreshUnit(u);
-      u.moved = false; u.acted = false;
-      await aiAct(u);
-      u.st.pinned = false;
-      if (checkEnd()) { B.busy = false; return; }
-      await U.sleep(Battle.fast ? 40 : 140);
-    }
-  }
-  B.busy = false;
-  B.round++;
-  startPlayerPhase();
+}
+async function nextTurnAI(u) {
+  const B = Battle.B;
+  B.phase = 'AI'; B.busy = true; BattleUI.refresh();
+  await aiAct(u); u.done = true; u.acted = true; B.busy = false;
+  if (checkEnd()) return;
+  B.qi++; nextTurn();
 }
 
 function checkEnd() {
@@ -822,8 +855,14 @@ function endBattle(victory, retreated) {
     partyId: p.id, partyName: partyLabel(p), partyKind: p.kind, faction: p.faction, victory, retreated: !!retreated,
     kills: B.lost.E, terrain: B.terrain, siegeOf: null, rivals: B.rivals, round: B.round,
     units: B.units.filter(u => u.team === 'P').map(u => ({ ref: u.ref, hp: Math.max(0, u.hp), downed: !!u.downed, xp: u.xp, kills: u.kills, leftBehind: !victory && !!u.downed, x: u.x, y: u.y })),
-    slain: B.units.filter(u => u.team === 'E' && u.dead), allyName: B.allyName, place: regionName(p), siege: B.siege,
+    slain: B.units.filter(u => u.team === 'E' && u.dead),
+    prisoners: victory ? B.units.filter(u => u.team === 'E' && u.dead && u.wounded).map(u => ({ troop: u.troop, name: u.name })) : [], allyName: B.allyName, place: regionName(p), siege: B.siege,
   };
   hook('onEnd', victory);
   BattleUI.showEnd(victory, retreated, () => { BattleUI.close(); B.resolve(res); });
+}
+
+function nearSea(p) {
+  for (let a = 0; a < 8; a++) if (isSea(p.x + Math.cos(a * 0.785) * 55, p.y + Math.sin(a * 0.785) * 55)) return true;
+  return false;
 }

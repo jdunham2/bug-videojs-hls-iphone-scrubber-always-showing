@@ -15,14 +15,16 @@ const BattleUI = {
     cv.addEventListener('mousemove', e => { const t = tileFromEvent(e); if (Battle.B) { Battle.B.hover = t; this.tooltip(t); } });
     cv.addEventListener('mouseleave', () => { if (Battle.B) Battle.B.hover = null; document.getElementById('btTip').hidden = true; });
     document.getElementById('btEnd').onclick = () => endPlayerTurn();
-    document.getElementById('btNext').onclick = () => { if (!Battle.B.busy) selectNext(); };
-    document.getElementById('btSkip').onclick = () => { const B = Battle.B; if (B.sel && !B.busy && B.phase === 'P') finishUnit(B.sel); };
+    document.getElementById('btNext').onclick = () => waitUnit();
+    document.getElementById('btSkip').onclick = () => endPlayerTurn();
+    document.getElementById('btAuto').onclick = () => toggleAuto();
+    document.getElementById('btFree').onclick = e => { BT3.free = !BT3.free; e.currentTarget.setAttribute('aria-pressed', BT3.free); if (!BT3.free) BT3.resetFree(); };
     document.getElementById('btRetreat').onclick = () => UI.confirm('Retreat from the field?', 'Every soldier next to an enemy takes a parting blow, and anyone already down is left behind.', 'Retreat', () => retreat());
     document.getElementById('btFast').onclick = e => { Battle.fast = !Battle.fast; e.currentTarget.setAttribute('aria-pressed', Battle.fast); };
     window.addEventListener('keydown', e => {
       if (!Battle.B || Battle.B.over || document.getElementById('battle').hidden || !document.getElementById('modal').hidden) return;
       if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); endPlayerTurn(); }
-      else if (e.key === 'Tab') { e.preventDefault(); if (!Battle.B.busy) selectNext(); }
+      else if (e.key === 'Tab' || e.key === 'w' && !BT3.free) { e.preventDefault(); waitUnit(); }
       else if (e.key === 'Escape') { Battle.B.abil = null; this.refresh(); }
       else if (/^[1-5]$/.test(e.key) && Battle.B.sel) { const a = Battle.B.sel.abil[+e.key - 1]; if (a) playerAbility(a); }
     });
@@ -39,6 +41,7 @@ const BattleUI = {
     document.getElementById('bt3').hidden = !this.three;
     document.getElementById('bt3hud').hidden = !this.three;
     document.getElementById('btRotL').hidden = !this.three; document.getElementById('btRotR').hidden = !this.three;
+    document.getElementById('btFree').hidden = !this.three;
     if (this.three) { BT3.resize(); BT3.build(B); }
     document.getElementById('btTitle').textContent = partyLabel(B.party);
     document.getElementById('btTerrain').textContent = TERRAIN_NAMES[B.terrain];
@@ -151,7 +154,7 @@ const BattleUI = {
     const B = Battle.B;
     const X = (o.px + .5) * T, Y = (o.py + .5) * T;
     const ring = o.team === 'P' ? PLAYER_COLOR : o.team === 'A' ? '#6fa8ff' : '#e0554a';
-    ctx.globalAlpha = o.team === 'P' && o.acted && B.phase === 'P' ? 0.55 : 1;
+    ctx.globalAlpha = o.done ? 0.6 : 1;
     ctx.strokeStyle = ring; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.ellipse(X, Y + T * .34, T * .34, T * .12, 0, 0, Math.PI * 2); ctx.stroke();
     if (o.leader) { ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(X, Y + T * .34, T * .42, T * .16, 0, 0, Math.PI * 2); ctx.stroke(); }
@@ -209,6 +212,8 @@ const BattleUI = {
     document.getElementById('btRound').textContent = `Round ${B.round}`;
     document.getElementById('btCount').textContent = `${live('P').length + live('A').length} vs ${live('E').length}`;
     const u = B.sel, card = document.getElementById('btUnit'), ab = document.getElementById('btAbils');
+    this.renderQueue();
+    document.getElementById('btAuto').setAttribute('aria-pressed', !!B.auto);
     const deploy = B.phase === 'D';
     const myTurn = (B.phase === 'P' || deploy) && !B.busy && !B.over;
     document.getElementById('btEnd').disabled = !myTurn;
@@ -221,10 +226,11 @@ const BattleUI = {
       ab.innerHTML = '';
       return;
     }
-    document.getElementById('btNext').disabled = !myTurn;
+    document.getElementById('btNext').disabled = !myTurn || !u || u.waited || u.moved || u.acted;
     document.getElementById('btSkip').disabled = !myTurn || !u;
-    if (!u) {
-      card.innerHTML = B.phase === 'P' ? '<div class="bt-idle">All soldiers have acted. End the turn.</div>' : '<div class="bt-idle">The enemy is moving…</div>';
+    if (!u) { card.innerHTML = '<div class="bt-idle">…</div>'; ab.innerHTML = ''; return; }
+    if (B.phase !== 'P') {
+      card.innerHTML = `${portraitImg(u.doll, 52, 'pt bt-pt')}<div class="bt-info"><b>${U.esc(u.full)}</b><span class="dim sm">${u.team === 'E' ? 'Enemy' : u.team === 'A' ? 'Ally' : 'Your soldier (auto)'} is acting…</span></div>`;
       ab.innerHTML = '';
       return;
     }
@@ -241,6 +247,12 @@ const BattleUI = {
     ab.querySelectorAll('button').forEach(b => b.onclick = () => playerAbility(b.dataset.a));
   },
 
+  renderQueue() {
+    const B = Battle.B, el = document.getElementById('btQueue');
+    if (!B.queue || B.phase === 'D') { el.innerHTML = '<span class="dim sm">Initiative is rolled when the battle begins.</span>'; return; }
+    const q = B.queue.slice(B.qi).filter(u => !u.gone);
+    el.innerHTML = q.map((u, i) => `<span class="q q-${u.team}${i === 0 ? ' now' : ''}" title="${U.esc(u.full)} (initiative ${u.init})">${portraitImg(u.doll, 32, 'pt')}</span>`).join('') + '<span class="q-next dim sm">next round</span>';
+  },
   renderLog() {
     const B = Battle.B;
     document.getElementById('btLog').innerHTML = B.log.slice(0, 6).map((l, i) => `<div style="opacity:${1 - i * 0.14}">${U.esc(l)}</div>`).join('');

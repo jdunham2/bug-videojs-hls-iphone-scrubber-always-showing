@@ -6,13 +6,15 @@ const SKINS = ['#f1c9a5', '#e3b088', '#c98e62', '#9e6c47', '#6f4b31'];
 const HAIRS = ['#2a1d14', '#5a3a22', '#8a5a2b', '#c9a15a', '#d8d0c0', '#7a2e1c', '#141414'];
 const ORC_SKINS = ['#6f8f4a', '#5d7d3e', '#7d8f55', '#64744a'];
 const PLAYER_COLOR = '#5fc4a6';
-const LOOK_TABARD = { player: PLAYER_COLOR, valcrest: '#4f7fd0', guild: '#d9a83a', blackmaw: '#b33a2c', bandit: null, militia: '#8a8f7a', wolf: null };
+const LOOK_TABARD = { player: PLAYER_COLOR, valcrest: '#4f7fd0', guild: '#d9a83a', blackmaw: '#b33a2c', redtide: '#8d5ad0', paleflame: '#ece6d4', hollow: null, bandit: null, militia: '#8a8f7a', wolf: null };
 
 const ARMOR_COL = { rags: '#86704f', gambeson: '#c7b089', mail: '#8f969e', scale: '#a98a4f', scraps: '#6a6460', hide: '#7a6247' };
 
 function newLook(kind, look) {
   if (kind === 'orc') return { kind, look, skin: U.pick(ORC_SKINS), hair: '#1a1a14', beard: false, style: U.ri(0, 2) };
   if (kind === 'wolf') return { kind, look, skin: U.pick(['#6d6a66', '#57524c', '#8a8379', '#3e3a36']) };
+  if (look === 'hollow') return { kind, look, skin: U.pick(['#9aa596', '#8a9486', '#a8ad9c']), hair: '#3a3a34', beard: false, style: 0 };
+  if (look === 'redtide') return { kind, look, skin: U.pick(SKINS), hair: U.pick(HAIRS), beard: U.chance(0.6), style: U.ri(0, 3), band: U.chance(0.5) };
   return { kind, look, skin: U.pick(SKINS), hair: U.pick(HAIRS), beard: U.chance(0.45), style: U.ri(0, 3), band: look === 'bandit' && U.chance(0.5) };
 }
 

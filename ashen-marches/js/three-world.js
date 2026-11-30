@@ -16,13 +16,13 @@ const OW3 = {
       this.cv = document.getElementById('map3');
       this.r = new THREE.WebGLRenderer({ canvas: this.cv, antialias: true });
     } catch (e) { console.warn('WebGL unavailable', e); return (this.on = false); }
-    this.r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.r.setPixelRatio(Prefs.perf ? 1 : Math.min(2, window.devicePixelRatio || 1));
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#1a1510');
     this.camera = new THREE.PerspectiveCamera(42, 1, 1, 4000);
-    this.scene.add(new THREE.HemisphereLight(0xfff0d8, 0x3a3222, 0.7));
-    const sun = new THREE.DirectionalLight(0xffe2b8, 0.75); sun.position.set(-400, 700, 300); this.scene.add(sun);
-    this.uni = { uPlayer: { value: new THREE.Vector2(250, 380) }, uVision: { value: VISION }, uLight: { value: new THREE.Vector3(-0.45, 0.8, 0.35).normalize() }, uFog: { value: new THREE.Color('#1a1510') } };
+    this.hemi = new THREE.HemisphereLight(0xfff0d8, 0x3a3222, 0.7); this.scene.add(this.hemi);
+    const sun = new THREE.DirectionalLight(0xffe2b8, 0.75); sun.position.set(-400, 700, 300); this.scene.add(sun); this.sun = sun;
+    this.uni = { uDay: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) }, uPlayer: { value: new THREE.Vector2(250, 380) }, uVision: { value: VISION }, uLight: { value: new THREE.Vector3(-0.45, 0.8, 0.35).normalize() }, uFog: { value: new THREE.Color('#1a1510') } };
     this.ray = new THREE.Raycaster();
     this.labelBox = document.getElementById('labels3');
     document.getElementById('map').hidden = true;
@@ -46,7 +46,7 @@ const OW3 = {
         ptrs.set(e.pointerId, p);
         if (ptrs.size === 2) {
           const [a, b] = [...ptrs.values()], d = Math.hypot(a.sx - b.sx, a.sy - b.sy);
-          if (pinch) this.cam.zoom = U.clamp(this.cam.zoom * d / pinch, 1, 6);
+          if (pinch) this.cam.zoom = U.clamp(this.cam.zoom * d / pinch, 0.6, 6);
           pinch = d; if (drag) drag.moved = true; return;
         }
         if (drag) {
@@ -86,7 +86,7 @@ const OW3 = {
       if (e.key === 'e' || e.key === 'E') this.rotate(1);
     });
   },
-  zoomBy(f) { this.cam.zoom = U.clamp(this.cam.zoom * f, 1, 6); },
+  zoomBy(f) { this.cam.zoom = U.clamp(this.cam.zoom * f, 0.6, 6); },
   rotate(dir) { this.cam.tyaw += dir * Math.PI / 4; },
   home() { this.cam.follow = true; if (this.cam.zoom < 2) this.cam.zoom = 2.6; },
   dist() { return 1250 / this.cam.zoom; },
@@ -125,6 +125,7 @@ const OW3 = {
       const d = Math.hypot(s.x - sx, s.y - sy);
       if (s.vis && d < td) { td = d; bt = t; }
     }
+    if (!bp && !bt && G.keepSite && !G.keepSite.bought) { const s = this.project(G.keepSite.x, this.heightAt(G.keepSite.x, G.keepSite.y) + 8, G.keepSite.y); if (s.vis && Math.hypot(s.x - sx, s.y - sy) < 34) return { site: true }; }
     // a friendly party loitering in a town shouldn't steal the click; hostiles near you should
     if (bp && bt && !(hostile(bp.faction, 'player') && pd + 6 < td)) return { town: bt };
     if (bp) return { party: bp };
@@ -133,13 +134,14 @@ const OW3 = {
 
   /* ---------- terrain ---------- */
   hRaw(x, y) {
+    if (isSea(x, y)) return -16;
     const e = elevAt(x, y);
     let h = (e - 0.45) * 40;
     if (e > 0.62) h += (e - 0.62) * 230;
     if (e > 0.72) h += (e - 0.72) * 520;
     const m = moistAt(x, y);
     if (m > 0.6 && e < 0.5) h -= 3;
-    return Math.max(-6, h) * 0.85;
+    return Math.min(95, Math.max(-2, h)) * 0.85;
   },
   heightAt(x, y) {
     const g = this.grid; if (!g) return 0;
@@ -162,7 +164,7 @@ const OW3 = {
     const geo = new THREE.PlaneGeometry(WORLD_W, WORLD_H, nx - 1, ny - 1);
     geo.rotateX(-Math.PI / 2); geo.translate(WORLD_W / 2, 0, WORLD_H / 2);
     const pos = geo.attributes.position, cols = new Float32Array(pos.count * 3);
-    const COL = { plains: [0.49, 0.55, 0.31], forest: [0.27, 0.38, 0.2], hills: [0.55, 0.5, 0.33], swamp: [0.3, 0.36, 0.28], mountain: [0.45, 0.42, 0.39] };
+    const COL = { sea: [0.18, 0.28, 0.33], plains: [0.49, 0.55, 0.31], forest: [0.27, 0.38, 0.2], hills: [0.55, 0.5, 0.33], swamp: [0.3, 0.36, 0.28], mountain: [0.45, 0.42, 0.39] };
     const nz = makeNoise(G.seed + 99);
     for (let k = 0; k < pos.count; k++) {
       const x = pos.getX(k), z = pos.getZ(k);
@@ -183,11 +185,12 @@ const OW3 = {
       uniforms: Object.assign({ uFogNear: { value: 900 }, uFogFar: { value: 2600 } }, this.uni),
       vertexShader: `attribute vec3 tcol; varying vec3 vCol; varying vec3 vN; varying vec3 vW;
         void main(){ vCol=tcol; vN=normal; vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `uniform vec3 uLight; uniform vec2 uPlayer; uniform float uVision; uniform vec3 uFog; uniform float uFogNear; uniform float uFogFar;
+      fragmentShader: `uniform float uDay; uniform vec3 uTint; uniform vec3 uLight; uniform vec2 uPlayer; uniform float uVision; uniform vec3 uFog; uniform float uFogNear; uniform float uFogFar;
         varying vec3 vCol; varying vec3 vN; varying vec3 vW;
         void main(){
           float d=max(dot(normalize(vN),uLight),0.0);
           vec3 c=vCol*(0.42+0.7*d);
+          c*=mix(vec3(0.36,0.4,0.58),uTint,uDay);
           float pd=distance(vW.xz,uPlayer);
           c*=mix(0.5,1.0,smoothstep(uVision+10.0,uVision-10.0,pd));
           c=mix(c,vec3(1.0,0.92,0.72),(1.0-smoothstep(0.0,2.2,abs(pd-uVision)))*0.35);
@@ -200,8 +203,13 @@ const OW3 = {
     // map edge skirt so the board reads as a tabletop
     const edge = new THREE.Mesh(new THREE.BoxGeometry(WORLD_W + 30, 30, WORLD_H + 30), M3.mat('#2a2117'));
     edge.position.set(WORLD_W / 2, -22, WORLD_H / 2); this.root.add(edge);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_W, WORLD_H, 1, 1), this.visionify(new THREE.MeshLambertMaterial({ color: '#2d5f7a', transparent: true, opacity: 0.88 })));
+    water.rotation.x = -Math.PI / 2; water.position.set(WORLD_W / 2, -3, WORLD_H / 2); this.root.add(water);
     this.buildRoads();
     this.buildForests();
+    for (const r of G.ruins || []) this.root.add(this.ruinModel(r.x, r.y, 1));
+    if (G.keepSite && !G.keepSite.bought) { this.siteModel = this.ruinModel(G.keepSite.x, G.keepSite.y, 1.4, true); this.root.add(this.siteModel); this.siteLabel = document.createElement('div'); this.siteLabel.className = 'tl3 site'; this.siteLabel.textContent = 'Ruined watchtower · for sale'; this.labelBox.appendChild(this.siteLabel); }
+    this.rain = this.buildRain(); this.scene.add(this.rain);
     for (const t of G.towns) this.towns[t.id] = this.buildTown(t);
     this.dest = new THREE.Mesh(new THREE.TorusGeometry(4, 0.8, 6, 20), M3.mat('#f2d68a', { basic: true }));
     this.dest.rotation.x = -Math.PI / 2; this.root.add(this.dest);
@@ -213,22 +221,26 @@ const OW3 = {
   visionify(mat) {
     const uni = this.uni;
     mat.onBeforeCompile = sh => {
-      sh.uniforms.uPlayer = uni.uPlayer; sh.uniforms.uVision = uni.uVision;
+      sh.uniforms.uPlayer = uni.uPlayer; sh.uniforms.uVision = uni.uVision; sh.uniforms.uDay = uni.uDay; sh.uniforms.uTint = uni.uTint;
       sh.vertexShader = 'varying vec3 vVisW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         #ifdef USE_INSTANCING
           vVisW = (modelMatrix * instanceMatrix * vec4(transformed,1.0)).xyz;
         #else
           vVisW = (modelMatrix * vec4(transformed,1.0)).xyz;
         #endif`);
-      sh.fragmentShader = 'uniform vec2 uPlayer; uniform float uVision; varying vec3 vVisW;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      sh.fragmentShader = 'uniform vec2 uPlayer; uniform float uVision; uniform float uDay; uniform vec3 uTint; varying vec3 vVisW;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        gl_FragColor.rgb *= mix(vec3(0.4,0.44,0.6), uTint, uDay);
         gl_FragColor.rgb *= mix(0.5, 1.0, smoothstep(uVision+10.0, uVision-10.0, distance(vVisW.xz, uPlayer)));`);
     };
     return mat;
   },
   buildRoads() {
-    const mat = this.visionify(new THREE.MeshLambertMaterial({ color: '#b59a66' }));
-    for (const [a, b] of G.roads) {
-      const A = G.towns[a], B = G.towns[b];
+    if (this.roadGroup) this.root.remove(this.roadGroup);
+    this.roadGroup = new THREE.Group(); this.root.add(this.roadGroup);
+    const mat = this._roadMat || (this._roadMat = this.visionify(new THREE.MeshLambertMaterial({ color: '#b59a66', side: THREE.DoubleSide })));
+    const segs = [];
+    for (const path of G.roadPaths || []) for (let i = 0; i < path.length - 1; i++) segs.push([path[i], path[i + 1]]);
+    for (const [A, B] of segs) {
       const L = U.dist(A, B), n = Math.max(2, Math.ceil(L / 6));
       const dx = (B.x - A.x) / L, dy = (B.y - A.y) / L, px = -dy * 3.2, py = dx * 3.2;
       const verts = [], idx = [];
@@ -239,7 +251,7 @@ const OW3 = {
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new THREE.Mesh(g, mat); m.material.side = THREE.DoubleSide; this.root.add(m);
+      this.roadGroup.add(new THREE.Mesh(g, mat));
     }
   },
   buildForests() {
@@ -247,6 +259,7 @@ const OW3 = {
     for (let y = 6; y < WORLD_H; y += 11) for (let x = 6; x < WORLD_W; x += 11) {
       const jx = x + (rng() - 0.5) * 9, jy = y + (rng() - 0.5) * 9, t = terrainAt(jx, jy);
       if (G.towns.some(tt => Math.hypot(tt.x - jx, tt.y - jy) < 26) || onRoad(jx, jy)) continue;
+      if (Prefs.perf && rng() < 0.45) continue;
       if (t === 'forest' && rng() < 0.9) trees.push([jx, jy, 0.8 + rng() * 0.6, rng()]);
       else if (t === 'plains' && rng() < 0.04) trees.push([jx, jy, 0.7 + rng() * 0.4, rng()]);
       else if (t === 'swamp' && rng() < 0.18) trees.push([jx, jy, 0.6 + rng() * 0.3, 2]);
@@ -278,7 +291,15 @@ const OW3 = {
     const add = (geo, mat, x, y, z, ry) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); if (ry) o.rotation.y = ry; g.add(o); return o; };
     const house = (x, z, s, ry) => { add(new THREE.BoxGeometry(6 * s, 5 * s, 5 * s), stone, x, 2.5 * s, z, ry); const r = add(new THREE.ConeGeometry(5 * s, 4 * s, 4), roof, x, 7 * s, z, (ry || 0) + Math.PI / 4); return r; };
     let top = 12;
-    if (t.kind === 'city') {
+    if (t.kind === 'keep') {
+      const K = t.keep || {};
+      add(new THREE.CylinderGeometry(5, 6, 20, 8), stone, 0, 10, 0); add(new THREE.ConeGeometry(6.5, 7, 8), roof, 0, 23.5, 0);
+      if (K.walls) { for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(new THREE.BoxGeometry(10, 8, 2), stone, Math.cos(a) * 15, 4, Math.sin(a) * 15, -a + Math.PI / 2); add(new THREE.CylinderGeometry(2.4, 2.6, 11, 6), stone, Math.cos(a + 0.39) * 16, 5.5, Math.sin(a + 0.39) * 16); } }
+      if (K.barracks) house(-9, 6, 1.2, 0.3);
+      if (K.smithy) { house(8, 7, 0.9, -0.4); add(new THREE.CylinderGeometry(0.9, 1, 9, 6), stone, 10, 6, 9); }
+      if (K.yard) { const fence = V(new THREE.MeshLambertMaterial({ color: '#6d4c2c' })); for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.3, 0.3, 2.5, 4), fence, -6 + i * 2.4, 1.25, -11); }
+      top = 30;
+    } else if (t.kind === 'city') {
       for (const [x, z] of [[-11, -11], [11, -11], [-11, 11], [11, 11]]) { add(new THREE.CylinderGeometry(3, 3.4, 12, 8), stone, x, 6, z); add(new THREE.ConeGeometry(3.8, 5, 8), roof, x, 14.5, z); }
       for (const [x, z, w, d] of [[0, -11, 22, 2], [0, 11, 22, 2], [-11, 0, 2, 22], [11, 0, 2, 22]]) add(new THREE.BoxGeometry(w, 7, d), stone, x, 3.5, z);
       add(new THREE.BoxGeometry(9, 16, 9), stone, 0, 8, 0); add(new THREE.ConeGeometry(7, 7, 4), roof, 0, 19.5, 0, Math.PI / 4);
@@ -296,6 +317,9 @@ const OW3 = {
       if (t.kind === 'port') { add(new THREE.CylinderGeometry(0.4, 0.4, 16, 5), V(new THREE.MeshLambertMaterial({ color: '#5b4632' })), 15, 8, 6); const sail = add(new THREE.PlaneGeometry(7, 9), V(new THREE.MeshLambertMaterial({ color: '#e8e2d6', side: THREE.DoubleSide })), 18, 10, 6); sail.rotation.y = Math.PI / 2; }
       add(new THREE.CylinderGeometry(1.5, 1.5, 3, 8), stone, 0, 1.5, 0);
     }
+    const lights = new THREE.Group(); g.add(lights);
+    const lm = M3.mat('#ffcf6a', { basic: true });
+    for (let i = 0; i < (t.kind === 'city' ? 9 : 5); i++) { const a = i * 2.3 + t.id, r = 4 + (i % 3) * 3.5; const lt = new THREE.Mesh(M3.box(1.1, 1.1, 1.1), lm); lt.position.set(Math.cos(a) * r, 2.5 + (i % 2) * 2, Math.sin(a) * r); lights.add(lt); }
     const ban = M3.banner(FACTIONS[t.owner].color, false, 10);
     ban.position.set(0, top - 6, 0); ban.scale.setScalar(1.6); g.add(ban);
     const fire = new THREE.Group(); g.add(fire);
@@ -304,9 +328,47 @@ const OW3 = {
     for (let i = 0; i < 4; i++) { const sp = new THREE.Mesh(M3.sph(3, 6), M3.mat('#4a4540', { basic: true, opacity: 0.5 })); smoke.add(sp); }
     this.root.add(g);
     const el = document.createElement('div'); el.className = 'tl3'; el.textContent = t.name; this.labelBox.appendChild(el);
-    return { g, ban, owner: t.owner, fire, smoke, el, top: top + 8 };
+    return { g, ban, owner: t.owner, fire, smoke, el, top: top + 8, lights };
   },
 
+  onTownAdded(t) {
+    const old = this.towns[t.id];
+    if (old) { this.root.remove(old.g); old.el.remove(); }
+    this.towns[t.id] = this.buildTown(t);
+    this.buildRoads();
+    if (this.siteModel && G.keepSite.bought) { this.root.remove(this.siteModel); this.siteModel = null; if (this.siteLabel) { this.siteLabel.remove(); this.siteLabel = null; } }
+  },
+  ruinModel(x, y, s, tower) {
+    const g = new THREE.Group(); g.position.set(x, this.heightAt(x, y), y);
+    const mat = this.visionify(new THREE.MeshLambertMaterial({ color: '#8f877a' }));
+    const rng = mulberry32((x * 13 + y * 7) | 0);
+    if (tower) { const tw = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 13, 8, 1, true), mat); tw.position.y = 6.5; g.add(tw); }
+    for (let i = 0; i < 7; i++) { const a = rng() * 6.28, r = 4 + rng() * 9; const b = new THREE.Mesh(new THREE.BoxGeometry(2 + rng() * 3, 2 + rng() * 7, 2), mat); b.position.set(Math.cos(a) * r, 1.5, Math.sin(a) * r); b.rotation.y = rng() * 3; g.add(b); }
+    g.scale.setScalar(s);
+    return g;
+  },
+  siegeModel() {
+    const g = new THREE.Group(), wood = M3.mat('#5b3e24'), dark = M3.mat('#3a2a1c');
+    const tower = new THREE.Group(); g.add(tower);
+    tower.add(M3.mesh(M3.box(5, 14, 5), wood, 0, 7, 0, false)); tower.add(M3.mesh(M3.box(5.6, 1, 5.6), dark, 0, 14.5, 0, false));
+    for (const [x, z] of [[2.4, 2.4], [-2.4, 2.4], [2.4, -2.4], [-2.4, -2.4]]) { const w = M3.mesh(M3.cyl(1.2, 1.2, 0.6, 8), dark, x, 1.2, z, false); w.rotation.x = Math.PI / 2; tower.add(w); }
+    tower.position.set(0, 0, 9);
+    const cat = new THREE.Group(); cat.position.set(6, 0, -6); g.add(cat);
+    cat.add(M3.mesh(M3.box(6, 2, 4), wood, 0, 1.5, 0, false));
+    const arm = new THREE.Group(); arm.position.set(0, 3, 0); cat.add(arm);
+    arm.add(M3.mesh(M3.box(0.8, 9, 0.8), dark, 0, 4, 0, false));
+    g.userData.arm = arm;
+    const rock = M3.mesh(M3.sph(1.2, 6), M3.mat('#6a625a'), 0, 0, 0, false); g.add(rock); g.userData.rock = rock;
+    return g;
+  },
+  buildRain() {
+    const N = Prefs.perf ? 500 : 1400, pos = new Float32Array(N * 6);
+    for (let i = 0; i < N; i++) { const x = (Math.random() - 0.5) * 900, y = Math.random() * 400, z = (Math.random() - 0.5) * 700; pos.set([x, y, z, x - 2, y - 14, z], i * 6); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#9fb4c8', transparent: true, opacity: 0.45 }));
+    l.visible = false; l.frustumCulled = false;
+    return l;
+  },
   buildPlayer() {
     const g = new THREE.Group();
     const ban = M3.banner(PLAYER_COLOR, false, 2.2); ban.position.set(-0.4, 0, 0); g.add(ban);
@@ -328,7 +390,21 @@ const OW3 = {
   partyModel(p) {
     const g = new THREE.Group();
     const col = FACTIONS[p.faction].color;
-    if (p.kind === 'camp') {
+    if (p.kind === 'ship') {
+      const hull = new THREE.Group(); g.add(hull);
+      hull.add(M3.mesh(M3.box(2.6, 0.7, 1), M3.mat('#5b3e24'), 0, 0.35, 0, false));
+      const bow = M3.mesh(M3.cone(0.5, 0.9, 4), M3.mat('#5b3e24'), 1.6, 0.35, 0, false); bow.rotation.z = -Math.PI / 2; hull.add(bow);
+      hull.add(M3.mesh(M3.cyl(0.06, 0.06, 2.6, 5), M3.mat('#3a2a1c'), 0, 1.9, 0, false));
+      const sail = M3.mesh(M3.box(0.06, 1.6, 1.6), M3.mat(col), 0.05, 2, 0, false); hull.add(sail);
+      g.scale.setScalar(6);
+    } else if (p.kind === 'pit') {
+      g.add(M3.mesh(M3.cyl(1.6, 1.2, 0.3, 10), M3.mat('#2a2a20'), 0, 0.1, 0, false));
+      const glow = M3.mesh(M3.cyl(1.1, 1.1, 0.32, 10), M3.mat('#8fd06a', { basic: true, opacity: 0.6 }), 0, 0.15, 0, false); g.add(glow); g.userData.fire = glow;
+      for (let i = 0; i < 4; i++) g.add(M3.mesh(M3.box(0.15, 1.2, 0.15), M3.mat('#3a3a30'), Math.cos(i * 1.6) * 1.8, 0.6, Math.sin(i * 1.6) * 1.8, false));
+      g.scale.setScalar(6);
+    } else if (p.kind === 'garrison') {
+      g.visible = false;
+    } else if (p.kind === 'camp') {
       for (const [x, z, s] of [[0, 0, 1], [1.4, 0.8, 0.8], [-1.2, 1, 0.7]]) { const t = M3.mesh(M3.cone(0.8 * s, 1.2 * s, 4), M3.mat('#7a6448'), x, 0.6 * s, z, false); t.rotation.y = Math.PI / 4; g.add(t); }
       const f = M3.mesh(M3.cone(0.3, 0.6, 5), M3.mat('#f2a03a', { basic: true }), 0.4, 0.3, -1.2, false); g.add(f); g.userData.fire = f;
       if (p.rivalId) { const b = M3.banner('#1d1712', true, 2.2); b.position.set(-0.6, 0, -0.6); g.add(b); g.userData.ban = b; }
@@ -370,10 +446,24 @@ const OW3 = {
     const now = performance.now(), t = now / 1000;
     const P = G.player;
     this.uni.uPlayer.value.set(P.x, P.y);
+    this.uni.uVision.value = visionRange();
+    // daylight: sun and sky follow the clock, dawn and dusk run warm
+    const day = daylight(G.hour + (G.running ? 0 : 0)), dusk = day > 0 && day < 1 ? 1 - Math.abs(day - 0.5) * 2 : 0;
+    this._day = this._day == null ? day : this._day + (day - this._day) * 0.05;
+    const D = this._day;
+    this.uni.uDay.value = D;
+    this.uni.uTint.value.setRGB(1, 1 - dusk * 0.12, 1 - dusk * 0.28);
+    this.hemi.intensity = 0.25 + 0.5 * D; this.sun.intensity = 0.12 + 0.65 * D;
+    const wx = G.weather ? G.weather.t : 'clear';
+    const sky = new THREE.Color('#0e1220').lerp(new THREE.Color(wx === 'fog' ? '#3a3c3a' : '#1a1510'), D);
+    this.scene.background = sky; this.uni.uFog.value.copy(wx === 'fog' ? new THREE.Color('#5a5c58').multiplyScalar(0.4 + 0.6 * D) : sky);
+    const cd = this.dist(); this.terrain.material.uniforms.uFogNear.value = wx === 'fog' ? 150 : cd * 1.1; this.terrain.material.uniforms.uFogFar.value = wx === 'fog' ? 620 : cd * 2.6;
+    this.rain.visible = wx === 'rain';
+    if (this.rain.visible) { this.rain.position.set(this.cam.x, this.heightAt(this.cam.x, this.cam.z) - ((t * 260) % 140), this.cam.z); }
     if (this.cam.follow) { this.cam.x += (P.x - this.cam.x) * 0.1; this.cam.z += (P.y - this.cam.z) * 0.1; }
     this.cam.yaw += (this.cam.tyaw - this.cam.yaw) * 0.12;
     const d = this.dist(), gy = this.heightAt(this.cam.x, this.cam.z);
-    const pitch = U.lerp(1.15, 0.78, U.clamp((this.cam.zoom - 1) / 5, 0, 1));
+    const pitch = U.lerp(1.2, 0.78, U.clamp((this.cam.zoom - 0.6) / 5.4, 0, 1));
     this.camera.position.set(this.cam.x + Math.sin(this.cam.yaw) * Math.cos(pitch) * d, gy + Math.sin(pitch) * d, this.cam.z + Math.cos(this.cam.yaw) * Math.cos(pitch) * d);
     this.camera.lookAt(this.cam.x, gy, this.cam.z);
     // player
@@ -403,6 +493,20 @@ const OW3 = {
       o.el.style.display = s.vis ? '' : 'none';
       o.el.classList.toggle('besieged', !!tw.siege);
       o.el.style.setProperty('--c', FACTIONS[tw.owner].color);
+      o.el.classList.toggle('plague', !!tw.plague);
+      if (o.lights) o.lights.visible = D < 0.45;
+      // siege engines batter besieged towns
+      if (tw.siege) {
+        if (!o.siegeG) { o.siegeG = this.siegeModel(); this.root.add(o.siegeG); }
+        const b = partyById(tw.siege.by);
+        const ang = b ? Math.atan2(b.y - tw.y, b.x - tw.x) : 0, sx = tw.x + Math.cos(ang) * 32, sz = tw.y + Math.sin(ang) * 32;
+        o.siegeG.position.set(sx, this.heightAt(sx, sz), sz); o.siegeG.rotation.y = -ang + Math.PI / 2;
+        o.siegeG.visible = OW.visible(tw) || U.dist(tw, P) < visionRange() + 40;
+        const ph = (t * 0.5 + tw.id * 0.3) % 1;
+        o.siegeG.userData.arm.rotation.x = ph < 0.15 ? -1.2 + ph / 0.15 * 2.4 : 1.2 - Math.min(1, (ph - 0.15) / 0.85) * 2.4;
+        const rock = o.siegeG.userData.rock;
+        if (ph >= 0.15 && ph < 0.55) { const k = (ph - 0.15) / 0.4; rock.visible = true; rock.position.set(6, 10 + Math.sin(k * Math.PI) * 22, -6 - k * 30); } else rock.visible = false;
+      } else if (o.siegeG) { this.root.remove(o.siegeG); o.siegeG = null; }
     }
     // parties
     const targets = contractTargets(), seen = new Set();
@@ -415,7 +519,7 @@ const OW3 = {
       if (!vis) continue;
       if (Math.abs(p.x - e.lx) + Math.abs(p.y - e.ly) > 0.05) { e.yaw = Math.atan2(p.y - e.ly, p.x - e.lx); e.moving = now; }
       e.lx = p.x; e.ly = p.y;
-      e.g.position.set(p.x, this.heightAt(p.x, p.y), p.y);
+      e.g.position.set(p.x, p.kind === 'ship' ? Math.max(-3, this.heightAt(p.x, p.y)) + Math.sin(t * 2 + p.id) * 0.3 : this.heightAt(p.x, p.y), p.y);
       if (p.speed) e.g.rotation.y = -e.yaw;
       e.g.userData.mark.visible = targets.has(p.id); e.g.userData.mark.rotation.z = t;
       e.g.userData.chase.visible = !!p.chasing;
@@ -425,6 +529,7 @@ const OW3 = {
       e.g.children.forEach((c, i) => { if (c.userData.body) c.userData.body.position.y = walking ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : 0; });
     }
     for (const [id, e] of this.parties) if (!seen.has(id)) { this.root.remove(e.g); this.parties.delete(id); }
+    if (this.siteLabel && G.keepSite) { const s = this.project(G.keepSite.x, this.heightAt(G.keepSite.x, G.keepSite.y) + 26, G.keepSite.y); this.siteLabel.style.transform = `translate(${s.x | 0}px,${s.y | 0}px)`; this.siteLabel.style.display = s.vis ? '' : 'none'; }
     this.r.render(this.scene, this.camera);
   },
 };

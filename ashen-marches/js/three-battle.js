@@ -4,7 +4,8 @@
 
 const BT3 = {
   on: false, inited: false, units: new Map(), floats: new Map(), sparks: [], shake: 0,
-  cam: { yaw: 0, pitch: 0.92, dist: 14, tyaw: 0, zoom: 1 },
+  cam: { yaw: 0, pitch: 0.92, dist: 14, tyaw: 0, zoom: 1 }, off: { x: 0, z: 0 }, free: false,
+  resetFree() { this.off.x = 0; this.off.z = 0; this.fitCamera(); },
 
   init() {
     if (this.inited) return this.on;
@@ -14,8 +15,8 @@ const BT3 = {
       this.cv = document.getElementById('bt3');
       this.r = new THREE.WebGLRenderer({ canvas: this.cv, antialias: true, powerPreference: 'high-performance' });
     } catch (e) { console.warn('WebGL unavailable', e); return (this.on = false); }
-    this.r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.r.setPixelRatio(Prefs.perf ? 1 : Math.min(2, window.devicePixelRatio || 1));
+    this.r.shadowMap.enabled = !Prefs.perf; this.r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#1c1712');
     this.scene.fog = new THREE.Fog('#1c1712', 22, 46);
@@ -40,7 +41,7 @@ const BT3 = {
     let drag = null;
     const pos = e => { const r = cv.getBoundingClientRect(); return { cx: e.clientX - r.left, cy: e.clientY - r.top }; };
     const pointers = new Map();
-    cv.addEventListener('pointerdown', e => { pointers.set(e.pointerId, pos(e)); drag = { ...pos(e), yaw: this.cam.tyaw, moved: false, btn: e.button }; });
+    cv.addEventListener('pointerdown', e => { pointers.set(e.pointerId, pos(e)); drag = { ...pos(e), yaw: this.cam.tyaw, pitch: this.cam.pitch, ox: this.off.x, oz: this.off.z, moved: false, btn: e.button }; });
     cv.addEventListener('pointermove', e => {
       const p = pos(e);
       if (pointers.has(e.pointerId)) {
@@ -52,7 +53,11 @@ const BT3 = {
           this._pinch = d; drag && (drag.moved = true); return;
         }
         if (drag && Math.hypot(p.cx - drag.cx, p.cy - drag.cy) > 8) drag.moved = true;
-        if (drag && drag.moved) this.cam.tyaw = drag.yaw + (p.cx - drag.cx) * 0.008;
+        if (drag && drag.moved) {
+          if (this.free && drag.btn === 2) this.cam.pitch = U.clamp((drag.pitch ?? this.cam.pitch) - (p.cy - drag.cy) * 0.004, 0.3, 1.45);
+          else if (this.free) { const k = this.cam.dist / this.cam.zoom / 700, c = Math.cos(this.cam.yaw), s2 = Math.sin(this.cam.yaw); this.off.x = drag.ox - ((p.cx - drag.cx) * c + (p.cy - drag.cy) * s2) * k; this.off.z = drag.oz - (-(p.cx - drag.cx) * s2 + (p.cy - drag.cy) * c) * k; }
+          else this.cam.tyaw = drag.yaw + (p.cx - drag.cx) * 0.008;
+        }
         void prev;
       }
       if (e.pointerType === 'mouse' && Battle.B) { const t = this.pickTile(p.cx, p.cy); Battle.B.hover = t ? { x: t.x, y: t.y, cx: p.cx, cy: p.cy } : null; if (t) BattleUI.tooltip(Battle.B.hover); else document.getElementById('btTip').hidden = true; }
@@ -71,8 +76,11 @@ const BT3 = {
     cv.addEventListener('contextmenu', e => e.preventDefault());
     document.getElementById('btRotL').onclick = () => { this.cam.tyaw -= Math.PI / 4; };
     document.getElementById('btRotR').onclick = () => { this.cam.tyaw += Math.PI / 4; };
+    this.keys = new Set();
+    window.addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
     window.addEventListener('keydown', e => {
       if (document.getElementById('battle').hidden || !this.on) return;
+      if (this.free && ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) { this.keys.add(e.key.toLowerCase()); e.preventDefault(); return; }
       if (e.key === 'q' || e.key === 'Q') this.cam.tyaw -= Math.PI / 4;
       if (e.key === 'e' || e.key === 'E') this.cam.tyaw += Math.PI / 4;
     });
@@ -89,7 +97,8 @@ const BT3 = {
     this.center = new THREE.Vector3(cx, 0, cz);
     this.sun.target.position.copy(this.center); this.sun.position.set(cx - 6, 14, cz + 8);
     // surrounding ground
-    const groundCol = { swamp: '#3f4a33', mountain: '#5a5648', hills: '#5e5e3c', siege: '#4f5a35' }[B.terrain] || '#4a6230';
+    const groundCol = { swamp: '#3f4a33', mountain: '#5a5648', hills: '#5e5e3c', siege: '#4f5a35', coast: '#b8a272', ruins: '#5a5a44' }[B.terrain] || '#4a6230';
+    if (B.terrain === 'coast') { const sea = new THREE.Mesh(new THREE.PlaneGeometry(80, 30), M3.mat('#2f6a8a', { basic: true, opacity: 0.85 })); sea.rotation.x = -Math.PI / 2; sea.position.set(cx, 0.09, B.h + 14.5); W.add(sea); }
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), M3.mat(groundCol));
     ground.rotation.x = -Math.PI / 2; ground.position.set(cx, 0.02, cz); ground.receiveShadow = true; W.add(ground);
     // backdrop trees and rocks outside the field
@@ -104,7 +113,7 @@ const BT3 = {
     // dark base under the tiles shows as grid lines
     const base = new THREE.Mesh(M3.box(B.w + 0.3, 0.12, B.h + 0.3), M3.mat('#2a2219'));
     base.position.set(cx, 0.06, cz); base.receiveShadow = true; W.add(base);
-    const TCOL = { grass: '#5f7d3b', road: '#9a8357', forest: '#4a6a32', hill: '#8f8d55', mud: '#5f4f36', rock: '#5f7d3b', water: '#3b6a87', wall: '#857d70', gate: '#6d5434' };
+    const TCOL = { sand: '#cdb47e', rubble: '#7f786b', ruin: '#8b8476', grass: '#5f7d3b', road: '#9a8357', forest: '#4a6a32', hill: '#8f8d55', mud: '#5f4f36', rock: '#5f7d3b', water: '#3b6a87', wall: '#857d70', gate: '#6d5434' };
     for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
       const t = B.tiles[y][x], h = t.t === 'wall' ? 0.22 : BT[t.t].h;
       const col = new THREE.Color(TCOL[t.t]).offsetHSL(0, 0, (t.v - 0.5) * 0.05);
@@ -115,6 +124,9 @@ const BT3 = {
       const X = x + 0.5, Z = y + 0.5, top = h + 0.06;
       if (t.t === 'forest') { W.add(this.tree(X - 0.2 + (t.v - 0.5) * 0.2, top, Z - 0.15, 0.55 + t.v * 0.2, rng)); W.add(this.tree(X + 0.22, top, Z + 0.2 - t.v * 0.2, 0.45 + t.v * 0.2, rng)); }
       if (t.t === 'rock') W.add(this.rock(X, top, Z, 0.32 + t.v * 0.1));
+      if (t.t === 'ruin') { const hh = 0.5 + t.v * 0.7; const rw = M3.mesh(M3.box(0.9, hh, 0.5 + t.v * 0.4), M3.mat('#9a9283'), X, top + hh / 2, Z); rw.rotation.y = t.v * 0.5; rw.userData.tile = { x, y }; rw.receiveShadow = true; W.add(rw); this.tileMeshes.push(rw); if (t.v > 0.5) W.add(M3.mesh(M3.box(0.3, 0.2, 0.3), M3.mat('#8a8275'), X + 0.3, top + 0.1, Z + 0.3)); }
+      if (t.t === 'rubble') for (let k = 0; k < 3; k++) W.add(this.rock(X + (k - 1) * 0.28, top, Z + (t.v - 0.5) * 0.4 * (k % 2 ? 1 : -1), 0.12 + t.v * 0.06));
+      if (t.t === 'sand' && t.v > 0.75) W.add(M3.mesh(M3.cone(0.04, 0.18, 4), M3.mat('#8a9a50'), X, top + 0.09, Z, false));
       if (t.t === 'water') { const wm = new THREE.Mesh(M3.box(0.96, 0.02, 0.96), M3.mat('#5b8fb0', { basic: true, opacity: 0.55 })); wm.position.set(X, top + 0.02, Z); W.add(wm); }
       if (t.t === 'grass' && t.v > 0.7) { const tuft = M3.mesh(M3.cone(0.05, 0.12, 4), M3.mat('#7fa04a'), X + (t.v - 0.85) * 2, top + 0.06, Z - (t.v - 0.7), false); W.add(tuft); }
       if (t.t === 'wall') {
@@ -241,8 +253,15 @@ const BT3 = {
     const c = this.center;
     const sx = this.shake > 0.001 ? (Math.random() - 0.5) * this.shake : 0, sy = this.shake > 0.001 ? (Math.random() - 0.5) * this.shake : 0;
     this.shake *= 0.86;
-    this.camera.position.set(c.x + Math.sin(this.cam.yaw) * Math.cos(this.cam.pitch) * d + sx, Math.sin(this.cam.pitch) * d + sy, c.z + Math.cos(this.cam.yaw) * Math.cos(this.cam.pitch) * d);
-    this.camera.lookAt(c.x, 0.2, c.z + 0.4);
+    if (this.free && this.keys && this.keys.size) {
+      const sp = 0.12, f = { x: -Math.sin(this.cam.yaw), z: -Math.cos(this.cam.yaw) }, r = { x: Math.cos(this.cam.yaw), z: -Math.sin(this.cam.yaw) };
+      const k = this.keys, fw = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0), rt = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+      this.off.x += (f.x * fw + r.x * rt) * sp; this.off.z += (f.z * fw + r.z * rt) * sp;
+    }
+    this.off.x = U.clamp(this.off.x, -8, 8); this.off.z = U.clamp(this.off.z, -6, 6);
+    const cx = c.x + this.off.x, cz = c.z + this.off.z;
+    this.camera.position.set(cx + Math.sin(this.cam.yaw) * Math.cos(this.cam.pitch) * d + sx, Math.sin(this.cam.pitch) * d + sy, cz + Math.cos(this.cam.yaw) * Math.cos(this.cam.pitch) * d);
+    this.camera.lookAt(cx, 0.2, cz + 0.4);
     // units
     const seen = new Set();
     for (const u of B.units) {
@@ -259,7 +278,7 @@ const BT3 = {
       const wg = e.fig.userData.weapon;
       if (wg) { const st = u.swing ? (now - u.swing) / 220 : 2; wg.rotation.z = -0.35 - (st < 1 ? Math.sin(st * Math.PI) * 1.3 : 0); }
       e.g.scale.setScalar(u.flash && now - u.flash < 120 ? 1.06 : 1);
-      e.ring.material = M3.mat(u.team === 'P' ? (u.acted && B.phase === 'P' ? '#2f6b5a' : PLAYER_COLOR) : u.team === 'A' ? '#6fa8ff' : '#e0554a', { basic: true, opacity: 0.9 });
+      e.ring.material = M3.mat(u.team === 'P' ? (u.done ? '#2f6b5a' : PLAYER_COLOR) : u.team === 'A' ? '#6fa8ff' : '#e0554a', { basic: true, opacity: 0.9 });
       // hud
       const p = this.project(new THREE.Vector3(u.px + 0.5, y + (u.doll.big ? 1.35 : 1.18), u.py + 0.5));
       e.el.style.transform = `translate(${p.x | 0}px,${p.y | 0}px)`;
@@ -282,10 +301,20 @@ const BT3 = {
       if (!e.dead) {
         e.dead = now; e.el.remove(); e.ring.visible = false;
         e.g.children.forEach(ch => { if (ch !== e.fig) ch.visible = false; });
+        // knocked away from the killing blow, with a little random spin
+        const kd = (u && u.killDir) || { dx: 1, dy: 0 }, L = Math.hypot(kd.dx, kd.dy) || 1;
+        e.fall = { dx: kd.dx / L, dz: kd.dy / L, spin: (Math.random() - 0.5) * 2.4, side: Math.random() < 0.5 ? -1 : 1, x0: e.g.position.x, z0: e.g.position.z, y0: e.g.position.y };
+        // fall over in the knock-back direction: rotate the figure so it topples that way
+        e.fig.rotation.y = 0;
       }
-      const t = Math.min(1, (now - e.dead) / 350);
-      e.fig.rotation.z = (e.fig.userData.kind === 'wolf' ? 1 : -1) * t * Math.PI / 2;
-      e.fig.position.y = t * 0.1;
+      const f = e.fall, t = Math.min(1, (now - e.dead) / 620);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const bounce = Math.sin(Math.min(1, t * 1.4) * Math.PI) * 0.28 * (1 - t);
+      e.g.position.set(f.x0 + f.dx * 0.42 * ease, f.y0 + bounce, f.z0 + f.dz * 0.42 * ease);
+      e.g.rotation.y = -Math.atan2(f.dz, f.dx) + f.spin * ease;
+      const topple = Math.min(1, t * 1.25);
+      e.fig.rotation.z = -(e.fig.userData.kind === 'wolf' ? -1 : 1) * topple * Math.PI / 2 * (t < 0.8 ? 1 : 1 - Math.sin((t - 0.8) * 15) * 0.04);
+      e.fig.position.y = topple * 0.08;
     }
     // selection and overlays
     const sel = B.sel, ov = [];
