@@ -779,5 +779,36 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - 5 new badges. Save format **v44** (`S.farm`) with migration.
 - Headless test `s49` covers the gate, the shed (seeds, animals, upgrades), planting (field and greenhouse), watering, growth over days, harvest, crows, feeding, petting and collecting, the windmill, the recipe book, cooking a farm recipe from storage, a market day and migration.
 
-## Possible next prompt (Slice 45, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 45: Moss's monster-truck & racing league**. 1) A racing league with 5 tracks across the world (forest dirt track, city streets, desert canyon, snowy pass, moon crater), each with laps, checkpoints and AI rivals. 2) A garage to tune your vehicles (speed, grip, boost) and paint them. 3) Time trials with ghost replays of your best lap. 4) A league table with trophies and a championship finale. 5) Stunt ramps and a stunt score mode. Keep everything working, save format v45 with migration, and test in a headless browser.
+## Done — Slice 45: Moss's monster-truck & racing league (+ more to do, better graphics)
+- **🏁 Moss Racing League HQ** on the Long Road, between Valley Motors and the railway. It has a checkered-flag clubhouse, a car wash, and a dirt oval with practice trucks lapping and a cheering grandstand. The 🏁 map button guides you there.
+- **Racing engine**: top-down arcade racing in a canvas.
+  - The truck drives itself. Steer ◀ ▶, brake 🛑 and boost 🚀.
+  - Drifting slides the truck depending on grip, and leaves skid marks and dust.
+  - Grass slows you down. Ramps launch you into the air: steer to spin for bonus boost, but land straight or you'll wobble.
+  - 3 AI rivals take racing lines, slow for corners and boost on straights. There are checkpoints, laps, live positions, a minimap and a speedometer.
+- **5 league tracks**:
+  - Pinecone Dirt Dash (forest)
+  - Big City Street Sprint (city)
+  - Red Canyon Rally (desert)
+  - Frostpine Pass Slide (icy, low grip)
+  - Moon Crater Cup (low gravity: big jumps)
+- **League table**: points 10/6/4/2, where your best finish on each track counts. Rivals: Rusty Rivet, Blaze Barker and Duchess Dash.
+- **🏆 Valley Grand Prix finale** (4 laps, with Gus Grube Jr. joining) unlocks when you lead the table after all five tracks. Winning pays 10,000 coins, a trophy for the trophy room and the golden checker paint. New seasons bring tougher rivals.
+- **⏱ Time trials**: race alone against a **ghost replay** of your best lap, which is saved per track. Gold medal lap times to beat.
+- **🤸 Stunt arena**: 60 seconds of ramps, spins, drifts and stars, with a combo multiplier (lost on a wobbly landing). Medals at 3,000, 6,000 and 10,000; gold gives a trophy medal.
+- **🔧 Garage**:
+  - 3 vehicles: monster truck (good on grass), dune buggy (zippy and slidey, 3,000) and rally car (fast and grippy, 6,000).
+  - Engine, tyre and booster upgrades (5 levels each).
+  - 8 paints, plus paint jobs unlocked by stickers: racing stripes, flames, stars and golden checker.
+- **More to do**:
+  - **🧽 Car wash**: scrub the mud off for coins. A spotless truck gets +3% race speed that day.
+  - **8 hidden racing stickers** around the valley, the Long Road and Big City unlock paint jobs.
+- **Better graphics**:
+  - Real **headlights** at night (light beams and glowing lamps) when you drive.
+  - **Tyre tracks** in dirt and snow, plus dust clouds and exhaust puffs.
+  - In races: skid marks, dust, boost flames, car shadows, jump scaling, and themed scenery (pines, city blocks, canyon rocks, snowy pines, craters with flags).
+- 5 new badges. Save format **v45** (`S.rlg`) with migration.
+- Headless test `s50` drives real races with an autopilot: the forest league win, a city time trial with a saved ghost, moon and snow races, the stunt arena, the car wash, all 8 stickers, the finale, the garage (upgrades and paint), headlights and migration.
+
+## Possible next prompt (Slice 46, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 46: Moss's museum & time travel**. 1) A Pinewick history museum you fill by donating finds (fossils from digging, gems, old coins, creature-book discoveries), with display rooms that grow. 2) A mysterious pocket watch that lets Moss visit the valley in the past (a prehistoric era with dinosaurs and a pioneer era with a gold rush), each a small explorable version of the den area. 3) Era-specific quests and creatures to photograph. 4) Bring back artifacts to complete museum exhibits for rewards. 5) A museum tour guide job and visitor ratings. Keep everything working, save format v46 with migration, and test in a headless browser.
