@@ -712,5 +712,34 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - 9 new badges. Save format **v42** (`S.towns`, `S.sfest`, `S.gaz`, `S.pal2`, `S.studio`, `S.happen`) with migration.
 - Headless test `s47` covers routines, heart events, all 3 happenings, all 4 festivals, the Gazette, sidekicks, the photo and sticker studio, the hub, footprints and migration.
 
-## Possible next prompt (Slice 43, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 43: Moss's home makeover & creature collection**. 1) A free-placement home editor for the log cabin and treehouse: drag, rotate and recolour furniture, wallpaper and floors, with a "house rating" from visitors. 2) A creature collection book: every animal, fish, bird, bug and alien in the game with silhouettes for ones you haven't found, where and when to find them, and rewards for completing pages. 3) Bug catching with a net (fireflies, beetles, butterflies, dragonflies) that changes by season and time. 4) Weekly visitors who rate your home and leave gifts. 5) Smoother animations for Moss (idle fidgets, turning, sitting on benches, swimming strokes). Keep everything working, save format v43 with migration, and test in a headless browser.
+## Done — Slice 43: Home makeover & creature collection
+- **🛋 Free decorate mode** (map card, or the den's Decorate menu):
+  - Tap any furniture in your log cabin and drag it anywhere inside. Red means it won't fit.
+  - Turn pieces (↔ or R) and recolour them through 6 colour tints.
+  - The whole cabin is now usable, not just the old den circle.
+- **Walls & floors**:
+  - 7 wallpapers: natural logs, cream stripes, forest green, berry dots, sky blue, sunflower, and midnight stars that twinkle.
+  - 7 floors: pine, checkerboard, stone tiles, blue carpet, parquet, mossy rug and cherry tiles.
+- **Makeover shop**: a cosy sofa, floor lamp (glows at night), potted cactus, beanbag, a spinning antique globe, an upright piano, a mini arcade cabinet and a grandfather clock that shows the real game time.
+- **House rating** (0–100, 1–5 stars), shown live while decorating. It scores the number of pieces, variety (lights, plants, seats, fun, decor), wallpaper and floor, matching colours and your trophies.
+- **Weekly home judge**: every 7th day (10 AM to 5 PM), Mrs. Primrose of *Home & Hearth Monthly* visits your cabin. She rates it, gives tips and leaves 120 coins per star. 5 stars earns a golden house key for the trophy room.
+- **🥅 Bug catching**:
+  - Buy a net at **Bugsby's Nature Nook**, on the lawn behind the Pinewick shops.
+  - 17 bugs that depend on area, season and time: monarch, swallowtail, firefly, dragonfly, ladybug, bumblebee, grasshopper, cicada, stag beetle, luna moth, cricket, woolly bear, snow flea, frost moth, desert scarab, blue morpho and atlas beetle.
+  - Each flutters, darts, hops or crawls. Walk up slowly (running scares them) and press E.
+  - Sell your jar, set the bugs free, or fill Bugsby's daily request for 3× value.
+- **📗 Creature book** (map card or the Nook): 9 pages with silhouettes for creatures you haven't found, plus where and when hints.
+  - The pages are bugs, lake fish, sea fish, birds, wild animals, jungle animals, deep-sea creatures, moon critters and golden critters.
+  - Completing a page pays 500–1,500 coins; the bug page also gives a bug display case for the cabin. Every page done pays 5,000 more.
+- **Smoother Moss**:
+  - Turns smoothly instead of snapping, with a little squash on sharp turns.
+  - Sits down after standing still for a while, and sits on your garden bench.
+  - Waves at friendly townsfolk (they wave back) and hums tunes.
+  - Swings the net when catching bugs.
+  - Swims with arm strokes and ripples.
+- 5 new badges. Save format **v43** (`S.home43`, `S.bugs`, `S.cbook`) with migration.
+- Headless test `s48` covers decorating (real drag and drop, an invalid drop, colours, walls and floors, the shop), the rating, the judge, the net, catching, the Nook, the book and its rewards, sitting, waving, swimming and migration.
+- Fix: empty yard spots no longer hide nearby prompts (the "Party plans with Pip" spot).
+
+## Possible next prompt (Slice 44, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 44: Moss's farm & market days**. 1) Turn the garden into a real little farm: more crops by season (pumpkins, corn, strawberries, carrots), watering, scarecrows and crows that steal seeds. 2) Farm animals to care for (chickens for eggs, a goat for milk, bees for honey) with happiness meters. 3) A weekend farmers' market in Pinewick where you set up a stall, price your goods and haggle with customers. 4) New cooking recipes using farm produce, and a recipe book with stars for each dish. 5) A farm upgrade path (bigger fields, a greenhouse for winter crops, a windmill). Keep everything working, save format v44 with migration, and test in a headless browser.
