@@ -8,6 +8,7 @@ import { RARITIES } from '../shared/items.js';
 import { tileAt } from '../shared/dungeon.js';
 import { recoil, rumble, decals } from './feel.js';
 import { weatherFx } from '../shared/life.js';
+import { mountSpeed, DASH_CD, DASH_DIST, trackDist, TRACK_W } from '../shared/pets.js';
 import { levelMul } from '../shared/enemies.js';
 import { SkillKit, enemiesInArc, enemiesInRadius, fxPlay, nearestEnemy } from './skills.js';
 const BASIC_EL = { emberblade: 'fire' }; // basic-attack elements (Hexcaller bolts carry their own)
@@ -127,7 +128,7 @@ export class LocalPlayer {
       this.finish(dt, zone);
       return;
     }
-    const active = G.inGame && !G.uiOpen && !G.cinematic && !G.emoteWheel && !G.fishing;
+    const active = G.inGame && !G.uiOpen && !G.cinematic && !G.emoteWheel && !G.fishing && !(G.raceHold > performance.now());
     const yaw = cam.yaw;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const ax = active ? input.moveAxes() : { x: 0, y: 0 };
@@ -149,7 +150,10 @@ export class LocalPlayer {
       if (input.actHit('finisher')) this.finisher();
       for (let i = 0; i < 4; i++) if (input.actHit('skill' + (i + 1)) || (i === 0 && input.click(2) && !input.lockFailed)) { if (kit.tryCast(i, yaw)) { this.atk.t = -1; } }
     }
-    if (active && input.actHit('dodge') && this.rollCd <= 0 && !this.roll && this.slamT < 0) this.startRoll(moving ? dir : null);
+    this.dashCd = Math.max(0, (this.dashCd || 0) - dt);
+    if (active && input.actHit('dodge') && this.mounted && G.prof?.mount?.dash) { // mounted dash: a burst forward instead of a roll
+      if (this.dashCd <= 0) { this.dashCd = DASH_CD; this.dashT = 0.25; this.dashDir = moving ? dir.clone().normalize() : new THREE.Vector3(Math.sin(this.ry), 0, Math.cos(this.ry)); G.audio.dash?.() || G.audio.jump(); G.fx.emit({ pos: this.pos.clone().setY(this.pos.y + 0.6), count: 30, speed: 4, color: '#ffe0a0', color2: '#ff6a1a', size: 0.3, life: 0.5 }); }
+    } else if (active && input.actHit('dodge') && this.rollCd <= 0 && !this.roll && this.slamT < 0) this.startRoll(moving ? dir : null);
     if (active && input.actHit('jump') && this.onGround && this.slamT < 0 && !this.roll) { this.vy = 9; this.onGround = false; G.audio.jump(); }
     if (active && input.actHit('potion') && !G.buildMode) this.drinkPotion();
     if (active && input.actHit('mount')) {
@@ -187,7 +191,8 @@ export class LocalPlayer {
     if (kit.whirlT > 0) speed *= 0.9;
     if (this.slowT > 0) speed *= 0.5;
     if (this.tailT > 0) speed *= 1.35;
-    if (this.mounted) speed *= 1.8;
+    if (this.mounted) speed *= mountSpeed(G.prof?.mount);
+    if (G.zone?.type === 'race' && trackDist(this.pos.x, this.pos.z) > TRACK_W * 0.6) speed *= 0.55; // off the track: soft ground
     if (G.zone && G.zone.type !== 'town' && G.weather) speed *= weatherFx(G.weather).slow || 1;
     if (G.zone?.tideWater) { const depth = G.zone.tide - G.zone.groundHeight(this.pos.x, this.pos.z); if (depth > 0.45) speed *= depth > 1.3 ? 0.55 : 0.75; } // wading through the flooded streets
     this.wallT = Math.max(0, (this.wallT || 0) - dt);
@@ -210,6 +215,7 @@ export class LocalPlayer {
       this.vel.z = damp(this.vel.z, dir.z * speed, accel, dt);
     }
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    if (this.dashT > 0) { this.dashT -= dt; this.pos.x += this.dashDir.x * (DASH_DIST / 0.25) * dt; this.pos.z += this.dashDir.z * (DASH_DIST / 0.25) * dt; if (Math.random() < 0.8) G.fx.emit({ pos: this.pos.clone().setY(this.pos.y + 0.4), count: 2, speed: 1, color: '#ffc060', color2: '#ff3a00', size: 0.25, life: 0.35 }); }
     zone.collide(this.pos, 0.45);
     if (this.atk.t >= 0) this.ry = angleLerp(this.ry, this.atk.face, Math.min(1, dt * 25));
     else if (G.lock && !G.lock.dead && !this.roll && (moving || this.blocking)) this.ry = angleLerp(this.ry, Math.atan2(G.lock.pos.x - this.pos.x, G.lock.pos.z - this.pos.z), Math.min(1, dt * 12));

@@ -658,3 +658,43 @@ test('factions: territory pushed by events, faction wars pick a winner, reputati
   for (let i = 0; i < 200; i++) for (const e of [...z2.enemies.values()]) if (e.war && z2.enemies.has(e.id)) { e.cd -= 0.05; z2.soldier(e, 0.05); }
   assert.ok([...z2.enemies.values()].filter((e) => e.war).reduce((a, e) => a + e.hp, 0) < hp0, 'the warbands fight');
 });
+
+test('pets, mounts and races: pet rolls + stat bonus + fetch range, stable services, validated race laps and a leaderboard', { timeout: 30000 }, async () => {
+  const { PETS, CHECKPOINTS, RACE_START, RACE_LAPS, BARDING, DASH_COST } = await import('../public/shared/pets.js');
+  const { computeStats } = await import('../public/shared/stats.js');
+  const game = G(), c = client(game); await wait(20);
+  const room = game.rooms.get(c.room), p = [...room.players.values()][0];
+  // pets: a guaranteed roll grants one you don't own; equipping it adds its stat
+  const k = room.stable.roll(p, 'boss', 1); assert.ok(PETS[k] && p.prof.pets.includes(k)); assert.equal(c.last.petFound.k, k);
+  const base = computeStats(p.char, p.cls).goldFind;
+  c.send({ t: 'petSet', k: 'emberkit' }); await wait(30);
+  if (k === 'emberkit') assert.ok(computeStats(p.char, p.cls).goldFind > base); else assert.match(c.last.notice.text, /not found/);
+  p.prof.pets.push('emberkit'); c.send({ t: 'petSet', k: 'emberkit' }); await wait(30);
+  assert.equal(p.char.pet, 'emberkit'); assert.ok(Math.abs(computeStats(p.char, p.cls).goldFind - base - 0.06) < 1e-9);
+  for (let i = 0; i < 10; i++) room.stable.roll(p, 'fish', 1);
+  assert.deepEqual(p.prof.pets.filter((x) => PETS[x].src === 'fish').sort(), ['bogtoad', 'glowmoth', 'tidecrab'], 'no duplicates, the pool runs dry');
+  // pet fetch: loot 7 m away can be picked up with a pet out
+  p.x = 0; p.z = 0; room.giveLoot(p, 1, {}, 7, 0); const lid = c.last.loot.item.id;
+  c.send({ t: 'pickup', id: lid }); await wait(30); assert.equal(c.last.picked?.id, lid);
+  // stable: dyes, barding one tier at a time, dash
+  p.prof.gold = 10000; p.x = -9; p.z = 15;
+  c.send({ t: 'stableBuy', kind: 'barding', tier: 2 }); await wait(30); assert.match(c.last.notice.text, /one tier/);
+  c.send({ t: 'stableBuy', kind: 'barding', tier: 1 }); c.send({ t: 'stableBuy', kind: 'dye', dye: 'frost' }); c.send({ t: 'stableBuy', kind: 'dash' }); await wait(40);
+  assert.deepEqual(p.prof.mount, { dye: 'frost', barding: 1, dash: true }); assert.equal(p.prof.gold, 10000 - BARDING[1].cost - 200 - DASH_COST);
+  // race: enter the track, start, a false start is caught, then two laps through every gate in order
+  c.send({ t: 'zone', to: 'race' }); await wait(60); assert.equal(c.zone.type, 'race'); assert.ok(Array.isArray(c.zone.board));
+  p.x = RACE_START.x; p.z = RACE_START.z;
+  c.send({ t: 'raceStart' }); await wait(30); assert.equal(c.last.raceGo.countdown, 3);
+  p.race.at -= 1000; p.x += 20; await wait(120); assert.match(c.last.raceFail.why, /False start/);
+  p.x = RACE_START.x; p.z = RACE_START.z; c.send({ t: 'raceStart' }); await wait(30);
+  const R = p.race; R.t0 = Date.now() - 1; // skip the countdown
+  // skipping a gate does nothing
+  p.x = CHECKPOINTS[3].x; p.z = CHECKPOINTS[3].z; await wait(120); assert.equal(R.next, 1);
+  for (let lap = 0; lap < RACE_LAPS; lap++) for (let i = 1; i <= CHECKPOINTS.length; i++) { const cp = CHECKPOINTS[i % CHECKPOINTS.length]; p.x = cp.x; p.z = cp.z; await wait(70); }
+  assert.match(c.last.raceFail.why, /not possible/, 'a too-fast time is rejected');
+  p.x = RACE_START.x; p.z = RACE_START.z; c.send({ t: 'raceStart' }); await wait(30);
+  p.race.t0 = Date.now() - 40000;
+  for (let lap = 0; lap < RACE_LAPS; lap++) for (let i = 1; i <= CHECKPOINTS.length; i++) { const cp = CHECKPOINTS[i % CHECKPOINTS.length]; p.x = cp.x; p.z = cp.z; await wait(70); }
+  assert.ok(c.last.raceDone, 'race finished'); assert.equal(c.last.raceDone.rank, 1); assert.ok(c.last.raceDone.ms >= 40000);
+  assert.equal(c.last.raceBoard.board[0].name, p.prof.name);
+});

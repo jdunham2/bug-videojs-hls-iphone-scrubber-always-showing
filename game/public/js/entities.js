@@ -1,4 +1,5 @@
 // Client-side views of networked entities: enemies, other players, loot, projectiles, structures, hazards.
+import { PetFollower, applySteed } from './pets.js';
 import * as THREE from 'three';
 import { G, angleLerp, damp } from './state.js';
 import { ENEMIES, AFFIXES, AFFIX_KEYS } from '../shared/enemies.js';
@@ -230,7 +231,8 @@ export class RemoteView {
     const T = p.cos?.title && COSMETICS[p.cos.title];
     const html = `${T ? `<div class="ntitle" style="color:${T.color}">${T.name}</div>` : ''}${p.gtag ? `<span style="color:#7affb0;font-size:11px">&lt;${escapeHtml(p.gtag)}&gt;</span> ` : ''}<span style="color:${p.color}">${escapeHtml(p.name)}</span> <span style="color:#aaa;font-size:11px">Lv${p.level}</span><div class="hpm"><i style="width:${Math.max(0, (p.hp / p.maxHp) * 100)}%"></i></div>`;
     if (html !== this._html) { this.tag.innerHTML = html; this._html = html; }
-    const sc = p.cos?.steed || null; if (sc !== this._steed) { this._steed = sc; tintSteed(this.steed, sc ? COSMETICS[sc].color : null); }
+    const sc = p.cos?.steed || null, sk = sc + JSON.stringify(p.steed || null); if (sk !== this._steed) { this._steed = sk; applySteed(this.steed, p.steed, sc ? COSMETICS[sc].color : null); }
+    if ((p.pet || null) !== (this.pet?.key || null)) { this.pet?.dispose(); this.pet = p.pet ? new PetFollower(p.pet, entityRoot, false) : null; }
   }
   showEmote(kind) { this.emote = kind; this.emoteT = 0; this.bubble.textContent = EMOTES[kind] || '❗'; this.bubble.style.display = ''; }
   update(dt, camera) {
@@ -240,6 +242,7 @@ export class RemoteView {
     const sp = Math.hypot(this.pos.x - prev.x, this.pos.z - prev.z) / Math.max(dt, 1e-4);
     this.move = damp(this.move, Math.min(1, sp / 6), 10, dt);
     this.root.position.copy(this.pos);
+    if (this.pet) this.pet.update(dt, this.pos, this.ry, G.zone);
     const a = this.p.anim;
     this.root.rotation.y = angleLerp(this.root.rotation.y, this.ry, Math.min(1, dt * 15)) + (a === 9 ? (this.t * 22) % (Math.PI * 2) : 0);
     let atk = -1, slam = -1, roll = 0;
@@ -257,7 +260,7 @@ export class RemoteView {
     placeLabel(this.tag, _v.set(this.pos.x, this.pos.y + 2.5, this.pos.z), camera, 50);
     if (this.emote) placeLabel(this.bubble, _v.set(this.pos.x, this.pos.y + 3.3, this.pos.z), camera, 50);
   }
-  dispose() { entityRoot.remove(this.root); this.tag.remove(); this.bubble.remove(); for (const m of this.spirits) entityRoot.remove(m); }
+  dispose() { entityRoot.remove(this.root); this.tag.remove(); this.bubble.remove(); for (const m of this.spirits) entityRoot.remove(m); this.pet?.dispose(); }
 }
 
 // Act II companion (server-simulated ally). Revive her by standing next to her while she's down.

@@ -2,6 +2,7 @@
 import { WEAPONS, LEGENDARIES, SETS, GEMS, parseGem, gemValue } from './items.js';
 import { CLASSES, talentTotals } from './classes.js';
 import { PARAGON } from './rifts.js';
+import { PETS } from './pets.js';
 
 export const xpForLevel = (l) => Math.round(100 * Math.pow(l, 1.5));
 
@@ -23,6 +24,7 @@ export function computeStats(char, cls, buffs = {}) {
     const key = { dmg: 'dmgPct', hp: 'hpPct', armor: 'armor', crit: 'crit', cdr: 'cdr', gold: 'goldFind' }[k];
     T[key] = (T[key] || 0) + v;
   }
+  if (char.pet && PETS[char.pet]) { const pt = PETS[char.pet]; T[pt.stat] = (T[pt.stat] || 0) + pt.v; }
   const sets = [];
   for (const [id, n] of Object.entries(setCount)) {
     const S = SETS[id]; if (!S) continue;

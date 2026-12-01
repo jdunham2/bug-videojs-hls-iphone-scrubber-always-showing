@@ -1,4 +1,7 @@
 // Emberfall client entry: renderer, post-processing, zones, networking glue, cinematics, music, game loop.
+import { renderStable, renderRaceBoard, raceHud } from './petui.js';
+import { PETS, fmtRace } from '../shared/pets.js';
+import { PetFollower, applySteed } from './pets.js';
 import { renderFactions } from './factionui.js';
 import { FACTIONS, FKEYS, VENDORS } from '../shared/factions.js';
 import * as THREE from 'three';
@@ -26,7 +29,9 @@ import { COSMETICS } from '../shared/social.js';
 import { tintSteed, setWeapon } from './models.js';
 const renderSocialPanel = () => renderSocial(ui);
 function auraFx(pos, C) { const a = Math.random() * 6.28; fx.emit({ pos: new THREE.Vector3(pos.x + Math.cos(a) * 0.8, pos.y + 0.2 + Math.random() * 0.4, pos.z + Math.sin(a) * 0.8), count: 1, speed: 0.6, color: C.color2, color2: C.color, size: 0.18, life: 1.1, up: 1.4, drag: 0.5 }); }
-function applyCosmetics() { const c = G.social?.cos || {}; if (player) tintSteed(player.steed, c.steed ? COSMETICS[c.steed].color : null); }
+function applyCosmetics() { const c = G.social?.cos || {}; if (player) applySteed(player.steed, G.prof?.mount, c.steed ? COSMETICS[c.steed].color : null); }
+let myPet = null;
+function syncPet() { const k = G.prof?.char?.pet || null; if ((myPet?.key || null) === k) return; myPet?.dispose(); myPet = k ? new PetFollower(k, entityRoot, true) : null; }
 const footsteps = new Footsteps();
 import { WeatherView } from './weather.js';
 import { Wildlife } from './wildlife.js';
@@ -50,9 +55,10 @@ import { DungeonZone } from './zones/dungeon.js';
 import { DarkZone } from './zones/dark.js';
 import { RegionZone } from './zones/region.js';
 import { TrainingZone } from './zones/training.js';
+import { RaceZone } from './zones/race.js';
 import { HouseZone } from './zones/house.js';
 import { DECOR, TROPHIES, trophyKey, decorDef, canPlace, snap as hsnap, HOUSE } from '../shared/housing.js';
-let training = null, house = null;
+let training = null, house = null, raceZone = null;
 // ---- housing: decorating mode (B inside your own home) ----
 const decorDock = document.createElement('div'); decorDock.id = 'decorDock'; decorDock.hidden = true; document.getElementById('hud')?.appendChild(decorDock);
 let decor = { on: false, list: [], i: 0, r: 0 };
@@ -250,6 +256,7 @@ async function switchZone(m) {
   if (m.type === 'town') zone = town;
   else if (m.type === 'dark') zone = dark ||= new DarkZone(renderer);
   else if (m.type === 'training') zone = training ||= new TrainingZone(renderer);
+  else if (m.type === 'race') { zone = raceZone ||= new RaceZone(renderer); G.raceBoard = m.board || []; }
   else if (m.type === 'house') { zone = house ||= new HouseZone(renderer); house.setHouse(m.house); }
   else if (m.type === 'region') { zone = regions[m.zone] ||= new RegionZone(renderer, m.zone); applySettings(); }
   else if (m.type === 'rift') { if (dungeon) oldDungeon = dungeon; dungeon = new DungeonZone(renderer, m.seed, m.level, m.cleared, m.rift, m.gen); dungeon.key = m.zone; zone = dungeon; applySettings(); }
@@ -258,7 +265,7 @@ async function switchZone(m) {
     if (!dungeon) { dungeon = new DungeonZone(renderer, m.seed, m.level, m.cleared, m.rift, m.gen); dungeon.key = m.zone; applySettings(); }
     zone = dungeon;
   }
-  G.zoneKey = m.zone; G.territory = m.territory ? { region: m.zone, cells: m.territory } : null; G.war = m.war ? { ...m.war, end: performance.now() + m.war.dur * 1000 } : null;
+  G.zoneKey = m.zone; if (myPet) myPet.placed = false; G.race = null; G.raceHold = 0; G.territory = m.territory ? { region: m.zone, cells: m.territory } : null; G.war = m.war ? { ...m.war, end: performance.now() + m.war.dur * 1000 } : null;
   G.event = null;
   if (typeof m.clock === 'number') clockStart = performance.now() / 1000 - m.clock;
   setWeather(m.weather, false); fishing.stop(false, true); decor.on = false; drawDecorDock();
@@ -277,7 +284,7 @@ async function switchZone(m) {
   player.ry = Math.atan2(face.x, face.z);
   camRig.yaw = Math.atan2(-face.x, -face.z);
   camRig.snap(player);
-  const banners = { house: [(m.house?.name || 'Your').toUpperCase() + (m.house ? "'S HOME" : ' HOME'), m.house?.owner === G.social?.tag ? 'Press B to decorate' : 'Visiting a friend'], training: ['TRAINING GROUNDS', 'Test your build against the dummies'], town: ['EMBERHOLD', G.defense.phase === 'day' ? 'The Last City' : 'The night is upon us'], dark: ['THE DARK WORLD', 'Where gold buys power'], dungeon: [`DEPTH ${m.level}`, zone.name || 'The Depths'], region: [REGIONS[m.zone]?.name.toUpperCase() || '', REGIONS[m.zone]?.sub || ''], rift: [`EMBER RIFT ${m.rift?.k}`, (m.rift?.mods || []).map((k) => RIFT_MODS[k].name).join(' · ')] };
+  const banners = { house: [(m.house?.name || 'Your').toUpperCase() + (m.house ? "'S HOME" : ' HOME'), m.house?.owner === G.social?.tag ? 'Press B to decorate' : 'Visiting a friend'], training: ['TRAINING GROUNDS', 'Test your build against the dummies'], race: ['THE RACE TRACK', 'Two laps, twelve gates — ride for the record'], town: ['EMBERHOLD', G.defense.phase === 'day' ? 'The Last City' : 'The night is upon us'], dark: ['THE DARK WORLD', 'Where gold buys power'], dungeon: [`DEPTH ${m.level}`, zone.name || 'The Depths'], region: [REGIONS[m.zone]?.name.toUpperCase() || '', REGIONS[m.zone]?.sub || ''], rift: [`EMBER RIFT ${m.rift?.k}`, (m.rift?.mods || []).map((k) => RIFT_MODS[k].name).join(' · ')] };
   if (prevKey || !settings.intro) ui.zoneBanner(...banners[m.type]);
   if (prevKey) sfx.portal();
   if (m.type === 'rift') setTimeout(() => ui.toast('Slay enemies to fill the rift — then face its Guardian', '#c77dff', `Beat ${Math.round(RIFT_TIME / 60)} minutes to raise your keystone`), 1200);
@@ -343,6 +350,7 @@ G.actions = {
   challengeKing() { net.send({ t: 'challenge' }); },
   relic(i) { net.send({ t: 'relic', i }); },
   openRift() { ui.openPanel('riftPanel'); },
+  openStable() { ui.openPanel('stable'); },
   openFaction(k) { ui.factionVendor = k || null; ui.openPanel('factions'); },
   openBoard() { ui.openPanel('board'); net.send({ t: 'leaderboard' }); },
   openChest(ch) { if (!ch.open) net.send({ t: 'chest', id: ch.id }); },
@@ -650,7 +658,7 @@ net.on('event', (m) => { G.event = { ...m, left: null }; ui.toast(`World event: 
 net.on('eventLeft', (m) => { if (G.event) G.event.left = m.left; });
 // ---- factions: reputation, territory and faction wars ----
 const facPanelOpen = () => !document.getElementById('factions').classList.contains('hidden');
-net.on('profile', (m) => { if (m.rep) { G.factions = { rep: m.rep, pledge: m.pledge }; if (facPanelOpen()) renderFactions(ui); } });
+net.on('profile', (m) => { syncPet(); applyCosmetics(); if (!document.getElementById('stable').classList.contains('hidden')) renderStable(ui); if (m.rep) { G.factions = { rep: m.rep, pledge: m.pledge }; if (facPanelOpen()) renderFactions(ui); } });
 net.on('factions', (m) => { G.factions = { rep: m.rep, pledge: m.pledge }; if (facPanelOpen()) renderFactions(ui); });
 net.on('rep', (m) => { (G.factions ||= { rep: {}, pledge: 'watch' }).rep[m.f] = m.v; if (Math.abs(m.d) >= 20) ui.toast(`${m.d > 0 ? '+' : ''}${m.d} reputation · ${FACTIONS[m.f].name}`, FACTIONS[m.f].color); if (facPanelOpen()) renderFactions(ui); });
 net.on('repTier', (m) => { ui.bigBanner(m.name.toUpperCase(), `Your standing with ${FACTIONS[m.f].name} rises — new wares at their quartermaster`, 3500); sfx.victory(); });
@@ -659,6 +667,19 @@ net.on('sector', (m) => { ui.toast(`${m.to ? FACTIONS[m.to].name : 'The wilds'} 
 net.on('war', (m) => { G.war = { ...m, end: performance.now() + m.dur * 1000 }; const [a, b] = m.sides; ui.toast(`Faction war! ${FACTIONS[a].name} vs ${FACTIONS[b].name}`, '#ff6a3a', 'Cut down one warband to hand the sector to the other — marked on your minimap'); sfx.horn(); });
 net.on('warLeft', (m) => { if (G.war) G.war.left = m.left; });
 net.on('warDone', (m) => { G.war = null; ui.bigBanner(`${FACTIONS[m.winner].name.toUpperCase()} PREVAIL`, m.flip ? 'The border moves on your map' : `${FACTIONS[m.loser].name} fall back`, 3500); });
+// ---- pets + races ----
+net.on('petFound', (m) => { const P = PETS[m.k]; ui.bigBanner('NEW PET!', `${P.name} — ${P.desc}. Summon it at the Stables`, 4000); sfx.victory(); });
+net.on('raceGo', (m) => {
+  G.race = { t0: performance.now() + m.countdown * 1000, next: 1, lap: 0 }; G.raceHold = G.race.t0;
+  player.pos.set(m.x, G.zone?.groundHeight(m.x, m.z) || 0, m.z); player.vel.set(0, 0, 0); player.ry = m.yaw; camRig.yaw = m.yaw + Math.PI;
+  if (!player.mounted) { player.mounted = true; player.steed.visible = true; }
+  for (let i = 0; i < m.countdown; i++) setTimeout(() => sfx.ui?.() || sfx.horn?.(), i * 1000);
+  setTimeout(() => { sfx.horn(); ui.toast('GO!', '#ffd34d'); }, m.countdown * 1000);
+});
+net.on('raceCp', (m) => { if (!G.race) return; G.race.next = m.next; G.race.lap = m.lap; G.race.t0 = performance.now() - m.ms; sfx.pickup?.(); });
+net.on('raceFail', (m) => { G.race = null; G.raceHold = 0; ui.toast(m.why, '#ff9a7a'); });
+net.on('raceDone', (m) => { if (m.id === G.myId) { G.race = null; ui.bigBanner(m.time, m.best ? `New personal best — rank #${m.rank} on the leaderboard` : `Rank #${m.rank} · keep riding`, 4500); sfx.victory(); } else ui.toast(`${m.name} finished in ${m.time}`, '#ffd34d'); });
+net.on('raceBoard', (m) => { G.raceBoard = m.board; if (!document.getElementById('raceBoardP').classList.contains('hidden')) renderRaceBoard(m.board); });
 net.on('eventDone', (m) => { G.event = null; ui.bigBanner(m.ok ? 'EVENT COMPLETE' : 'EVENT FAILED', m.ok ? 'The region is safer — rewards granted' : 'The threat faded away…', 3000); if (m.ok) sfx.victory(); });
 net.on('questDone', (m) => {
   const Q = QUESTS[m.i]; sfx.levelUp();
@@ -897,6 +918,7 @@ function frame(now) {
   else if (G.inGame && player && zone) {
     handleInput();
     player.update(dt, input, camRig, zone);
+    if (myPet) myPet.update(dt, player.pos, player.ry, zone);
     if (!dlg.update(realDt) && !cine.update(realDt)) camRig.update(realDt, input, player, zone);
     G.camYaw = camRig.yaw;
     const near = !player.dead && !G.uiOpen && !G.buildTarget ? nearestInteractable() : null;
@@ -922,7 +944,7 @@ function frame(now) {
     for (const s of G.structures.values()) s.update(dt, camera);
     for (const h of G.hazardViews.values()) h.update(dt);
     updateLoot(dt);
-    zone.update(dt, G.time, player.pos);
+    zone.update(dt, G.time, player.pos); raceHud();
     G.laneThreat = laneThreat();
     for (const [id, t] of killed) if (G.time - t > 10) killed.delete(id);
     if (ownBubble.style.display !== 'none') { const p = player.pos.clone(); p.y += 3.3; const v = p.project(camera); ownBubble.style.left = (v.x * 0.5 + 0.5) * innerWidth + 'px'; ownBubble.style.top = (-v.y * 0.5 + 0.5) * innerHeight + 'px'; }

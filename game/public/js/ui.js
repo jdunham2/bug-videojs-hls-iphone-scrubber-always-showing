@@ -1,4 +1,5 @@
 // DOM user interface: HUD, minimap, inventory/shop/stash/trade, talents, emote wheel, settings, dialogs.
+import { renderStable, renderRaceBoard } from './petui.js';
 import { FACTIONS, TERR_N, TERR_SPAN, cellLive, ownerOf, contested } from '../shared/factions.js';
 import { renderFactions } from './factionui.js';
 import * as THREE from 'three';
@@ -314,7 +315,7 @@ class UI {
   }
 
   // ---------- panels ----------
-  get anyPanel() { return ['inventory', 'shop', 'help', 'talents', 'stash', 'trade', 'settings', 'smith', 'riftPanel', 'board', 'research', 'waypoint', 'quests', 'wardrobe', 'social', 'forge', 'factions'].some((id) => !$(id).classList.contains('hidden')); }
+  get anyPanel() { return ['inventory', 'shop', 'help', 'talents', 'stash', 'trade', 'settings', 'smith', 'riftPanel', 'board', 'research', 'waypoint', 'quests', 'wardrobe', 'social', 'forge', 'factions', 'stable', 'raceBoardP'].some((id) => !$(id).classList.contains('hidden')); }
   togglePanel(id) { if ($(id).classList.contains('hidden')) this.openPanel(id); else this.closePanel(id); }
   openPanel(id) {
     $(id).classList.remove('hidden'); setTimeout(() => translateDOM($(id)), 0);
@@ -328,6 +329,8 @@ class UI {
     if (id === 'smith') { this.smithSel = null; this.renderSmith(); $('openForge').onclick = () => { this.closePanel('smith'); this.openPanel('forge'); }; }
     if (id === 'riftPanel') { this.renderRiftPanel(); renderTrial(this, null); G.net.send({ t: 'trialBoard' }); }
     if (id === 'forge') renderForge(this);
+    if (id === 'stable') renderStable(this);
+    if (id === 'raceBoardP') { renderRaceBoard(G.raceBoard || []); G.net.send({ t: 'raceBoard' }); }
     if (id === 'factions') { renderFactions(this); G.net.send({ t: 'factions' }); }
     if (id === 'research') this.renderResearch();
     if (id === 'waypoint') this.renderWaypoint();

@@ -6,6 +6,9 @@ import { G } from '../state.js';
 import { TOWN_WAYPOINT, CAPTAIN, QUESTS } from '../../shared/regions.js';
 import { buildHumanoid, buildEnemy, animateRig } from '../models.js';
 import { FACTIONS, VENDORS } from '../../shared/factions.js';
+import { STABLE } from '../../shared/pets.js';
+import { buildSteed, animateSteed } from '../models.js';
+import { buildPet } from '../pets.js';
 import { makeSky, buildPortal, textures, Batcher, mtx, makeSun, followSun, makeGrass, heightTerrain, envFromSky } from './common.js';
 
 const C = (h) => new THREE.Color(h);
@@ -369,6 +372,21 @@ export class TownZone {
       flag.position.set(0.58, 1.1, 0); pole.add(flag); this.banners?.push(flag);
       this.quarter.push({ rig, k });
     }
+    // the stables: a groom with a tethered steed and a pet, beside the gate to the race track
+    {
+      const S = STABLE, y = townHeight(S.x, S.z);
+      this.groom = buildHumanoid({ cloth: '#5a4a2a', armor: '#7a5a3a', hair: '#3a2a1a', weapon: 'staff', cape: '#8a6a3a' });
+      this.groom.root.position.set(S.x, y, S.z); this.groom.root.rotation.y = Math.atan2(-S.x, -S.z); this.groom.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); s.add(this.groom.root);
+      this.stableSteed = buildSteed('#e8a33d'); this.stableSteed.position.set(S.x - 1.6, y, S.z - 2.2); this.stableSteed.rotation.y = 1.2; s.add(this.stableSteed);
+      this.stablePet = buildPet('emberkit'); this.stablePet.position.set(S.x + 1.2, y, S.z + 0.8); this.stablePet.rotation.y = -0.6; s.add(this.stablePet);
+      const RG = this.raceGate = { x: S.x + 3.5, z: S.z + 0.5 };
+      const arch = new THREE.Group(); arch.position.set(RG.x, townHeight(RG.x, RG.z), RG.z); arch.rotation.y = Math.atan2(-RG.x, -RG.z);
+      const pm = new THREE.MeshStandardMaterial({ color: '#e8e0d0' });
+      for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.2, 8), pm); p.position.set(sd * 1.3, 1.6, 0); p.castShadow = true; arch.add(p); }
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const cx = cv.getContext('2d'); for (let k = 0; k < 16; k++) for (let r = 0; r < 4; r++) { cx.fillStyle = (k + r) % 2 ? '#111' : '#fff'; cx.fillRect(k * 16, r * 16, 16, 16); }
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.7), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide })); ban.position.y = 3.0; arch.add(ban); s.add(arch);
+    }
     // war table (defense research)
     {
       const W = TOWN.wartable, y0 = townHeight(W.x, W.z);
@@ -400,6 +418,8 @@ export class TownZone {
       { x: TOWN.wartable.x, z: TOWN.wartable.z, r: 3, mark: 'WAR TABLE', label: () => 'Plan defenses at the War Table (research)', action: () => G.actions.openResearch() },
       { x: TOWN_WAYPOINT.x, z: TOWN_WAYPOINT.z, r: 3, mark: 'WAYPOINT', label: () => 'Use the waypoint (travel to regions)', action: () => G.actions.openWaypoint() },
       { x: 0, z: 3.4, r: 3, label: () => { const qi = G.prof?.char?.quest?.i || 0; return qi === QUESTS.findIndex((q) => q.kind === 'talk4') ? 'Speak with Captain Bryn about the Heart' : qi > QUESTS.findIndex((q) => q.kind === 'talk4') ? 'Enter the Ember Heart (Act IV labyrinth)' : null; }, action: () => { const qi = G.prof?.char?.quest?.i || 0; if (qi === QUESTS.findIndex((q) => q.kind === 'talk4')) G.actions.talk(); else G.net.send({ t: 'heart' }); } },
+      { x: STABLE.x, z: STABLE.z, r: 2.6, mark: 'STABLES', label: () => 'Visit the Stables (pets, dyes, barding)', action: () => G.actions.openStable() },
+      { x: STABLE.x + 3.5, z: STABLE.z + 0.5, r: 2.2, mark: 'RACE TRACK', label: () => 'Ride out to the race track', action: () => G.actions.travel('race') },
       ...Object.entries(VENDORS).map(([k, V]) => ({ x: V.x, z: V.z, r: 2.4, mark: FACTIONS[k].name.toUpperCase(), label: () => `Trade with ${V.npc} (${FACTIONS[k].name} quartermaster)`, action: () => G.actions.openFaction(k) })),
       { x: CAPTAIN.x, z: CAPTAIN.z, r: 3, mark: 'CAPTAIN BRYN', label: () => 'Talk to Captain Bryn', action: () => G.actions.talk() },
       { x: TOWN.stash.x, z: TOWN.stash.z, r: 3, mark: 'STASH', label: () => 'Open the shared stash', action: () => G.actions.openStash() },
@@ -448,6 +468,7 @@ export class TownZone {
       { x: TOWN.smith.x, z: TOWN.smith.z, color: '#ff8a3a', icon: 'npc' },
       { x: TOWN.obelisk.x, z: TOWN.obelisk.z, color: '#c77dff', icon: 'portal' },
       ...Object.entries(VENDORS).map(([k, V]) => ({ x: V.x, z: V.z, color: FACTIONS[k].color, icon: 'npc' })),
+      { x: STABLE.x, z: STABLE.z, color: '#ffd34d', icon: 'npc' },
     ];
   }
 
@@ -518,6 +539,7 @@ export class TownZone {
     animateRig(this.trainer, { t, move: 0, atk: -1, slam: -1 });
     animateRig(this.captain, { t: t + 2, move: 0, atk: -1, slam: -1 });
     for (const q of this.quarter || []) animateRig(q.rig, { t: t + q.k.length, move: 0, atk: -1, slam: -1 });
+    if (this.groom) { animateRig(this.groom, { t: t + 4, move: 0, atk: -1, slam: -1 }); animateSteed(this.stableSteed, t, 0); this.stableSteed.userData.neck.rotation.x = Math.sin(t * 0.8) * 0.25 + 0.2; this.stablePet.position.y = townHeight(STABLE.x + 1.2, STABLE.z + 0.8) + (Math.sin(t * 1.3) > 0.95 ? 0.15 : 0); this.stablePet.userData.tail.rotation.z = Math.sin(t * 3) * 0.4; }
     this.captain.root.rotation.y = Math.atan2(playerPos.x - CAPTAIN.x, playerPos.z - CAPTAIN.z);
     this.wpRune.rotation.y = t; this.wpRune.rotation.x = Math.sin(t) * 0.3;
     const qi = G.prof?.char?.quest?.i || 0; this.questMark.visible = qi === 0 || qi >= QUESTS.length ? qi === 0 : QUESTS[qi].kind === 'talk'; this.questMark.rotation.y = t * 2; this.questMark.position.y = townHeight(CAPTAIN.x, CAPTAIN.z) + 2.75 + Math.sin(t * 3) * 0.1;

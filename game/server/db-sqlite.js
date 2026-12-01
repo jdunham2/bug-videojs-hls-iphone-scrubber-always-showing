@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const KV_KEYS = ['leaderboard', 'guilds', 'guildBoard', 'territory'];
+const KV_KEYS = ['leaderboard', 'guilds', 'guildBoard', 'territory', 'raceBoard'];
 export class SqliteDB {
   constructor(file) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
