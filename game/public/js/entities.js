@@ -38,7 +38,7 @@ class HpBar {
   set(frac, camera) { this.fill.scale.x = Math.max(0.001, frac); this.g.quaternion.copy(camera.quaternion); }
 }
 
-const HEIGHT = { warden: 5, kingreborn: 5.6, sigil: 2.6, herald: 4.6, boss: 5.2, brute: 3, imp: 1.3, ogre: 4.8, matriarch: 3.6, spiderling: 1, goblin: 1.5, drake: 5, hollowking: 5.4, burrower: 1.3, bomber: 1.4, shieldbearer: 2.3 };
+const HEIGHT = { emberlord: 5.8, warden: 5, kingreborn: 5.6, sigil: 2.6, herald: 4.6, boss: 5.2, brute: 3, imp: 1.3, ogre: 4.8, matriarch: 3.6, spiderling: 1, goblin: 1.5, drake: 5, hollowking: 5.4, burrower: 1.3, bomber: 1.4, shieldbearer: 2.3 };
 
 export class EnemyView {
   constructor(a) {
@@ -136,6 +136,8 @@ export class EnemyView {
       this.bubble.visible = !!(this.flags & 512) && !this.dead; this.bubble.material.opacity = 0.14 + Math.sin(this.t * 6) * 0.05;
       if (!this.dead && Math.random() < dt * 14) G.fx.emit({ pos: this.pos.clone().setY(this.root.position.y + 2 + Math.random() * 2), count: 1, speed: 3, color: '#e0f6ff', color2: '#2a6aff', size: 0.3, life: 0.3, radius: 1.2 });
     }
+    if (this.flags & 32768 && !this.echoSet) { this.echoSet = true; fadeRig(this.rig, 0.7); for (const m of this.rig.mats) if (m.emissive) m.emissive.lerp(new THREE.Color('#ff6a2a'), 0.35); this.rig.baseEmissive = this.rig.mats.map((x) => x.emissive.clone()); }
+    if (this.flags & 32768 && Math.random() < dt * 14) G.fx.emit({ pos: this.pos.clone().setY(this.pos.y + Math.random() * this.height), count: 1, speed: 0.8, color: '#ffb060', color2: '#3a0a00', size: 0.3, life: 0.8, up: 1, radius: this.radius });
     // elemental statuses: wet (drips), burning (flames), oiled (black sheen), blinded (steam), exposed (red pulse)
     if (!this.dead && this.flags >= 1024) {
       const top = () => this.pos.clone().setY(this.pos.y + this.height * (0.4 + Math.random() * 0.5));

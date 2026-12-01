@@ -381,6 +381,13 @@ export function buildEnemy(type) {
       rig.baseEmissive = rig.mats.map((x) => x.emissive.clone());
       return rig;
     }
+    case 'emberlord': {
+      const rig = buildHumanoid({ scale: 2.5, bulk: 1.4, skin: '#3a1a10', cloth: '#2a0804', armor: '#5a2a1a', eyes: '#ffd34d', crown: true, weapon: 'sword', offhand: 'towershield', cape: '#8a1a04', chestPlate: true, pauldrons: true, horns: true, hornColor: '#1a0a06', noHair: true });
+      const lava = std('#ffb03a', { emissive: '#ff5a10', ei: 2.6 }); rig.mats.push(lava);
+      for (let i = 0; i < 6; i++) { const c = mesh(box(0.05, 0.4, 0.05), lava, -0.25 + i * 0.1, 0.4, 0.21, rig.P.spine); c.rotation.z = (i % 2 ? 1 : -1) * 0.3; }
+      rig.baseEmissive = rig.mats.map((x) => x.emissive.clone());
+      return rig;
+    }
     case 'dummy': {
       const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
       const wood = std('#6a4a2a'), straw = std('#d8b86a', { rough: 1 }), cloth = std('#a83a2a', { rough: 0.9 });

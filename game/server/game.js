@@ -6,7 +6,7 @@ import { Defense, research } from './defense.js';
 import * as P from './profile.js';
 import { SETS } from '../public/shared/items.js';
 import { RIFT_TIME, season } from '../public/shared/rifts.js';
-import { REGIONS, QUESTS, CAPTAIN, questDone, ACT1_END, ACT2_END, COMPANIONS } from '../public/shared/regions.js';
+import { REGIONS, QUESTS, CAPTAIN, questDone, ACT1_END, ACT2_END, ACT3_END, ECHO_STEPS, COMPANIONS } from '../public/shared/regions.js';
 // which companion follows a hero: their choice if unlocked, else the newest one they have
 const companionOf = (p) => { const qi = p.char.quest?.i || 0; if (p.companion === false) return null; if (p.companion && COMPANIONS[p.companion] && qi >= COMPANIONS[p.companion].unlock) return p.companion; return qi >= COMPANIONS.corvin.unlock ? 'corvin' : qi >= COMPANIONS.ilsa.unlock ? 'ilsa' : null; };
 import { FISH, rollFish, nearLake, MIN_REEL, hourAt, isNight } from '../public/shared/life.js';
@@ -120,7 +120,8 @@ class Room {
       if (q.i === ACT1_END) { p.prof.peaks = true; this.giveLoot(p, Math.max(this.level, p.char.level), { rarity: 4 }, p.x + 1.5, p.z); }
       if (q.i === ACT1_END + 1 || q.i === ACT2_END + 1) { if (q.i === ACT2_END + 1) p.companion = 'corvin'; const z = this.zones.get(p.zone), k = companionOf(p); if (z && z.type !== 'town' && k) z.addAlly(p, k); }
       if (q.i === ACT2_END) { p.prof.act2 = true; p.prof.citadel = true; p.prof.gold += 1500; }
-      if (q.i >= QUESTS.length) { p.prof.act3 = true; p.prof.gold += 3000; }
+      if (q.i === ACT3_END) { p.prof.act3 = true; p.prof.gold += 3000; }
+      if (q.i >= QUESTS.length) { p.prof.act4 = true; p.prof.gold += 6000; }
       send(p.ws, { t: 'questDone', i: q.i - 1 });
     }
     p.dirty = true;
@@ -172,7 +173,7 @@ class Room {
     p.zone = zone.key;
     p.loot.clear();
     const msg = { t: 'enterZone', diff: zone.diff || 0, trial: !!zone.trial, zone: zone.key, type: zone.type, level: zone.dungeon ? zone.level : this.level, clock: Math.round(this.clock * 10) / 10, weather: zone.weather };
-    if (zone.dungeon) { msg.seed = zone.seed; msg.cleared = zone.cleared; }
+    if (zone.dungeon) { msg.seed = zone.seed; msg.cleared = zone.cleared; msg.gen = zone.gen; msg.ng = this.ng || 0; }
     if (zone.rift) msg.rift = zone.riftState();
     if (zone.type === 'town') { msg.structs = this.defense.list(); msg.defense = this.defense.view(); }
     if (zone.type === 'house') msg.house = houseView(zone.owner, p);
@@ -182,7 +183,18 @@ class Room {
     if (zone.dungeon) send(p.ws, zone.dstate());
   }
 
-  enterTarget(p, target) { if (target.type === 'rift') this.enterRift(p, target.k); else if (target.type === 'trial') this.enterTrial(p); else this.enterZone(p, 'dungeon'); }
+  enterTarget(p, target) { if (target.type === 'rift') this.enterRift(p, target.k); else if (target.type === 'trial') this.enterTrial(p); else if (target.type === 'heart') this.enterHeart(p); else this.enterZone(p, 'dungeon'); }
+  /** Act IV: a fresh labyrinth inside the Ember Heart each visit; its boss is the echo your quest needs */
+  enterHeart(p) {
+    let zone = this.currentHeart && this.zones.get(this.currentHeart);
+    if (!zone || zone.cleared || !zone.players().length) {
+      const qk = QUESTS[p.char.quest?.i || 0]?.kind, boss = ECHO_STEPS[qk] || (qk === 'kill_heart' || qk === 'talk4' ? 'colossus' : ['colossus', 'herald', 'kingreborn', 'emberlord'][Math.floor(Math.random() * 4)]);
+      const key = 'heart:' + this.nextId++;
+      zone = new Zone(this, key, 'dungeon', Math.max(this.level, 12), { gen: { biome: 'heart', boss } });
+      this.zones.set(key, zone); this.currentHeart = key;
+    }
+    this.joinZone(p, zone);
+  }
   enterTrial(p) {
     let zone = this.currentTrial && this.zones.get(this.currentTrial);
     if (!zone || zone.rift.done || !zone.players().length || zone.trial.week !== weekKey()) {
@@ -193,7 +205,7 @@ class Room {
     this.joinZone(p, zone);
   }
   requestDungeon(p, target = { type: 'dungeon' }) {
-    const cur = target.type === 'rift' ? this.currentRift && this.zones.get(this.currentRift) : target.type === 'trial' ? this.currentTrial && this.zones.get(this.currentTrial) : this.currentDungeon && this.zones.get(this.currentDungeon);
+    const cur = target.type === 'heart' ? this.currentHeart && this.zones.get(this.currentHeart) : target.type === 'rift' ? this.currentRift && this.zones.get(this.currentRift) : target.type === 'trial' ? this.currentTrial && this.zones.get(this.currentTrial) : this.currentDungeon && this.zones.get(this.currentDungeon);
     if (this.players.size === 1 || (cur && cur.players().length && (target.type !== 'rift' || cur.k === target.k))) return this.enterTarget(p, target);
     if (this.ready) return;
     this.ready = { by: p.id, yes: new Set([p.id]), t: 20, target };
@@ -231,7 +243,7 @@ class Room {
       if (n || z.type === 'town') z.tick(DT);
       if (z.type === 'dungeon' || z.type === 'rift') {
         z.emptyT = n ? 0 : z.emptyT + DT;
-        if (z.emptyT > 120 || (z.emptyT > 3 && key !== this.currentDungeon && key !== this.currentRift)) this.zones.delete(key);
+        if (z.emptyT > 120 || (z.emptyT > 3 && key !== this.currentDungeon && key !== this.currentRift && key !== this.currentHeart)) this.zones.delete(key);
       }
     }
     for (const p of this.players.values()) { if (p.dirty) { p.dirty = false; send(p.ws, P.profileView(p)); db.touch(); } if (p.socialDirty && this.tickN % 10 === 0) { p.socialDirty = false; social.push(p); } }
@@ -319,7 +331,7 @@ function attach(ws) {
       p = { dmgWin: 0, dmgSum: 0, msgWin: Date.now(), msgN: 0, id: nextPlayer++, ws, token, prof, cls, char, zone: 'town', x: TOWN.spawn.x, y: 0, z: TOWN.spawn.z, ry: 0, anim: 0, hp: 100, maxHp: 100, gear: {}, dead: false, buffs: {}, loot: new Map(), shop: null, style: 0, spirit: false, trade: null, emote: null, block: false };
       p.roomCode = code; social.ensure(prof);
       online.set(token, p);
-      room.players.set(p.id, p);
+      room.players.set(p.id, p); room.ng = Math.max(room.ng || 0, char.ng || 0);
       db.touch();
       send(ws, { t: 'welcome', id: p.id, room: code, level: room.level, token, diff: room.difficulty });
       send(ws, P.profileView(p)); social.push(p); social.notifyFriends(p);
@@ -379,11 +391,18 @@ function attach(ws) {
       case 'research': if (p.zone === 'town' && near(p, TOWN.wartable, 7)) ok(research(p, String(m.key)), 'Research complete!', '#5ab0ff'); break;
       case 'challenge': if (zone?.type === 'dark') zone.challengeKing(p); else if (zone?.region) zone.summonColossus(p); break;
       case 'talk':
-        if (p.zone === 'town' && near(p, CAPTAIN, 6)) { send(ws, { t: 'dialog', who: 'Captain Bryn', i: (p.char.quest?.i || 0) }); room.questEvent(p, 'talk'); }
+        if (p.zone === 'town' && near(p, CAPTAIN, 6)) { send(ws, { t: 'dialog', who: 'Captain Bryn', i: (p.char.quest?.i || 0), ng: p.char.ng || 0 }); room.questEvent(p, 'talk'); }
+        else if (p.zone === 'town' && near(p, TOWN.core, 7) && (p.char.quest?.i || 0) === ACT3_END) { send(ws, { t: 'dialog', who: 'Captain Bryn', i: ACT3_END }); room.questEvent(p, 'talk4'); }
         else if (p.zone === 'peaks' && near(p, REGIONS.peaks.camp, 6) && (p.char.quest?.i || 0) === ACT1_END) { send(ws, { t: 'dialog', who: 'Scout Ilsa', i: ACT1_END }); room.questEvent(p, 'talk2'); }
         else if (p.zone === 'citadel' && near(p, REGIONS.citadel.gate, 6) && (p.char.quest?.i || 0) === ACT2_END) { send(ws, { t: 'dialog', who: 'Sir Corvin', i: ACT2_END }); room.questEvent(p, 'talk3'); }
         break;
       case 'relic': if (p.zone === 'peaks') zone.takeRelic(p, m.i | 0); break;
+      case 'heart': if (p.zone === 'town' && near(p, TOWN.core, 8) && (p.char.quest?.i || 0) > ACT3_END) room.requestDungeon(p, { type: 'heart' }); else notice('The Ember Heart is sealed. Finish Act III and speak with Captain Bryn.'); break;
+      case 'ngplus': {
+        if (p.zone !== 'town' || !near(p, CAPTAIN, 6) || (p.char.quest?.i || 0) < QUESTS.length) { notice('Finish Act IV first.'); break; }
+        p.char.ng = (p.char.ng || 0) + 1; p.char.quest = { i: 0, n: 0 }; room.ng = Math.max(room.ng || 0, p.char.ng); p.dirty = true;
+        room.broadcast({ t: 'ngplus', name: p.prof.name, ng: p.char.ng }); break;
+      }
       // ---- player housing ----
       case 'houseEnter': {
         const tag = String(m.tag || p.prof.tag).toUpperCase(), owner = tag === p.prof.tag ? p.prof : social.byTag(tag);

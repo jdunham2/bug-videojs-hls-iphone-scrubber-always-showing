@@ -94,6 +94,23 @@ QUESTS.push(
   { act: 3, kind: 'king', need: 1, title: 'The Hollow King Reborn', goal: 'Defeat the Hollow King Reborn at the Throne of Tides',
     done: "The crown is shattered and the sea is quiet. Emberhold stands, the storm is broken and the tide is ours. Act III complete — rest, hero. You have earned it." },
 );
+export const ACT3_END = QUESTS.length;
+QUESTS.push(
+  { act: 4, kind: 'talk4', need: 1, title: 'The Ember Throne', goal: 'Speak with Captain Bryn beside the Ember Heart',
+    intro: "The Heart is… changing. Since the crown broke, the flame has been opening — there's a labyrinth inside it now, hero, and it re-forms every time someone steps through. Something at its centre is calling every enemy we ever killed.",
+    done: 'Step into the Heart from the plaza. Mind the walls — they will not be where you left them.' },
+  { act: 4, kind: 'kill_heart', need: 25, title: 'The Shifting Labyrinth', goal: 'Slay 25 creatures inside the Ember Heart',
+    done: 'You came back. Good. The labyrinth is drawing echoes — the Colossus first. Put it down again.' },
+  { act: 4, kind: 'echo_colossus', need: 1, title: 'Echo of the Marsh', goal: 'Defeat the Echo of the Bog Colossus in the labyrinth',
+    done: "Ash and bog-water. It's using our memories, hero. The Herald will be next." },
+  { act: 4, kind: 'echo_herald', need: 1, title: 'Echo of the Storm', goal: 'Defeat the Echo of the Storm Herald in the labyrinth',
+    done: 'Lightning in a furnace. One echo left — and I think you know whose.' },
+  { act: 4, kind: 'echo_kingreborn', need: 1, title: 'Echo of the Tide', goal: 'Defeat the Echo of the Hollow King in the labyrinth',
+    done: "With the echoes gone, the throne at the centre is open. Whatever sits there learned to fight by watching you. All of you." },
+  { act: 4, kind: 'emberlord', need: 1, title: 'The Emberlord', goal: 'Defeat the Emberlord on the Ember Throne',
+    done: "It's over. The Heart burns clean. Rest, hero — and when you are ready, the dark will be stronger. So will you. (New Game+ is open — talk to me again.)" },
+);
+export const ECHO_STEPS = { echo_colossus: 'colossus', echo_herald: 'herald', echo_kingreborn: 'kingreborn', emberlord: 'emberlord' };
 export const questDone = (q) => (q?.i || 0) >= ACT1_END;
 export const COMPANION = { name: 'Scout Ilsa', color: '#3a9a6a' };
 export const COMPANIONS = { ilsa: { name: 'Scout Ilsa', role: 'Archer · Piercing Volley, Mending Wind', color: '#3a9a6a', unlock: ACT1_END + 1 }, corvin: { name: 'Sir Corvin', role: 'Shieldknight · Taunt, Shield Wall', color: '#5a7ab8', unlock: ACT2_END + 1 } };

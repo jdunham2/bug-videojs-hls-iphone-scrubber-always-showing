@@ -8,7 +8,7 @@ import { xpForLevel, computeStats } from '../shared/stats.js';
 import { SHRINES } from '../shared/dungeon.js';
 import { AFFIXES } from '../shared/enemies.js';
 import { RIFT_MODS, RIFT_TIME, PARAGON, LEVEL_CAP, paragonXp } from '../shared/rifts.js';
-import { QUESTS, EVENTS, REGIONS, ACT1_END, ACT2_END, COMPANIONS } from '../shared/regions.js';
+import { QUESTS, EVENTS, REGIONS, ACT1_END, ACT2_END, ACT3_END, COMPANIONS } from '../shared/regions.js';
 import { renderSocial } from './socialui.js';
 import { icon, SKILL_ICON } from './icons.js';
 const FINISH_ICON = { warden: '🛡', emberblade: '🔥', hexcaller: '✴', ranger: '⚡' }, FINISH_NAME = { warden: 'Shield Slam', emberblade: 'Ember Execution', hexcaller: 'Arcane Overload', ranger: 'Storm Arrow' };
@@ -457,7 +457,7 @@ class UI {
     const q = G.prof.char.quest || { i: 0, n: 0 };
     const comps = Object.entries(COMPANIONS).filter(([, C]) => q.i >= C.unlock);
     const picker = comps.length ? `<div class="qcomp">Companion: ${comps.map(([k, C]) => `<button class="btn small ${this._comp === k ? 'on' : ''}" data-comp="${k}" title="${C.role}">${C.name}</button>`).join('')}<button class="btn small ghost ${this._comp === 'none' ? 'on' : ''}" data-comp="none">None</button></div>` : '';
-    const hdr = (i) => (i === 0 ? picker + '<div class="qact">ACT I · The Ashen Marsh</div>' : i === ACT1_END ? '<div class="qact">ACT II · The Storm Crown</div>' : i === ACT2_END ? '<div class="qact">ACT III · The Hollow Crown</div>' : '');
+    const hdr = (i) => (i === 0 ? picker + '<div class="qact">ACT I · The Ashen Marsh</div>' : i === ACT1_END ? '<div class="qact">ACT II · The Storm Crown</div>' : i === ACT2_END ? '<div class="qact">ACT III · The Hollow Crown</div>' : i === ACT3_END ? `<div class="qact">ACT IV · The Ember Throne${G.prof.char.ng ? ` <span class="ngtag">NEW GAME+${G.prof.char.ng > 1 ? ' ' + G.prof.char.ng : ''}</span>` : ''}</div>` : '');
     $('questList').innerHTML = QUESTS.map((Q, i) => hdr(i) + `<div class="qrow ${i < q.i ? 'done' : i === q.i ? 'cur' : 'locked'}"><b>${i < q.i ? '✔' : i === q.i ? '➤' : '•'} ${Q.title}</b><div class="small muted">${i <= q.i ? Q.goal : '???'}${i === q.i && Q.need > 1 ? ` (${q.n}/${Q.need})` : ''}</div></div>`).join('');
     $('questList').querySelectorAll('[data-comp]').forEach((b) => (b.onclick = () => { this._comp = b.dataset.comp; G.net?.send({ t: 'companion', kind: b.dataset.comp }); this.renderQuests(); }));
   }

@@ -8,10 +8,11 @@ export const BIOMES = ['crypt', 'forge', 'frozen'];
 export const BIOME_INFO = {
   crypt: { name: 'The Bone Crypts', weights: [['skeleton', 6], ['cultist', 2], ['brute', 1.4], ['imp', 1.2], ['shieldbearer', 1.2], ['healer', 0.8]] },
   forge: { name: 'The Molten Forge', weights: [['imp', 4], ['brute', 2.4], ['cultist', 2], ['skeleton', 2], ['bomber', 1.6], ['burrower', 0.9]] },
+  heart: { name: 'The Ember Heart', weights: [['imp', 4], ['bomber', 2], ['brute', 2.4], ['burrower', 1.4], ['healer', 1], ['shieldbearer', 1.4], ['wraith', 1.6]] },
   frozen: { name: 'The Frozen Catacombs', weights: [['skeleton', 5], ['wraith', 3], ['brute', 1.4], ['cultist', 1], ['burrower', 1.2], ['healer', 1], ['shieldbearer', 1]] },
 };
 export const BOSS_ROTATION = ['boss', 'matriarch', 'drake'];
-const MINION = { boss: 'skeleton', matriarch: 'spiderling', drake: 'imp' };
+const MINION = { boss: 'skeleton', matriarch: 'spiderling', drake: 'imp', colossus: 'burrower', herald: 'imp', kingreborn: 'wraith', emberlord: 'imp' };
 export const LEVER_COLORS = ['#ff5a3a', '#5ab0ff', '#5eea8a'];
 export const LEVER_NAMES = ['Ember', 'Frost', 'Verdant'];
 export const SHRINES = {
@@ -21,9 +22,10 @@ export const SHRINES = {
   warding: { name: 'Shrine of Warding', desc: '+50% armor', color: '#5ab0ff', dur: 40 },
 };
 
-export function generateDungeon(seed, level) {
+/** opts: { biome, boss } override the depth rotation (used by the Act IV labyrinth inside the Ember Heart) */
+export function generateDungeon(seed, level, opts = {}) {
   const rng = new RNG(seed);
-  const biome = BIOMES[(level - 1) % 3];
+  const biome = opts.biome || BIOMES[(level - 1) % 3];
   const W = 60, H = 60;
   const grid = new Uint8Array(W * H);
   const rooms = [];
@@ -101,7 +103,7 @@ export function generateDungeon(seed, level) {
   order.forEach((r, idx) => {
     if (idx === 0) return;
     if (r === boss) {
-      const bt = BOSS_ROTATION[(level - 1) % 3];
+      const bt = opts.boss || BOSS_ROTATION[(level - 1) % 3];
       spawns.push({ type: bt, ...tc(r) });
       for (let k = 0; k < 2; k++) spawns.push({ type: MINION[bt], ...randIn(r) });
       return;
@@ -115,19 +117,20 @@ export function generateDungeon(seed, level) {
 
   // biome hazard tiles
   const lava = [], ice = [];
+  const hot = biome === 'forge' || biome === 'heart';
   if (biome !== 'crypt') {
     for (const r of middle) {
-      if (leverRooms.includes(r) && biome === 'forge' && rng.chance(0.5)) continue;
-      if (!rng.chance(biome === 'forge' ? 0.7 : 0.85)) continue;
-      const blobs = biome === 'forge' ? rng.int(1, 2) : rng.int(2, 3);
+      if (leverRooms.includes(r) && hot && rng.chance(0.5)) continue;
+      if (!rng.chance(hot ? 0.7 : 0.85)) continue;
+      const blobs = hot ? rng.int(1, 2) : rng.int(2, 3);
       for (let b = 0; b < blobs; b++) {
         const bx = rng.int(r.x + 1, r.x + r.w - 2), by = rng.int(r.y + 1, r.y + r.h - 2);
-        const rad = biome === 'forge' ? rng.range(1, 2.2) : rng.range(1.5, 3.2);
+        const rad = hot ? rng.range(1, 2.2) : rng.range(1.5, 3.2);
         for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
           if (Math.hypot(x - bx, y - by) > rad || grid[y * W + x] !== 1) continue;
           if (Math.abs(x - r.cx) < 1 && Math.abs(y - r.cy) < 1) continue;
-          grid[y * W + x] = biome === 'forge' ? 3 : 4;
-          (biome === 'forge' ? lava : ice).push({ x, y });
+          grid[y * W + x] = hot ? 3 : 4;
+          (hot ? lava : ice).push({ x, y });
         }
       }
     }
@@ -155,7 +158,7 @@ export function generateDungeon(seed, level) {
       for (let k = 0; k < n; k++) props.push({ kind: rng.pick(['barrel', 'crate', 'bones', 'urn']), x: rng.range(r.x + 0.6, r.x + r.w - 0.6), y: rng.chance(0.5) ? r.y + 0.6 : r.y + r.h - 0.6, rot: rng.range(0, 6.28) });
     }
   }
-  return { w: W, h: H, grid, rooms: order, start: tc(start), boss: tc(boss), bossRoom: boss, spawns, torches, pillars, props, level, seed, biome, gateTiles, gateOpen: levers.length === 0, levers, leverOrder, shrines, traps, lava, ice, bossType: BOSS_ROTATION[(level - 1) % 3] };
+  return { w: W, h: H, grid, rooms: order, start: tc(start), boss: tc(boss), bossRoom: boss, spawns, torches, pillars, props, level, seed, biome, gateTiles, gateOpen: levers.length === 0, levers, leverOrder, shrines, traps, lava, ice, bossType: opts.boss || BOSS_ROTATION[(level - 1) % 3] };
 }
 
 export function tileAt(d, x, z) {

@@ -385,6 +385,7 @@ export class TownZone {
       { x: TOWN.board.x, z: TOWN.board.z, r: 3, mark: 'HALL OF EMBERS', label: () => 'Read the Hall of Embers (leaderboard)', action: () => G.actions.openBoard() },
       { x: TOWN.wartable.x, z: TOWN.wartable.z, r: 3, mark: 'WAR TABLE', label: () => 'Plan defenses at the War Table (research)', action: () => G.actions.openResearch() },
       { x: TOWN_WAYPOINT.x, z: TOWN_WAYPOINT.z, r: 3, mark: 'WAYPOINT', label: () => 'Use the waypoint (travel to regions)', action: () => G.actions.openWaypoint() },
+      { x: 0, z: 3.4, r: 3, label: () => { const qi = G.prof?.char?.quest?.i || 0; return qi === QUESTS.findIndex((q) => q.kind === 'talk4') ? 'Speak with Captain Bryn about the Heart' : qi > QUESTS.findIndex((q) => q.kind === 'talk4') ? 'Enter the Ember Heart (Act IV labyrinth)' : null; }, action: () => { const qi = G.prof?.char?.quest?.i || 0; if (qi === QUESTS.findIndex((q) => q.kind === 'talk4')) G.actions.talk(); else G.net.send({ t: 'heart' }); } },
       { x: CAPTAIN.x, z: CAPTAIN.z, r: 3, mark: 'CAPTAIN BRYN', label: () => 'Talk to Captain Bryn', action: () => G.actions.talk() },
       { x: TOWN.stash.x, z: TOWN.stash.z, r: 3, mark: 'STASH', label: () => 'Open the shared stash', action: () => G.actions.openStash() },
       { x: TOWN.bell.x, z: TOWN.bell.z, r: 3.2, mark: 'NIGHT BELL', label: () => (G.defense.phase === 'day' ? 'Ring the Night Bell — Defend the City' : null), action: () => G.actions.startNight() },

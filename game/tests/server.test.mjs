@@ -357,7 +357,7 @@ test('act III: Corvin tanks, tide bells need low water, the 5-phase King and its
   for (const e of [...zone.enemies.values()]) if (e !== k) zone.remove(e);
   while (zone.enemies.has(k.id)) { k.strafe = null; await smack(k, 1); }
   assert.equal(c.last.actComplete?.act, 3);
-  assert.equal(p.char.quest.i, QUESTS.length, 'act III complete');
+  assert.equal(p.char.quest.i, QUESTS.findIndex((q) => q.kind === 'king') + 1, 'act III complete');
 });
 
 test('endgame: Nightmare scaling, weekly Rift Trial with ranks and a replay, crafting 2.0, comparisons', { timeout: 60000 }, async () => {
@@ -552,4 +552,56 @@ test('launch: save migrations, chat filter, mute + report, signed admin actions,
   const here = directoryClient({ url: 'dir', self: () => ({ id: 'us', url: 'https://us.example', name: 'Emberfall US', region: 'us-east', players: 2 }), onlineTags: () => [], fetchImpl });
   await other.beat(); await here.beat();
   assert.equal(here.state.servers.length, 2); assert.equal(here.where('FRIEND').region, 'eu-west');
+});
+
+test('act IV: the shifting Ember Heart, echoes, the 4-phase class-mirror Emberlord, and New Game+', { timeout: 60000 }, async () => {
+  const { QUESTS, ACT3_END } = await import('../public/shared/regions.js');
+  const { TOWN } = await import('../public/shared/world.js');
+  const game = G(), c = client(game, { cls: 'hexcaller' });
+  await wait(20);
+  const room = game.rooms.get(c.room), p = [...room.players.values()][0];
+  c.send({ t: 'chat', text: '/xp 400000' });
+  c.send({ t: 'state', x: TOWN.core.x + 3, y: 0, z: TOWN.core.z + 3, hp: 100, maxHp: 100 });
+  c.send({ t: 'heart' }); await wait(40);
+  assert.match(c.last.notice.text, /sealed/);
+  p.char.quest = { i: ACT3_END, n: 0 };
+  c.send({ t: 'talk' }); await wait(40);
+  assert.equal(p.char.quest.i, ACT3_END + 1);
+  // a fresh layout every visit
+  c.send({ t: 'heart' }); await wait(80);
+  const seed1 = c.zone.seed; assert.equal(c.zone.gen.biome, 'heart'); assert.equal(c.zone.gen.boss, 'colossus');
+  const z1 = room.zones.get(room.currentHeart);
+  assert.ok([...z1.enemies.values()].some((e) => e.type === 'colossus' && e.echo), 'echo in the boss room');
+  c.send({ t: 'zone', to: 'town' }); await wait(3200);
+  c.send({ t: 'state', x: TOWN.core.x + 3, y: 0, z: TOWN.core.z + 3, hp: 100, maxHp: 100 });
+  p.char.quest = { i: QUESTS.findIndex((q) => q.kind === 'echo_herald'), n: 0 };
+  c.send({ t: 'heart' }); await wait(80);
+  assert.notEqual(c.zone.seed, seed1, 're-rolled'); assert.equal(c.zone.gen.boss, 'herald');
+  const z2 = room.zones.get(room.currentHeart), h = [...z2.enemies.values()].find((e) => e.type === 'herald');
+  for (const e of [...z2.enemies.values()]) if (e !== h) z2.remove(e);
+  h.introDone = true; h.phase = 4; h.hp = 1; z2.damageEnemy(h, 10, p.id); await wait(40);
+  assert.equal(QUESTS[p.char.quest.i].kind, 'echo_kingreborn', 'echo slain advances the act');
+  // the Emberlord: phase gates, one phase per class
+  c.send({ t: 'zone', to: 'town' }); await wait(3200);
+  c.send({ t: 'state', x: TOWN.core.x + 3, y: 0, z: TOWN.core.z + 3, hp: 100, maxHp: 100 });
+  p.char.quest = { i: QUESTS.findIndex((q) => q.kind === 'emberlord'), n: 0 };
+  c.send({ t: 'heart' }); await wait(80);
+  const z3 = room.zones.get(room.currentHeart), L = [...z3.enemies.values()].find((e) => e.type === 'emberlord');
+  for (const e of [...z3.enemies.values()]) if (e !== L) z3.remove(e);
+  L.introDone = true; L.aggro = true;
+  const phases = [];
+  for (let k = 0; k < 40 && z3.enemies.has(L.id); k++) {
+    L.introT = 0; c.send({ t: 'state', x: L.x + 4, y: 0, z: L.z, hp: 100, maxHp: 100 });
+    z3.damageEnemy(L, L.maxHp * 0.12, p.id, false, 0, 0, L.x + 4, L.z); await wait(120);
+    if (c.last.emberPhase && !phases.includes(c.last.emberPhase.cls)) phases.push(c.last.emberPhase.cls);
+  }
+  assert.deepEqual(phases, ['emberblade', 'hexcaller', 'ranger'], 'class-mirror phases in order');
+  assert.equal(c.last.actComplete?.act, 4); assert.equal(p.char.quest.i, QUESTS.length);
+  // New Game+: quests reset, gear and level kept, everything hits harder
+  c.send({ t: 'zone', to: 'town' }); await wait(3200);
+  const lvl = p.char.level, weapon = p.char.equipped.weapon.id;
+  c.send({ t: 'state', x: 3.5, y: 0, z: 19, hp: 100, maxHp: 100 }); c.send({ t: 'ngplus' }); await wait(40);
+  assert.equal(p.char.ng, 1); assert.equal(p.char.quest.i, 0); assert.equal(p.char.level, lvl); assert.equal(p.char.equipped.weapon.id, weapon);
+  const town = room.zones.get('town'); room.ng = 0; const a = town.spawn('dummy', 0, 0); room.ng = 1; const b = town.spawn('dummy', 0, 0); town.remove(a); town.remove(b);
+  assert.ok(Math.abs(b.maxHp / a.maxHp - 1.6) < 0.05, 'NG+ scaling');
 });

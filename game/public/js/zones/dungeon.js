@@ -8,21 +8,22 @@ const WH = 5.2;
 const BIOME = {
   crypt: { floor: '#c4b8a8', wall: '#b3a594', fog: '#07050a', fogD: 0.032, hemi: '#6a78b0', ground: '#2a1810', torch: '#ff9a40', flame: '#ffaa44', moon: '#8aa0ff', bg: '#040306', hue: 0.07 },
   forge: { floor: '#9a7a6a', wall: '#8a6a5a', fog: '#1c0a05', fogD: 0.03, hemi: '#c06040', ground: '#3a1008', torch: '#ff6a20', flame: '#ff7a2a', moon: '#ff8a5a', bg: '#0c0402', hue: 0.03 },
+  heart: { floor: '#7a4a3a', wall: '#5a2a20', fog: '#2a0802', fogD: 0.028, hemi: '#ff7a3a', ground: '#4a1006', torch: '#ffb03a', flame: '#ffca5a', moon: '#ff6a2a', bg: '#140301', hue: 0.02 },
   frozen: { floor: '#c8dcea', wall: '#9ab4c8', fog: '#0a1624', fogD: 0.03, hemi: '#7aa0d8', ground: '#1a2a40', torch: '#6ac8ff', flame: '#8ad8ff', moon: '#bfe0ff', bg: '#02060c', hue: 0.58 },
 };
 
 export class DungeonZone {
-  constructor(renderer, seed, level, cleared, rift) {
+  constructor(renderer, seed, level, cleared, rift, gen) {
     this.type = 'dungeon';
-    this.rift = rift || null;
-    this.d = generateDungeon(seed, level);
+    this.rift = rift || null; this.gen = gen || null;
+    this.d = generateDungeon(seed, level, gen || {});
     if (rift) { this.d.gateOpen = true; this.d.levers = []; this.d.leverOrder = []; }
     this.level = level;
     this.scene = new THREE.Scene();
     this.spawn = { x: this.d.start.x, z: this.d.start.z };
     this.spawnYaw = 0;
     this.biome = this.d.biome; this.B = BIOME[this.biome];
-    this.name = this.rift ? `Ember Rift · Level ${this.rift.k}` : BIOME_INFO[this.biome].name;
+    this.name = this.rift ? `Ember Rift · Level ${this.rift.k}` : gen ? 'The Ember Heart · Shifting Labyrinth' : BIOME_INFO[this.biome].name;
     this.bloom = { strength: 0.7, radius: 0.5, threshold: 0.65 };
     this.exposure = 1.25;
     this.build();

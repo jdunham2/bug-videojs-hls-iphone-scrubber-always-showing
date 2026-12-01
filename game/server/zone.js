@@ -5,7 +5,7 @@ import { DARK } from '../public/shared/world.js';
 import { SHRINES } from '../public/shared/dungeon.js';
 import { RNG } from '../public/shared/rng.js';
 import { RIFT_MOD_KEYS, riftEnemyLevel, riftHpMul, RIFT_TIME } from '../public/shared/rifts.js';
-import { REGIONS, EVENTS, QUESTS, ACT1_END, tideAt, LOW_TIDE } from '../public/shared/regions.js';
+import { REGIONS, EVENTS, QUESTS, ACT1_END, tideAt, LOW_TIDE, ECHO_STEPS } from '../public/shared/regions.js';
 const QI = (k) => QUESTS.findIndex((q) => q.kind === k);
 const HERALD_Q = QUESTS.findIndex((q) => q.kind === 'herald');
 import { WEATHER_TABLE, weatherFx, hourAt, isNight } from '../public/shared/life.js';
@@ -21,6 +21,7 @@ export class Zone {
   constructor(room, key, type, level, opts = {}) {
     this.room = room; this.key = key; this.type = type; this.level = level;
     this.diff = (type === 'dungeon' || type === 'rift') && !opts.trial ? room.difficulty || 0 : 0;
+    this.ngMod = room.ng && (type === 'dungeon' || type === 'region') ? ['swift', 'frenzy', 'volatile'][Math.floor(Math.random() * 3)] : null; // New Game+ remixed modifier
     this.enemies = new Map(); this.projectiles = new Map(); this.hazards = new Map(); this.allies = new Map();
     this.cleared = false; this.emptyT = 0; this.respawnT = 0; this.recN = 0;
     if (type === 'region') { this.region = REGIONS[key]; this.eventT = 25; this.event = null; }
@@ -34,7 +35,8 @@ export class Zone {
         const mods = this.trial ? this.trial.mods.slice() : RIFT_MOD_KEYS.slice().sort(() => Math.random() - 0.5).slice(0, 2);
         this.rift = { mods, progress: 0, need: 0, start: Date.now(), guardian: false, done: false };
       }
-      this.dungeon = generateDungeon(this.seed, this.level);
+      this.gen = opts.gen || null; this.heart = !!opts.gen;
+      this.dungeon = generateDungeon(this.seed, this.level, this.gen || {});
       this.pulled = []; this.shrinesUsed = [];
       if (this.rift) {
         this.dungeon.gateOpen = true;
@@ -46,7 +48,7 @@ export class Zone {
         }
         for (const e of this.enemies.values()) this.rift.need += this.riftValue(e);
         this.rift.need = Math.round(this.rift.need * 0.7);
-      } else for (const s of this.dungeon.spawns) this.spawn(s.type, s.x, s.z, s.elite ? { elite: s.elite } : {});
+      } else for (const s of this.dungeon.spawns) this.spawn(s.type, s.x, s.z, { ...(s.elite ? { elite: s.elite } : {}), ...(this.heart && ['colossus', 'herald', 'kingreborn'].includes(s.type) ? { echo: true } : {}) });
     }
   }
   players() { return [...this.room.players.values()].filter((p) => p.zone === this.key); }
@@ -77,17 +79,18 @@ export class Zone {
   spawn(type, x, z, extra = {}) {
     const def = ENEMIES[type];
     const lvl = this.lvl, m = levelMul(lvl);
-    const elite = extra.elite || (this.type === 'dark' && rng.chance(0.1) ? rng.pick(AFFIX_KEYS) : null);
+    const elite = extra.elite || ((this.type === 'dark' && rng.chance(0.1)) || (this.room.ng && !ENEMIES[type].boss && !ENEMIES[type].static && rng.chance(0.06 * this.room.ng)) ? rng.pick(AFFIX_KEYS) : null); // New Game+ remixes in extra elites
     const D = DIFFICULTY[this.diff || 0];
-    const k = (elite ? 2.6 : 1) * (this.rift ? riftHpMul(this.k) : 1) * D.hp;
+    const ng = this.room.ng || 0, echo = extra.echo ? 0.7 : 1;
+    const k = (elite ? 2.6 : 1) * (this.rift ? riftHpMul(this.k) : 1) * D.hp * (1 + 0.6 * ng) * echo;
     const e = {
       id: this.room.nextId++, type, def, x, z, ry: rng.range(0, 6.28), level: lvl,
-      hp: Math.round(def.hp * m.hp * k), maxHp: Math.round(def.hp * m.hp * k), dmg: Math.round(def.dmg * m.dmg * (elite ? 1.35 : 1) * D.dmg), gold: def.gold * m.gold * (elite ? 3 : 1) * D.gold,
+      hp: Math.round(def.hp * m.hp * k), maxHp: Math.round(def.hp * m.hp * k), dmg: Math.round(def.dmg * m.dmg * (elite ? 1.35 : 1) * D.dmg * (1 + 0.35 * ng)), gold: def.gold * m.gold * (elite ? 3 : 1) * D.gold,
       xpMul: elite ? 3 : 1, radius: def.radius * (elite ? 1.15 : 1),
       cd: rng.range(0.3, 1.2), windT: 0, slamT: 0, slamCd: 6, geyserCd: 4, abilityCd: 3, abi: 0, phase: 1, stunT: 0, staggerImm: 0, introT: 0,
       aggro: false, home: { x, z }, slow: 0, wp: 0, summoned: 0, state: 0, wanderT: 0, wx: x, wz: z, tauntT: 0, tauntBy: 0, shieldCd: 4, shieldUp: false, leapT: 0,
       ...extra, affix: elite,
-      speedMul: this.rift?.mods.includes('swift') ? 1.3 : 1, cdMul: this.rift?.mods.includes('frenzy') ? 0.7 : 1,
+      speedMul: this.rift?.mods.includes('swift') || this.ngMod === 'swift' ? 1.3 : 1, cdMul: this.rift?.mods.includes('frenzy') || this.ngMod === 'frenzy' ? 0.7 : 1,
     };
     this.enemies.set(e.id, e);
     return e;
@@ -217,6 +220,7 @@ export class Zone {
       if (e.type === 'herald' && this.herald(e, dt, alive, target.p, d)) return;
       if (e.type === 'hollowking' && this.hollowKing(e, dt, alive, target.p, d)) return;
       if (e.type === 'kingreborn' && this.kingReborn(e, dt, alive, target.p, d)) return;
+      if (e.type === 'emberlord' && this.emberlord(e, dt, alive, target.p, d)) return;
       if (def.healer) { e.healCd = (e.healCd ?? 2) - dt; if (e.healCd <= 0) this.healPulse(e); if (d < 6.5) { tx = e.x - dx; tz = e.z - dz; reach = 0.1; } else reach = 9; }
       if (def.burrow) {
         e.surfaceT = (e.surfaceT || 0) - dt;
@@ -488,7 +492,7 @@ export class Zone {
 
   // ---- Act III boss: the Hollow King Reborn (5 phases; phase 3 is a party puzzle) ----
   kingReborn(e, dt, alive, target, d) {
-    const R = this.region, T = R.throne;
+    const T = this.region?.throne || e.home; // echoes fight in the labyrinth
     if (this.phaseCheck(e, [0.8, 0.6, 0.4, 0.2])) {
       if (e.phase === 2 || e.phase === 5) { // shift the fight: everyone is pulled to a new spot around the throne
         const a = e.phase === 2 ? 0.9 : -2.2, A = { x: T.x + Math.cos(a) * 16, z: T.z + Math.sin(a) * 16 };
@@ -554,6 +558,42 @@ export class Zone {
     this.broadcast({ t: 'bell', i, by: p.prof.name, b: q.b });
     for (let k = 0; k < 3; k++) { const a = rng.range(0, 6.28); this.spawn('drowned', B.x + Math.cos(a) * 6, B.z + Math.sin(a) * 6, { aggro: true }); }
     this.room.questEvent(p, 'bell');
+  }
+
+  // ---- Act IV final boss: the Emberlord — each phase mirrors one class (Warden, Emberblade, Hexcaller, Ranger) ----
+  emberlord(e, dt, alive, target, d) {
+    if (this.phaseCheck(e, [0.75, 0.5, 0.25])) {
+      e.frontal = e.phase === 1; e.introT = 1.2;
+      this.broadcast({ t: 'emberPhase', id: e.id, phase: e.phase, cls: ['warden', 'emberblade', 'hexcaller', 'ranger'][e.phase - 1] });
+      if (e.phase === 3) this.summon(e, 'imp', 3);
+      return true;
+    }
+    if (e.phase === 1) e.frontal = true;
+    e.slamCd -= dt; e.abilityCd -= dt; e.geyserCd -= dt;
+    const fast = e.enraged ? 0.7 : 1;
+    if (e.phase === 1) { // WARDEN: shield up from the front, slams, and a war cry that drags heroes in
+      if (e.slamCd <= 0 && d < 7) { e.slamCd = 5.5 * fast; e.slamT = 1.1; this.broadcast({ t: 'slam', id: e.id, x: r2(e.x), z: r2(e.z), r: 6, delay: 1.1, kind: 'fire' }); return true; }
+      if (e.abilityCd <= 0) { e.abilityCd = 9 * fast; for (const p of alive) if (dist(p, e) < 14) send(p.ws, { t: 'pull', x: r2(e.x), z: r2(e.z), s: 10 }); this.broadcast({ t: 'eatk', id: e.id }); }
+    } else if (e.phase === 2) { // EMBERBLADE: blinks behind a hero and strikes; a fire whirl around itself
+      if (e.abilityCd <= 0 && alive.length) {
+        e.abilityCd = 4 * fast; const p = alive[Math.floor(Math.random() * alive.length)];
+        const bx = p.x - Math.sin(p.ry || 0) * 2.2, bz = p.z - Math.cos(p.ry || 0) * 2.2; this.broadcast({ t: 'blinkFx', from: [r2(e.x), r2(e.z)], to: [r2(bx), r2(bz)] });
+        e.x = bx; e.z = bz; this.collide(e, e.radius); e.ry = Math.atan2(p.x - e.x, p.z - e.z);
+        e.windT = 0.5; e.atk = { kind: 'player', p }; e.lastAtk = Date.now(); e.parryable = true; this.broadcast({ t: 'eatk', id: e.id, parry: true, win: 0.5 });
+        return true;
+      }
+      if (e.geyserCd <= 0) { e.geyserCd = 7 * fast; for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; this.addHazard('fire', e.x + Math.cos(a) * 3.2, e.z + Math.sin(a) * 3.2, 1.6, 30 * levelMul(this.lvl).dmg, 2.5, 0.6); } }
+    } else if (e.phase === 3) { // HEXCALLER: meteors on every hero and chain-bolt fans
+      if (e.geyserCd <= 0) { e.geyserCd = 3.5 * fast; for (const p of alive.slice(0, 8)) this.addHazard('fire', p.x + rng.range(-1, 1), p.z + rng.range(-1, 1), 3.2, 60 * levelMul(this.lvl).dmg, 0.6, 1.3); this.broadcast({ t: 'meteorRain' }); }
+      if (e.abilityCd <= 0) { e.abilityCd = 3 * fast; this.heraldOrbs(e, target, 4, 0.25); }
+      if (d < 9) { const dx = e.x - target.x, dz = e.z - target.z, l = Math.hypot(dx, dz) || 1; e.x += (dx / l) * 3 * dt; e.z += (dz / l) * 3 * dt; this.collide(e, e.radius); }
+      return d < 9 || false;
+    } else { // RANGER: arrow volleys and snare traps under every hero
+      if (e.abilityCd <= 0) { e.abilityCd = 2.4 * fast; this.heraldOrbs(e, target, 7, 0.14); }
+      if (e.geyserCd <= 0) { e.geyserCd = 6 * fast; for (const p of alive.slice(0, 8)) this.addHazard('web', p.x, p.z, 1.8, 8 * levelMul(this.lvl).dmg, 4, 0.8); }
+      if (d < 7) { const dx = e.x - target.x, dz = e.z - target.z, l = Math.hypot(dx, dz) || 1; e.x += (dx / l) * 4 * dt; e.z += (dz / l) * 4 * dt; this.collide(e, e.radius); return true; }
+    }
+    return false;
   }
 
   // ---- Act II boss: the Storm Herald (4 phases, binds the Storm Drake in phase 2) ----
@@ -768,13 +808,14 @@ export class Zone {
     if (e.invuln) { if (by) this.broadcast({ t: 'ehit', id: e.id, dmg: 0, by, shield: true, immune: true }); return; }
     if (e.shieldUp) dmg *= 0.25;
     let blocked = false;
-    if (e.def.frontal && fx !== undefined && e.stunT <= 0) {
+    if ((e.def.frontal || e.frontal) && fx !== undefined && e.stunT <= 0) {
       const ax = fx - e.x, az = fz - e.z, l = Math.hypot(ax, az) || 1;
       if ((ax / l) * Math.sin(e.ry) + (az / l) * Math.cos(e.ry) > 0.35) { dmg *= 0.2; blocked = true; stun = 0; kb = 0; }
     }
     if (e.def.static) { if (e.sigil !== undefined) this.hitSigil(e, by); else if (e.type === 'dummy') this.broadcast({ t: 'ehit', id: e.id, dmg: Math.round(dmg), crit: !!crit, by, el: el || null }); return; }
     e.hp -= dmg; e.aggro = true;
     if (e.type === 'kingreborn' && e.phase < 5) e.hp = Math.max(e.hp, e.maxHp * [0.8, 0.6, 0.4, 0.2][e.phase - 1] - 1);
+    if (e.type === 'emberlord' && e.phase < 4) e.hp = Math.max(e.hp, e.maxHp * [0.75, 0.5, 0.25][e.phase - 1] - 1);
     if (e.type === 'herald' && e.phase < 4) e.hp = Math.max(e.hp, e.maxHp * [0.75, 0.5, 0.25][e.phase - 1] - 1); // every phase plays out
     const poise = e.def.poise * (e.affix ? 0.5 : 1);
     if (poise > 0) {
@@ -799,7 +840,7 @@ export class Zone {
     this.enemies.delete(e.id);
     this.broadcast({ t: 'edie', id: e.id, x: r2(e.x), z: r2(e.z), type: e.type, affix: e.affix });
     const def = e.def;
-    if (e.affix === 'molten' || (this.rift?.mods.includes('volatile') && !e.def.boss)) this.addHazard('fire', e.x, e.z, 2.4, 10 * levelMul(this.lvl).dmg, e.affix === 'molten' ? 5 : 3, 0.6);
+    if (e.affix === 'molten' || ((this.rift?.mods.includes('volatile') || this.ngMod === 'volatile') && !e.def.boss)) this.addHazard('fire', e.x, e.z, 2.4, 10 * levelMul(this.lvl).dmg, e.affix === 'molten' ? 5 : 3, 0.6);
     if (this.rift && !this.rift.done) {
       if (e.guardian) { this.rift.done = true; this.room.riftComplete(this, e); }
       else if (!this.rift.guardian) {
@@ -854,6 +895,13 @@ export class Zone {
     }
     if (e.bound) { const h = this.enemies.get(e.bound); if (h) { h.invuln = false; h.flying = false; h.hp = Math.min(h.hp, h.maxHp * 0.5 - 1); this.collide(h, h.radius); this.broadcast({ t: 'heraldBond', id: h.id }); } }
     if (e.type === 'herald') { for (const o of [...this.enemies.values()]) if (o.herald === e.id) this.remove(o); this.broadcast({ t: 'actComplete', act: 2, x: r2(e.x), z: r2(e.z) }); }
+    if (this.heart) for (const p of this.players()) {
+      if (def.boss) { const step = Object.entries(ECHO_STEPS).find(([, t]) => t === e.type)?.[0]; if (step) this.room.questEvent(p, step); }
+      else if (!def.static) this.room.questEvent(p, 'kill_heart');
+      if (e.type === 'emberlord') { for (let k = 0; k < 3; k++) this.room.giveLoot(p, e.level + 3, { rarity: 4 }, e.x + (k - 1) * 1.5, e.z); }
+    }
+    if (e.type === 'emberlord') this.broadcast({ t: 'actComplete', act: 4, x: r2(e.x), z: r2(e.z) });
+    if (def.boss && this.heart && !this.cleared) { this.cleared = true; this.broadcast({ t: 'heartCleared', x: r2(e.x), z: r2(e.z) }); return; }
     if (def.boss && this.type === 'dungeon' && !this.cleared) {
       this.cleared = true;
       for (const o of [...this.enemies.values()]) this.remove(o);
@@ -989,7 +1037,7 @@ export class Zone {
   snapshot() {
     const list = [];
     for (const e of this.enemies.values()) {
-      const flags = e.state | (e.slow > 0 ? 2 : 0) | (e.shieldUp ? 4 : 0) | (e.stunT > 0 ? 8 : 0) | (e.enraged ? 16 : 0) | (e.introT > 0 ? 32 : 0) | (e.leapT > 0 ? 64 : 0) | (e.burrowed ? 128 : 0) | (e.flying ? 256 : 0) | (e.invuln ? 512 : 0) | (e.st?.wet > 0 ? 1024 : 0) | (e.st?.burn > 0 ? 2048 : 0) | (e.st?.oil > 0 ? 4096 : 0) | (e.blindT > 0 ? 8192 : 0) | (e.exposedT > 0 ? 16384 : 0);
+      const flags = e.state | (e.slow > 0 ? 2 : 0) | (e.shieldUp ? 4 : 0) | (e.stunT > 0 ? 8 : 0) | (e.enraged ? 16 : 0) | (e.introT > 0 ? 32 : 0) | (e.leapT > 0 ? 64 : 0) | (e.burrowed ? 128 : 0) | (e.flying ? 256 : 0) | (e.invuln ? 512 : 0) | (e.st?.wet > 0 ? 1024 : 0) | (e.st?.burn > 0 ? 2048 : 0) | (e.st?.oil > 0 ? 4096 : 0) | (e.blindT > 0 ? 8192 : 0) | (e.exposedT > 0 ? 16384 : 0) | (e.echo ? 32768 : 0);
       list.push([e.id, e.type, r2(e.x), r2(e.z), r2(e.ry), Math.max(0, Math.round(e.hp)), e.maxHp, e.level, flags, e.affix ? AFFIX_KEYS.indexOf(e.affix) : -1]);
     }
     const out = { t: 'ents', zone: this.key, list };

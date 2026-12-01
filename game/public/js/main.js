@@ -21,7 +21,7 @@ const capT = {};
 for (const k of Object.keys(CAPTIONS)) { const f = sfx[k].bind(sfx); sfx[k] = (...a) => { if (G.settings?.captions && performance.now() - (capT[k] || 0) > 1500) { capT[k] = performance.now(); const d = document.createElement('div'); d.textContent = t(CAPTIONS[k]); captionEl.appendChild(d); setTimeout(() => d.remove(), 2600); while (captionEl.children.length > 3) captionEl.firstChild.remove(); } return f(...a); }; }
 import { renderSocial } from './socialui.js';
 import { COSMETICS } from '../shared/social.js';
-import { tintSteed } from './models.js';
+import { tintSteed, setWeapon } from './models.js';
 const renderSocialPanel = () => renderSocial(ui);
 function auraFx(pos, C) { const a = Math.random() * 6.28; fx.emit({ pos: new THREE.Vector3(pos.x + Math.cos(a) * 0.8, pos.y + 0.2 + Math.random() * 0.4, pos.z + Math.sin(a) * 0.8), count: 1, speed: 0.6, color: C.color2, color2: C.color, size: 0.18, life: 1.1, up: 1.4, drag: 0.5 }); }
 function applyCosmetics() { const c = G.social?.cos || {}; if (player) tintSteed(player.steed, c.steed ? COSMETICS[c.steed].color : null); }
@@ -79,7 +79,7 @@ function updateDecor() {
   if (input.hit('KeyX')) { const near = (house.view?.items || []).map((it) => [it, Math.hypot(it.x - x, it.z - z)]).sort((a, b) => a[1] - b[1])[0]; if (near && near[1] < 1.4) net.send({ t: 'decorRemove', id: near[0].id }); }
 }
 import { setupTouch } from './touch.js';
-import { REGIONS, QUESTS, EVENTS, ACT1_END, ACT2_END } from '../shared/regions.js';
+import { REGIONS, QUESTS, EVENTS, ACT1_END, ACT2_END, ACT3_END } from '../shared/regions.js';
 import { applySnapshot } from '../shared/snapshot.js';
 import { STRUCTURES, TOWN } from '../shared/world.js';
 import { RARITIES, GEMS, gemName, parseGem } from '../shared/items.js';
@@ -250,10 +250,10 @@ async function switchZone(m) {
   else if (m.type === 'training') zone = training ||= new TrainingZone(renderer);
   else if (m.type === 'house') { zone = house ||= new HouseZone(renderer); house.setHouse(m.house); }
   else if (m.type === 'region') { zone = regions[m.zone] ||= new RegionZone(renderer, m.zone); applySettings(); }
-  else if (m.type === 'rift') { if (dungeon) oldDungeon = dungeon; dungeon = new DungeonZone(renderer, m.seed, m.level, m.cleared, m.rift); dungeon.key = m.zone; zone = dungeon; applySettings(); }
+  else if (m.type === 'rift') { if (dungeon) oldDungeon = dungeon; dungeon = new DungeonZone(renderer, m.seed, m.level, m.cleared, m.rift, m.gen); dungeon.key = m.zone; zone = dungeon; applySettings(); }
   else {
-    if (dungeon && dungeon.key !== m.zone) { oldDungeon = dungeon; dungeon = null; }
-    if (!dungeon) { dungeon = new DungeonZone(renderer, m.seed, m.level, m.cleared, m.rift); dungeon.key = m.zone; applySettings(); }
+    if (dungeon && (dungeon.key !== m.zone || dungeon.d.seed !== m.seed)) { oldDungeon = dungeon; dungeon = null; }
+    if (!dungeon) { dungeon = new DungeonZone(renderer, m.seed, m.level, m.cleared, m.rift, m.gen); dungeon.key = m.zone; applySettings(); }
     zone = dungeon;
   }
   G.zoneKey = m.zone;
@@ -279,7 +279,8 @@ async function switchZone(m) {
   if (prevKey || !settings.intro) ui.zoneBanner(...banners[m.type]);
   if (prevKey) sfx.portal();
   if (m.type === 'rift') setTimeout(() => ui.toast('Slay enemies to fill the rift — then face its Guardian', '#c77dff', `Beat ${Math.round(RIFT_TIME / 60)} minutes to raise your keystone`), 1200);
-  if (m.type === 'dungeon' && !m.cleared) setTimeout(() => ui.toast(`Pull the levers in the order shown on the gate, then slay ${zone.d.bossType === 'matriarch' ? 'the Ash Matriarch' : 'the Bone Tyrant'}`, '#ff9a7a', 'Clearing the dungeon raises the depth for the whole party'), 1500);
+  if (m.type === 'dungeon' && !m.cleared && m.gen?.biome === 'heart') setTimeout(() => ui.toast('The labyrinth shifts with every visit. Find the throne and face what waits there', '#ff7a3a', 'Echoes of fallen bosses guard the Ember Heart'), 1500);
+  else if (m.type === 'dungeon' && !m.cleared) setTimeout(() => ui.toast(`Pull the levers in the order shown on the gate, then slay ${zone.d.bossType === 'matriarch' ? 'the Ash Matriarch' : 'the Bone Tyrant'}`, '#ff9a7a', 'Clearing the dungeon raises the depth for the whole party'), 1500);
   traveling = false;
   ui.fade(false);
   if (!prevKey && settings.intro && !introPlayed) playIntro();
@@ -456,6 +457,7 @@ net.on('heraldCall', () => { ui.bigBanner('THE HERALD CALLS', 'The Storm Drake i
 net.on('heraldBond', () => { ui.bigBanner('THE BOND SHATTERS', 'The Herald drinks the Drake\'s storm — it can be harmed again!', 3500); sfx.gate(); G.shake = 1; if (G.zone?.flash !== undefined) G.zone.flash = 1; });
 net.on('actComplete', (m) => {
   sfx.victory();
+  if (m.act === 4) { ui.bigBanner('ACT IV COMPLETE', 'The Emberlord falls — the Ember Throne is empty', 5000); setTimeout(epilogue, 4500); return; }
   if (m.act === 3) { sigils = null; drawSigilHud(); return act3Scene([['corvin', 'It is done. The crown is shattered, and the sea is quiet.'], ['hero', 'Emberhold stands. The storm is broken. And the tide…'], ['corvin', '…is ours. Go home, hero. Tonight the city sings for you.']], () => ui.bigBanner('ACT III COMPLETE', 'The Hollow Crown is shattered — the tide is ours', 6000)); }
   const go = () => ui.bigBanner('ACT II COMPLETE', 'The Storm Crown is broken — Stormspire sees the stars again', 6000);
   if (G.zoneKey === 'peaks' && player) cine.play(storyShots('outro', G.zone, player), { onEnd: go }); else go();
@@ -650,7 +652,10 @@ net.on('questDone', (m) => {
   if (Q.kind === 'warden') act3Scene([['corvin', 'Rest now, old friend. You guarded this city longer than any of us.'], ['hero', 'It was chained. Who chains a warden to its own altar?'], ['corvin', 'A king who fears the tide. The Throne lies south — and he knows we are coming.']], show);
   else if (Q.kind === 'drake') act2Cutscene('herald', show); else if (Q.kind === 'herald' || Q.kind === 'king') setTimeout(show, Q.kind === 'king' ? 16000 : 9000); else if (cine.active) afterCine.push(show); else show();
 });
-net.on('dialog', (m) => { const Q = QUESTS[m.i]; if (m.i === ACT2_END) { act3Scene([['corvin', 'Stand fast, stranger. I held this gate when the sea came in, and I have held it every night since.'], ['hero', 'I hear the Hollow King is back.'], ['corvin', 'He did not die in his Dark World. He crawled here, to the Throne of Tides — and he is wearing his crown again.'], ['hero', 'Then we take it from him. Together?'], ['corvin', 'Together. You strike, I hold.']]); return; } if (m.i === ACT1_END) { act2Cutscene('intro', () => ui.npcDialog(m.who, Q.intro)); return; } if (m.i === 0) ui.npcDialog(m.who, Q.intro); else if (!Q) ui.npcDialog(m.who, 'The Peaks await, hero. Emberhold owes you its life.'); else ui.npcDialog(m.who, `${Q.title}: ${Q.goal}. Don't keep the dark waiting.`); });
+net.on('dialog', (m) => { const Q = QUESTS[m.i];
+  if (m.i === ACT3_END) { ui.npcDialog(m.who, Q.intro); return; }
+  if (m.i >= QUESTS.length && m.who === 'Captain Bryn') { ui.npcDialog(m.who, `You did what no one else could. If you want to walk it all again, the dark will meet you stronger — enemies hit harder, more elites, and every dungeon carries a twist. Your gear and your power stay with you.${m.ng ? ` (You are on New Game+ ${m.ng}.)` : ''}`, () => ui.dialog('<b>Begin New Game+?</b><br>Your quests restart from Act I. Level, gear, Paragon, gold and home are kept.', [['Begin New Game+', () => net.send({ t: 'ngplus' })], ['Not yet', () => {}]])); return; }
+  if (m.i === ACT2_END) { act3Scene([['corvin', 'Stand fast, stranger. I held this gate when the sea came in, and I have held it every night since.'], ['hero', 'I hear the Hollow King is back.'], ['corvin', 'He did not die in his Dark World. He crawled here, to the Throne of Tides — and he is wearing his crown again.'], ['hero', 'Then we take it from him. Together?'], ['corvin', 'Together. You strike, I hold.']]); return; } if (m.i === ACT1_END) { act2Cutscene('intro', () => ui.npcDialog(m.who, Q.intro)); return; } if (m.i === 0) ui.npcDialog(m.who, Q.intro); else if (!Q) ui.npcDialog(m.who, 'The Peaks await, hero. Emberhold owes you its life.'); else ui.npcDialog(m.who, `${Q.title}: ${Q.goal}. Don't keep the dark waiting.`); });
 net.on('gem', (m) => { ui.toast(`Gem found: ${gemName(m.k)}`, GEMS[parseGem(m.k).type].color, 'Socket it at the Blacksmith'); sfx.loot(2); });
 net.on('riftProgress', (m) => { if (G.rift) G.rift.p = m.p; });
 net.on('guardian', () => { if (G.rift) { G.rift.p = 1; G.rift.guardian = true; } ui.bigBanner('THE GUARDIAN AWAKENS', 'The rift collapses around its master', 3000); sfx.roar(); });
@@ -679,6 +684,23 @@ net.on('tradeState', (m) => ui.tradeState(m));
 net.on('tradeClosed', (m) => { ui.tradeClosed(m.text); if (/complete/i.test(m.text)) sfx.buy(); });
 net.on('plevel', (m) => { const r = G.remotes.get(m.id); if (r && m.id !== G.myId) fx.levelUp(r.pos.clone()); });
 net.on('chat', (m) => ui.chat(m.from, m.text, m.color, m.fromTag));
+// ---- Act IV: the Ember Heart, the Emberlord, the epilogue and New Game+ ----
+const EMBER_PHASES = { warden: ['WARDEN\'S BULWARK', 'It shields its front — flank it, dodge the slams', 'sword', 'towershield'], emberblade: ['EMBERBLADE\'S CINDERSTEP', 'It blinks behind you — perfect-dodge to counter', 'dagger', 'dagger'], hexcaller: ['HEXCALLER\'S STARFALL', 'Meteors fall on every hero — keep moving', 'staff', null], ranger: ['RANGER\'S VOLLEY', 'Arrow fans and snares — close the distance', 'bow', null] };
+net.on('emberPhase', (m) => { const P = EMBER_PHASES[m.cls], e = G.enemies.get(m.id); ui.bigBanner(P[0], P[1], 3500); sfx.roar(); G.shake = 0.8; if (e?.rig) { setWeapon(e.rig, P[2], 4, P[3]); fx.emit({ pos: e.pos.clone().setY(e.pos.y + 3), count: 120, speed: 7, color: '#ffd080', color2: '#ff2a00', size: 0.5, life: 1.2, up: 1 }); } });
+net.on('pull', (m) => { if (!player || player.dead) return; const dx = m.x - player.pos.x, dz = m.z - player.pos.z, l = Math.hypot(dx, dz) || 1; player.vel.x += (dx / l) * m.s; player.vel.z += (dz / l) * m.s; ui.toast('The Emberlord\'s war cry drags you in!', '#ff9a5a'); });
+net.on('blinkFx', (m) => { for (const [x, z] of [m.from, m.to]) fx.emit({ pos: new THREE.Vector3(x, G.zone.groundHeight(x, z) + 1.5, z), count: 50, speed: 6, color: '#ffcf8a', color2: '#ff3000', size: 0.4, life: 0.5 }); sfx.blink(); });
+net.on('meteorRain', () => sfx.horn());
+net.on('heartCleared', (m) => { if (dungeon && G.zone === dungeon) { dungeon.exitPortal.position.set(m.x, 0, m.z); dungeon.interactables[1].x = m.x; dungeon.interactables[1].z = m.z; dungeon.setCleared(); } ui.bigBanner('THE LABYRINTH STILLS', 'A portal home opens where the echo fell', 4000); sfx.victory(); });
+net.on('ngplus', (m) => { ui.bigBanner(`NEW GAME+${m.ng > 1 ? ' ' + m.ng : ''}`, `${m.name} begins again — the dark grows stronger`, 5000); sfx.boss(); });
+function epilogue() {
+  const el = document.createElement('div'); el.id = 'epilogue';
+  const lines = ['The Ember Heart burns clean.', 'In the marsh the bog lies quiet; on Stormspire the stars have returned; in the Sunken Citadel the tide keeps its own time again.', 'Captain Bryn rings the Night Bell one last time — not to warn the city, but to wake it.', 'Emberhold stands. It always will, while heroes remain.'];
+  const credits = ['EMBERFALL', 'Design, code, art, music & sound — procedurally generated in your browser', 'Built with Three.js and WebAudio · no image or audio files', 'Thank you for playing'];
+  el.innerHTML = `<div class="ep-inner"><div class="ep-t">EPILOGUE</div>${lines.map((l, i) => `<p style="animation-delay:${1 + i * 3}s">${l}</p>`).join('')}<div class="ep-credits" style="animation-delay:${1 + lines.length * 3}s">${credits.map((c, i) => i ? `<div>${c}</div>` : `<b>${c}</b>`).join('')}</div><button class="btn primary" id="epClose" style="animation-delay:${3 + lines.length * 3}s">Return to the fight · New Game+ awaits with Captain Bryn</button></div>`;
+  document.body.appendChild(el); G.uiOpen = true; input.unlock();
+  el.querySelector('#epClose').onclick = () => { el.remove(); G.uiOpen = false; };
+  sfx.victory();
+}
 net.on('house', (m) => { if (G.zone === house) { house.setHouse(m.house); drawDecorDock(); } });
 net.on('houseOwned', (m) => { G.houseOwned = m; drawDecorDock(); });
 // ---- endgame ----
