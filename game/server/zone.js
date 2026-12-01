@@ -1,4 +1,5 @@
 // A simulated zone (town / dark world / a dungeon instance): enemy AI, bosses, hazards, events.
+const FK_IDX = { watch: 0, witches: 1, clans: 2 };
 import { generateDungeon, dungeonCollide, dungeonLOS } from '../public/shared/dungeon.js';
 import { ENEMIES, AFFIX_KEYS, levelMul } from '../public/shared/enemies.js';
 import { DARK } from '../public/shared/world.js';
@@ -24,7 +25,7 @@ export class Zone {
     this.ngMod = room.ng && (type === 'dungeon' || type === 'region') ? ['swift', 'frenzy', 'volatile'][Math.floor(Math.random() * 3)] : null; // New Game+ remixed modifier
     this.enemies = new Map(); this.projectiles = new Map(); this.hazards = new Map(); this.allies = new Map();
     this.cleared = false; this.emptyT = 0; this.respawnT = 0; this.recN = 0;
-    if (type === 'region') { this.region = REGIONS[key]; this.eventT = 25; this.event = null; }
+    if (type === 'region') { this.region = REGIONS[key]; this.eventT = 25; this.event = null; this.war = null; this.warT = 45; }
     if (type === 'training') for (let i = 0; i < 3; i++) this.spawn('dummy', -6 + i * 6, -6, { introDone: true, ry: 0 });
     this.weather = 'clear'; this.weatherT = WEATHER_TABLE[key] ? rng.range(40, 90) : 1e9;
     if (type === 'dungeon' || type === 'rift') {
@@ -188,6 +189,7 @@ export class Zone {
       return;
     }
     if (def.flee) return this.goblin(e, dt, alive);
+    if (e.war && !e.provoked) return this.soldier(e, dt);
     let tx, tz, reach, target = null, pathing = false;
     const defense = this.type === 'town';
     if (defense) {
@@ -246,6 +248,23 @@ export class Zone {
     this.collide(e, e.radius);
     if (defense) this.room.defense.collideStructs(e);
     e.state = moving ? 1 : 0;
+  }
+
+  // faction-war soldiers fight the rival warband until a hero strikes them
+  soldier(e, dt) {
+    let tgt = null, bd = 1e9;
+    for (const o of this.enemies.values()) if (o.war === e.war && o.faction !== e.faction) { const d = dist(e, o); if (d < bd) { bd = d; tgt = o; } }
+    if (!tgt) { e.state = 0; return; }
+    const reach = e.def.ranged ? e.def.range * 0.8 : e.def.range + tgt.radius;
+    const dx = tgt.x - e.x, dz = tgt.z - e.z; e.ry = Math.atan2(dx, dz);
+    if (bd > reach) { const step = Math.min(bd - reach * 0.8, e.def.speed * 0.8 * dt); e.x += (dx / bd) * step; e.z += (dz / bd) * step; e.state = 1; this.collide(e, e.radius); return; }
+    e.state = 0;
+    if (e.cd > 0) return;
+    e.cd = e.def.cd * 1.4;
+    this.broadcast({ t: 'eatk', id: e.id });
+    tgt.hp -= e.dmg * 0.55;
+    this.broadcast({ t: 'ehit', id: tgt.id, dmg: Math.round(e.dmg * 0.55), by: 0 });
+    if (tgt.hp <= 0) { this.enemies.delete(tgt.id); this.broadcast({ t: 'edie', id: tgt.id, x: r2(tgt.x), z: r2(tgt.z), type: tgt.type }); }
   }
 
   phaseCheck(e, thresholds) {
@@ -436,7 +455,7 @@ export class Zone {
       this.collide(a, a.radius);
       // pick targets: what's near her owner first, then near her
       let tgt = null, bd = 15;
-      for (const e of this.enemies.values()) { if (e.burrowed || e.flying || e.invuln || e.def.flee && !e.aggro) continue; const d = Math.min(dist(e, a), dist(e, o) + 2); if (d < bd && (!this.dungeon || dungeonLOS(this.dungeon, a.x, a.z, e.x, e.z))) { bd = d; tgt = e; } }
+      for (const e of this.enemies.values()) { if (e.burrowed || e.flying || e.invuln || e.def.flee && !e.aggro || (e.war && !e.provoked)) continue; const d = Math.min(dist(e, a), dist(e, o) + 2); if (d < bd && (!this.dungeon || dungeonLOS(this.dungeon, a.x, a.z, e.x, e.z))) { bd = d; tgt = e; } }
       a.atkCd -= dt; a.volleyCd -= dt; a.mendCd -= dt;
       // ability 2: Mending Wind — heals the party when someone is hurt
       const hurt = this.alive().filter((p) => dist(p, a) < 10 && p.hp < p.maxHp * 0.6);
@@ -450,7 +469,7 @@ export class Zone {
       // ability 1: Piercing Volley — arrows at up to 5 targets
       if (a.volleyCd <= 0) {
         a.volleyCd = 9; a.atkT = 0.6;
-        const near = [...this.enemies.values()].filter((e) => !e.burrowed && !e.flying && !e.invuln && dist(e, a) < 14).sort((x, y) => dist(x, a) - dist(y, a)).slice(0, 5);
+        const near = [...this.enemies.values()].filter((e) => !e.burrowed && !e.flying && !e.invuln && !(e.war && !e.provoked) && dist(e, a) < 14).sort((x, y) => dist(x, a) - dist(y, a)).slice(0, 5);
         for (const e of near) this.allyShoot(a, e, a.dmg * 1.8);
         this.broadcast({ t: 'allyFx', id: a.id, kind: 'volley', x: r2(a.x), z: r2(a.z) });
       } else if (a.atkCd <= 0) { a.atkCd = 1.15; a.atkT = 0.35; this.allyShoot(a, tgt, a.dmg); }
@@ -461,7 +480,7 @@ export class Zone {
   tickCorvin(a, o, dt) {
     a.atkCd -= dt; a.tauntCd -= dt; a.wallCd -= dt;
     let tgt = null, bd = 12;
-    for (const e of this.enemies.values()) { if (e.burrowed || e.flying || e.invuln || e.def.static || (e.def.flee && !e.aggro)) continue; const d = dist(e, o); if (d < bd && (!this.dungeon || dungeonLOS(this.dungeon, a.x, a.z, e.x, e.z))) { bd = d; tgt = e; } }
+    for (const e of this.enemies.values()) { if (e.burrowed || e.flying || e.invuln || e.def.static || (e.def.flee && !e.aggro) || (e.war && !e.provoked)) continue; const d = dist(e, o); if (d < bd && (!this.dungeon || dungeonLOS(this.dungeon, a.x, a.z, e.x, e.z))) { bd = d; tgt = e; } }
     let tx, tz, reach;
     if (tgt) { tx = tgt.x; tz = tgt.z; reach = tgt.radius + 1.3; }
     else { tx = o.x + Math.sin(o.ry + 1.2) * 2.2; tz = o.z + Math.cos(o.ry + 1.2) * 2.2; reach = 1; }
@@ -473,7 +492,7 @@ export class Zone {
     this.collide(a, a.radius);
     if (!tgt) return;
     // Taunt: every enemy within 8 m turns on him
-    const near = [...this.enemies.values()].filter((e) => !e.def.boss && !e.def.static && dist(e, a) < 8);
+    const near = [...this.enemies.values()].filter((e) => !e.def.boss && !e.def.static && !(e.war && !e.provoked) && dist(e, a) < 8);
     if (a.tauntCd <= 0 && near.length >= 2) {
       a.tauntCd = 10;
       for (const e of near) { e.tauntAlly = a.id; e.tauntT = 5; e.aggro = true; }
@@ -813,7 +832,7 @@ export class Zone {
       if ((ax / l) * Math.sin(e.ry) + (az / l) * Math.cos(e.ry) > 0.35) { dmg *= 0.2; blocked = true; stun = 0; kb = 0; }
     }
     if (e.def.static) { if (e.sigil !== undefined) this.hitSigil(e, by); else if (e.type === 'dummy') this.broadcast({ t: 'ehit', id: e.id, dmg: Math.round(dmg), crit: !!crit, by, el: el || null }); return; }
-    e.hp -= dmg; e.aggro = true;
+    e.hp -= dmg; e.aggro = true; if (e.war && by) e.provoked = true;
     if (e.type === 'kingreborn' && e.phase < 5) e.hp = Math.max(e.hp, e.maxHp * [0.8, 0.6, 0.4, 0.2][e.phase - 1] - 1);
     if (e.type === 'emberlord' && e.phase < 4) e.hp = Math.max(e.hp, e.maxHp * [0.75, 0.5, 0.25][e.phase - 1] - 1);
     if (e.type === 'herald' && e.phase < 4) e.hp = Math.max(e.hp, e.maxHp * [0.75, 0.5, 0.25][e.phase - 1] - 1); // every phase plays out
@@ -873,6 +892,8 @@ export class Zone {
     }
     const bz = this.dungeon ? 'dungeon' : this.region ? this.key : this.type;
     if (def.boss) for (const p of this.players()) { const T = (p.prof.trophies ||= {}); if (!T[e.type]) send(p.ws, { t: 'notice', text: `Trophy earned: ${e.def.name} — display it in your home!`, color: '#ffd34d' }); T[e.type] = (T[e.type] || 0) + 1; p.dirty = true; }
+    if (e.war) this.room.factions.soldierKilled(this, e, this.room.players.get(by));
+    if (this.region) for (const p of this.players()) this.room.factions.killRep(p, this);
     for (const p of this.players()) {
       this.room.bounty(p, 'kill', 1, { zone: bz });
       if (e.affix) this.room.bounty(p, 'elite');
@@ -915,13 +936,15 @@ export class Zone {
   tickRegion(dt) {
     const R = this.region;
     this.respawnT -= dt;
-    const ambient = [...this.enemies.values()].filter((e) => !e.event && !e.def.boss).length;
+    const ambient = [...this.enemies.values()].filter((e) => !e.event && !e.war && !e.def.boss).length;
     if (this.respawnT <= 0 && ambient < 14) {
       this.respawnT = 4;
       const a = rng.range(0, Math.PI * 2), r = rng.range(18, R.bound - 12);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (Math.hypot(x - R.spawn.x, z - R.spawn.z) > 16) this.spawn(rng.weighted(R.spawns), x, z, this.night && rng.chance(0.14) ? { elite: rng.pick(AFFIX_KEYS) } : {});
     }
+    if (this.war) this.room.factions.tickWar(this, dt);
+    else if (!this.event && this.players().length && (this.warT -= dt) <= 0) { this.warT = 90; const w = this.room.factions.pickWar(this.key); if (w) this.room.factions.startWar(this, w); }
     if (this.event) {
       const ev = this.event; ev.t -= dt;
       if (ev.kind === 'breach' && ev.spawnLeft > 0) {
@@ -955,6 +978,7 @@ export class Zone {
     const ev = this.event; this.event = null; this.eventT = rng.range(60, 90);
     for (const e of [...this.enemies.values()]) if (e.event === ev.id) this.remove(e);
     this.broadcast({ t: 'eventDone', ok, kind: ev.kind });
+    this.room.factions.eventOutcome(this, ev, ok, this.players().filter((p) => dist(p, ev) < 60));
     if (!ok) return;
     for (const p of this.players()) if (dist(p, ev) < 60) {
       this.room.reward(p, 80 * this.lvl, 150 * this.lvl, ev.x, ev.z, true);
@@ -1037,7 +1061,7 @@ export class Zone {
   snapshot() {
     const list = [];
     for (const e of this.enemies.values()) {
-      const flags = e.state | (e.slow > 0 ? 2 : 0) | (e.shieldUp ? 4 : 0) | (e.stunT > 0 ? 8 : 0) | (e.enraged ? 16 : 0) | (e.introT > 0 ? 32 : 0) | (e.leapT > 0 ? 64 : 0) | (e.burrowed ? 128 : 0) | (e.flying ? 256 : 0) | (e.invuln ? 512 : 0) | (e.st?.wet > 0 ? 1024 : 0) | (e.st?.burn > 0 ? 2048 : 0) | (e.st?.oil > 0 ? 4096 : 0) | (e.blindT > 0 ? 8192 : 0) | (e.exposedT > 0 ? 16384 : 0) | (e.echo ? 32768 : 0);
+      const flags = e.state | (e.slow > 0 ? 2 : 0) | (e.shieldUp ? 4 : 0) | (e.stunT > 0 ? 8 : 0) | (e.enraged ? 16 : 0) | (e.introT > 0 ? 32 : 0) | (e.leapT > 0 ? 64 : 0) | (e.burrowed ? 128 : 0) | (e.flying ? 256 : 0) | (e.invuln ? 512 : 0) | (e.st?.wet > 0 ? 1024 : 0) | (e.st?.burn > 0 ? 2048 : 0) | (e.st?.oil > 0 ? 4096 : 0) | (e.blindT > 0 ? 8192 : 0) | (e.exposedT > 0 ? 16384 : 0) | (e.echo ? 32768 : 0) | (e.faction ? (FK_IDX[e.faction] + 1) << 16 : 0);
       list.push([e.id, e.type, r2(e.x), r2(e.z), r2(e.ry), Math.max(0, Math.round(e.hp)), e.maxHp, e.level, flags, e.affix ? AFFIX_KEYS.indexOf(e.affix) : -1]);
     }
     const out = { t: 'ents', zone: this.key, list };

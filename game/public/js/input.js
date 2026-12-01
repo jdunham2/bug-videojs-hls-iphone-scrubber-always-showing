@@ -3,12 +3,12 @@ import { G } from './state.js';
 export const DEFAULT_BINDINGS = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', dodge: 'ShiftLeft',
   skill1: 'Digit1', skill2: 'Digit2', skill3: 'Digit3', skill4: 'Digit4', potion: 'KeyR', interact: 'KeyE',
-  lockon: 'KeyV', emote: 'KeyT', mount: 'KeyM', quests: 'KeyJ', social: 'KeyO', finisher: 'KeyF', inventory: 'KeyI', talents: 'KeyK', build: 'KeyB', chat: 'Enter', help: 'KeyH', upgrade: 'KeyU',
+  lockon: 'KeyV', emote: 'KeyT', mount: 'KeyM', quests: 'KeyJ', social: 'KeyO', finisher: 'KeyF', inventory: 'KeyI', talents: 'KeyK', build: 'KeyB', chat: 'Enter', help: 'KeyH', upgrade: 'KeyU', factions: 'KeyY',
 };
 export const ACTION_LABELS = {
   forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right', jump: 'Jump', dodge: 'Dodge roll',
   skill1: 'Skill 1', skill2: 'Skill 2', skill3: 'Skill 3', skill4: 'Skill 4', potion: 'Drink potion', interact: 'Interact',
-  lockon: 'Lock-on target', emote: 'Emote wheel (hold)', mount: 'Summon mount', quests: 'Quest log', social: 'Social (friends, guild, bounties)', finisher: 'Combo finisher', inventory: 'Inventory', talents: 'Talents', build: 'Build mode', chat: 'Chat', help: 'Help', upgrade: 'Upgrade structure',
+  lockon: 'Lock-on target', emote: 'Emote wheel (hold)', mount: 'Summon mount', quests: 'Quest log', social: 'Social (friends, guild, bounties)', finisher: 'Combo finisher', inventory: 'Inventory', talents: 'Talents', build: 'Build mode', chat: 'Chat', help: 'Help', upgrade: 'Upgrade structure', factions: 'Factions and reputation',
 };
 // gamepad (standard mapping) -> action
 export const DEFAULT_PAD = { jump: 0, dodge: 1, attack: 2, interact: 3, skill1: 4, skill2: 5, skill3: 6, skill4: 7, inventory: 8, menu: 9, emote: 10, lockon: 11, potion: 12, talents: 13, build: 14, finisher: 15 };

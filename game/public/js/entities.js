@@ -136,6 +136,12 @@ export class EnemyView {
       this.bubble.visible = !!(this.flags & 512) && !this.dead; this.bubble.material.opacity = 0.14 + Math.sin(this.t * 6) * 0.05;
       if (!this.dead && Math.random() < dt * 14) G.fx.emit({ pos: this.pos.clone().setY(this.root.position.y + 2 + Math.random() * 2), count: 1, speed: 3, color: '#e0f6ff', color2: '#2a6aff', size: 0.3, life: 0.3, radius: 1.2 });
     }
+    if ((this.flags >> 16) & 3 && !this.facRing) { // faction-war soldier: a banner-coloured ring underfoot
+      this.faction = ['watch', 'witches', 'clans'][((this.flags >> 16) & 3) - 1];
+      const col = { watch: '#e8a33d', witches: '#5ac87a', clans: '#5aa0e8' }[this.faction];
+      this.facRing = new THREE.Mesh(new THREE.RingGeometry(this.radius * 1.1, this.radius * 1.35, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.6), transparent: true, opacity: 0.8, depthWrite: false }));
+      this.facRing.rotation.x = -Math.PI / 2; this.facRing.position.y = 0.06; this.rig.root.add(this.facRing);
+    }
     if (this.flags & 32768 && !this.echoSet) { this.echoSet = true; fadeRig(this.rig, 0.7); for (const m of this.rig.mats) if (m.emissive) m.emissive.lerp(new THREE.Color('#ff6a2a'), 0.35); this.rig.baseEmissive = this.rig.mats.map((x) => x.emissive.clone()); }
     if (this.flags & 32768 && Math.random() < dt * 14) G.fx.emit({ pos: this.pos.clone().setY(this.pos.y + Math.random() * this.height), count: 1, speed: 0.8, color: '#ffb060', color2: '#3a0a00', size: 0.3, life: 0.8, up: 1, radius: this.radius });
     // elemental statuses: wet (drips), burning (flames), oiled (black sheen), blinded (steam), exposed (red pulse)

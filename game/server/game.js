@@ -11,6 +11,8 @@ import { REGIONS, QUESTS, CAPTAIN, questDone, ACT1_END, ACT2_END, ACT3_END, ECHO
 const companionOf = (p) => { const qi = p.char.quest?.i || 0; if (p.companion === false) return null; if (p.companion && COMPANIONS[p.companion] && qi >= COMPANIONS[p.companion].unlock) return p.companion; return qi >= COMPANIONS.corvin.unlock ? 'corvin' : qi >= COMPANIONS.ilsa.unlock ? 'ilsa' : null; };
 import { FISH, rollFish, nearLake, MIN_REEL, hourAt, isNight } from '../public/shared/life.js';
 import { createSocial } from './social.js';
+import { createFactions } from './factions.js';
+import { FACTIONS, VENDORS, cellOf as cellOfXZ } from '../public/shared/factions.js';
 import { migrate, filterText, cleanName } from './saves.js';
 import { DIFFICULTY, trialOf, TRIAL_LIMIT, NIGHTMARE_LEGS, NIGHTMARE_DROP } from '../public/shared/endgame.js';
 import { weekKey } from '../public/shared/social.js';
@@ -40,7 +42,8 @@ const MOVE_SPEED = 26, BURST_MAX = 18, BURST_REFILL = 8; // m/s, m, m/s
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const r2 = (v) => Math.round(v * 100) / 100;
 const CHESTS = new Map(townLayout().chests.map((c) => [c.id, c]));
-const social = createSocial({ db, online, send, P, where });
+const factions = createFactions({ db, send, online, P });
+const social = createSocial({ db, online, send, P, where, onBounty: (p, kind) => factions.bountyRep(p, kind) });
 const reports = [], clientErrors = [];
 const acLog = []; const started = Date.now();
 function logCheat(e) { acLog.push({ at: Date.now(), ...e }); if (acLog.length > 200) acLog.shift(); }
@@ -62,6 +65,7 @@ class Room {
   }
   broadcast(msg) { const s = JSON.stringify(msg); for (const p of this.players.values()) if (p.ws.readyState === 1) p.ws.send(s); }
   get town() { return this.zones.get('town'); }
+  get factions() { return factions; }
   get clock() { return (Date.now() - this.clock0) / 1000 + (this.clockOffset || 0); }
 
   reward(p, gold, xp, x, z, big = false) {
@@ -175,6 +179,7 @@ class Room {
     const msg = { t: 'enterZone', diff: zone.diff || 0, trial: !!zone.trial, zone: zone.key, type: zone.type, level: zone.dungeon ? zone.level : this.level, clock: Math.round(this.clock * 10) / 10, weather: zone.weather };
     if (zone.dungeon) { msg.seed = zone.seed; msg.cleared = zone.cleared; msg.gen = zone.gen; msg.ng = this.ng || 0; }
     if (zone.rift) msg.rift = zone.riftState();
+    if (zone.type === 'region') { msg.territory = factions.pack(zone.key); if (zone.war) msg.war = { id: zone.war.id, x: Math.round(zone.war.x), z: Math.round(zone.war.z), sides: zone.war.sides, dur: Math.round(zone.war.t) }; }
     if (zone.type === 'town') { msg.structs = this.defense.list(); msg.defense = this.defense.view(); }
     if (zone.type === 'house') msg.house = houseView(zone.owner, p);
     send(p.ws, msg);
@@ -347,6 +352,15 @@ function attach(ws) {
     const zone = room.zones.get(p.zone);
     if (SOCIAL_T.has(m.t)) { const r = social.handle(p, m, { atStash: p.zone === 'town' && near(p, TOWN.stash, 6), atBoard: p.zone === 'town' && near(p, TOWN.board, 7), level: room.level }); if (typeof r === 'string') notice(r); return; }
     switch (m.t) {
+      case 'factions': send(p.ws, factions.view(p)); break;
+      case 'pledge': factions.pledge(p, m.f); break;
+      case 'factionBuy': {
+        const V = VENDORS[m.f];
+        if (!V || p.zone !== 'town' || !near(p, V, 6)) { notice('Visit the quartermaster in Emberhold.'); break; }
+        const err = factions.buy(p, m.f, m.id);
+        if (err) notice(err); else { send(p.ws, { t: 'notice', text: 'Purchased!', color: FACTIONS[m.f].color }); social.push(p); }
+        break;
+      }
       case 'state': {
         // server-side movement validation: speed budget + a refilling burst allowance for rolls, blinks and knockback.
         // Over-budget moves are clamped and the client is told to reconcile ('correct').
@@ -501,6 +515,8 @@ function attach(ws) {
       case 'chat':
         if (/^\/w \S+ ./.test(m.text || '')) { const [, to, ...rest] = m.text.split(' '); const r = social.handle(p, { t: 'whisper', to, text: rest.join(' ') }, {}); if (typeof r === 'string') notice(r); break; }
         if (/^\/g ./.test(m.text || '')) { const r = social.guildChat(p, m.text.slice(3)); if (typeof r === 'string') notice(r); break; }
+        if (dev && zone?.region && m.text === '/war') { if (zone.war) room.factions.endWar(zone, zone.war.sides[0], zone.war.sides[1]); const c = factions.territory()[zone.key], fx = p.x, fz = p.z - 14, i = cellOfXZ(fx, fz); if (i >= 0) { c[i].watch = 40; c[i].witches = 36; c[i].clans = 0; factions.startWar(zone, { cell: i, x: fx, z: fz, sides: ['watch', 'witches'] }); } break; }
+        if (dev && zone?.region && m.text.startsWith('/rep ')) { factions.rep(p, factions.pledgeOf(p), +m.text.slice(5) || 0); break; }
         if (dev && zone?.rift && !zone.rift.done && m.text === '/riftwin') { zone.rift.done = true; room.riftComplete(zone, { x: p.x, z: p.z }); break; }
         if (dev && zone && /^\/weather (clear|rain|snow|ash)$/.test(m.text || '')) { zone.weather = m.text.split(' ')[1]; zone.weatherT = 600; zone.broadcast({ t: 'weather', kind: zone.weather, zone: zone.key }); break; }
         if (dev && /^\/(depth|gold|xp|wave|loot|gems|quest|hour) \d+$/.test(m.text || '')) {

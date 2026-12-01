@@ -605,3 +605,56 @@ test('act IV: the shifting Ember Heart, echoes, the 4-phase class-mirror Emberlo
   const town = room.zones.get('town'); room.ng = 0; const a = town.spawn('dummy', 0, 0); room.ng = 1; const b = town.spawn('dummy', 0, 0); town.remove(a); town.remove(b);
   assert.ok(Math.abs(b.maxHp / a.maxHp - 1.6) < 0.05, 'NG+ scaling');
 });
+
+test('factions: territory pushed by events, faction wars pick a winner, reputation tiers gate vendors', { timeout: 30000 }, async () => {
+  const { cellOf, ownerOf, contested, REP_TIERS } = await import('../public/shared/factions.js');
+  const game = G(), c = client(game); await wait(20);
+  const room = game.rooms.get(c.room), p = [...room.players.values()][0];
+  c.send({ t: 'zone', to: 'marsh' }); await wait(80);
+  assert.equal(c.zone.territory.length, 36, 'territory sent on region entry');
+  const z = room.zones.get('marsh'); z.eventT = 1e9; z.warT = 1e9;
+  // a successful event pushes the hero's pledged faction (default the Watch) in that sector
+  const T = room.factions.territory().marsh, cell = cellOf(0, -20), before = T[cell].watch;
+  p.x = 0; p.z = -20;
+  z.event = { id: 999, kind: 'meteor', x: 0, z: -20, t: 100, started: true, spawnLeft: 0 };
+  z.endEvent(true); await wait(30);
+  assert.ok(T[cell].watch > before, 'event success grows the Watch');
+  assert.ok(c.last.territory, 'territory update broadcast'); assert.ok(p.prof.rep.watch >= 60, 'reputation earned');
+  // a failed event erodes every faction in the cell
+  const sum = () => T[cell].watch + T[cell].witches + T[cell].clans, s0 = sum();
+  z.event = { id: 1000, kind: 'meteor', x: 0, z: -20, t: 100, started: true, spawnLeft: 0 }; z.endEvent(false);
+  assert.ok(sum() < s0, 'failure lets the wilds in');
+  // faction war in a contested cell: the hero cuts down the clans' warband, so the witches win
+  T[cell].watch = 0; T[cell].witches = 40; T[cell].clans = 35; assert.ok(contested(T[cell]));
+  const w = room.factions.pickWar('marsh'); assert.ok(w && w.sides.includes('witches') && w.sides.includes('clans'));
+  room.factions.startWar(z, { ...w, cell, x: 0, z: -20, sides: ['witches', 'clans'] }); await wait(30);
+  assert.equal(c.last.war.sides.join(), 'witches,clans');
+  const soldiers = [...z.enemies.values()].filter((e) => e.war);
+  assert.equal(soldiers.length, 10); assert.ok(soldiers.every((e) => !e.provoked));
+  const repW = p.prof.rep.witches || 0;
+  for (const e of soldiers.filter((e) => e.faction === 'clans')) z.damageEnemy(e, 1e6, p.id, false);
+  await wait(120);
+  assert.equal(c.last.warDone.winner, 'witches'); assert.equal(z.war, null);
+  assert.equal(ownerOf(T[cell]), 'witches', 'the war decides the sector');
+  assert.ok(p.prof.rep.witches >= repW + 150, 'siding with the winner pays reputation');
+  assert.ok(![...z.enemies.values()].some((e) => e.war), 'warbands withdraw');
+  // vendors: locked below the tier, unlocked above it; cosmetic purchases are equippable
+  c.send({ t: 'zone', to: 'town' }); await wait(60);
+  p.x = 14; p.z = -6; p.prof.gold = 10000;
+  c.send({ t: 'factionBuy', f: 'clans', id: 'c_steed' }); await wait(30);
+  assert.match(c.last.notice.text, /Requires Exalted/);
+  p.prof.rep.clans = REP_TIERS[4].at;
+  c.send({ t: 'factionBuy', f: 'clans', id: 'c_steed' }); await wait(30);
+  assert.ok(p.prof.cosmetics.includes('steed_ram')); assert.equal(p.prof.gold, 6000);
+  c.send({ t: 'cosEquip', type: 'steed', id: 'steed_ram' }); await wait(30); assert.equal(p.prof.cos.steed, 'steed_ram');
+  c.send({ t: 'factionBuy', f: 'clans', id: 'c_gear' }); await wait(30);
+  const it = p.char.bag.at(-1); assert.equal(it.faction, 'clans'); assert.equal(it.rarity, 3); assert.ok(it.affixes.speed >= 0.08);
+  // pledging changes whose banner your events raise
+  c.send({ t: 'pledge', f: 'witches' }); await wait(30); assert.equal(c.last.factions.pledge, 'witches');
+  // soldiers of an unbroken war duel each other until a hero strikes
+  const z2 = room.zones.get('marsh');
+  room.factions.startWar(z2, { cell, x: 0, z: -20, sides: ['watch', 'clans'] });
+  const hp0 = [...z2.enemies.values()].filter((e) => e.war).reduce((a, e) => a + e.hp, 0);
+  for (let i = 0; i < 200; i++) for (const e of [...z2.enemies.values()]) if (e.war && z2.enemies.has(e.id)) { e.cd -= 0.05; z2.soldier(e, 0.05); }
+  assert.ok([...z2.enemies.values()].filter((e) => e.war).reduce((a, e) => a + e.hp, 0) < hp0, 'the warbands fight');
+});

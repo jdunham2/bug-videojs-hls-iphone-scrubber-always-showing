@@ -4,7 +4,8 @@ import { TOWN, townHeight, townLayout, inGate } from '../../shared/world.js';
 import { fbm, smoothstep } from '../../shared/rng.js';
 import { G } from '../state.js';
 import { TOWN_WAYPOINT, CAPTAIN, QUESTS } from '../../shared/regions.js';
-import { buildHumanoid, animateRig } from '../models.js';
+import { buildHumanoid, buildEnemy, animateRig } from '../models.js';
+import { FACTIONS, VENDORS } from '../../shared/factions.js';
 import { makeSky, buildPortal, textures, Batcher, mtx, makeSun, followSun, makeGrass, heightTerrain, envFromSky } from './common.js';
 
 const C = (h) => new THREE.Color(h);
@@ -355,6 +356,19 @@ export class TownZone {
       this.questMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd34d').multiplyScalar(2.5) }));
       this.questMark.position.set(CAPTAIN.x, townHeight(CAPTAIN.x, CAPTAIN.z) + 2.75, CAPTAIN.z); this.questMark.scale.y = 1.8; s.add(this.questMark);
     }
+    // faction quartermasters: a soldier of each faction beside a banner pole at the market stalls
+    this.quarter = [];
+    for (const [k, V] of Object.entries(VENDORS)) {
+      const rig = buildEnemy(FACTIONS[k].soldier), y = townHeight(V.x, V.z);
+      rig.root.position.set(V.x, y, V.z); rig.root.rotation.y = Math.atan2(-V.x, -V.z);
+      rig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); s.add(rig.root);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 6), new THREE.MeshStandardMaterial({ color: '#4a3a2a' }));
+      const px = V.x + Math.cos(Math.atan2(V.z, V.x) + 1.4) * 1.4, pz = V.z + Math.sin(Math.atan2(V.z, V.x) + 1.4) * 1.4;
+      pole.position.set(px, townHeight(px, pz) + 2.1, pz); s.add(pole);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.6), new THREE.MeshStandardMaterial({ color: FACTIONS[k].color, side: THREE.DoubleSide, emissive: FACTIONS[k].color, emissiveIntensity: 0.25 }));
+      flag.position.set(0.58, 1.1, 0); pole.add(flag); this.banners?.push(flag);
+      this.quarter.push({ rig, k });
+    }
     // war table (defense research)
     {
       const W = TOWN.wartable, y0 = townHeight(W.x, W.z);
@@ -386,6 +400,7 @@ export class TownZone {
       { x: TOWN.wartable.x, z: TOWN.wartable.z, r: 3, mark: 'WAR TABLE', label: () => 'Plan defenses at the War Table (research)', action: () => G.actions.openResearch() },
       { x: TOWN_WAYPOINT.x, z: TOWN_WAYPOINT.z, r: 3, mark: 'WAYPOINT', label: () => 'Use the waypoint (travel to regions)', action: () => G.actions.openWaypoint() },
       { x: 0, z: 3.4, r: 3, label: () => { const qi = G.prof?.char?.quest?.i || 0; return qi === QUESTS.findIndex((q) => q.kind === 'talk4') ? 'Speak with Captain Bryn about the Heart' : qi > QUESTS.findIndex((q) => q.kind === 'talk4') ? 'Enter the Ember Heart (Act IV labyrinth)' : null; }, action: () => { const qi = G.prof?.char?.quest?.i || 0; if (qi === QUESTS.findIndex((q) => q.kind === 'talk4')) G.actions.talk(); else G.net.send({ t: 'heart' }); } },
+      ...Object.entries(VENDORS).map(([k, V]) => ({ x: V.x, z: V.z, r: 2.4, mark: FACTIONS[k].name.toUpperCase(), label: () => `Trade with ${V.npc} (${FACTIONS[k].name} quartermaster)`, action: () => G.actions.openFaction(k) })),
       { x: CAPTAIN.x, z: CAPTAIN.z, r: 3, mark: 'CAPTAIN BRYN', label: () => 'Talk to Captain Bryn', action: () => G.actions.talk() },
       { x: TOWN.stash.x, z: TOWN.stash.z, r: 3, mark: 'STASH', label: () => 'Open the shared stash', action: () => G.actions.openStash() },
       { x: TOWN.bell.x, z: TOWN.bell.z, r: 3.2, mark: 'NIGHT BELL', label: () => (G.defense.phase === 'day' ? 'Ring the Night Bell — Defend the City' : null), action: () => G.actions.startNight() },
@@ -432,6 +447,7 @@ export class TownZone {
       { x: TOWN.stash.x, z: TOWN.stash.z, color: '#8fd0ff', icon: 'stash' },
       { x: TOWN.smith.x, z: TOWN.smith.z, color: '#ff8a3a', icon: 'npc' },
       { x: TOWN.obelisk.x, z: TOWN.obelisk.z, color: '#c77dff', icon: 'portal' },
+      ...Object.entries(VENDORS).map(([k, V]) => ({ x: V.x, z: V.z, color: FACTIONS[k].color, icon: 'npc' })),
     ];
   }
 
@@ -501,6 +517,7 @@ export class TownZone {
     for (const b of this.banners) b.rotation.x = Math.sin(t * 2 + b.position.x) * 0.08;
     animateRig(this.trainer, { t, move: 0, atk: -1, slam: -1 });
     animateRig(this.captain, { t: t + 2, move: 0, atk: -1, slam: -1 });
+    for (const q of this.quarter || []) animateRig(q.rig, { t: t + q.k.length, move: 0, atk: -1, slam: -1 });
     this.captain.root.rotation.y = Math.atan2(playerPos.x - CAPTAIN.x, playerPos.z - CAPTAIN.z);
     this.wpRune.rotation.y = t; this.wpRune.rotation.x = Math.sin(t) * 0.3;
     const qi = G.prof?.char?.quest?.i || 0; this.questMark.visible = qi === 0 || qi >= QUESTS.length ? qi === 0 : QUESTS[qi].kind === 'talk'; this.questMark.rotation.y = t * 2; this.questMark.position.y = townHeight(CAPTAIN.x, CAPTAIN.z) + 2.75 + Math.sin(t * 3) * 0.1;

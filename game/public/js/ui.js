@@ -1,4 +1,6 @@
 // DOM user interface: HUD, minimap, inventory/shop/stash/trade, talents, emote wheel, settings, dialogs.
+import { FACTIONS, TERR_N, TERR_SPAN, cellLive, ownerOf, contested } from '../shared/factions.js';
+import { renderFactions } from './factionui.js';
 import * as THREE from 'three';
 import { G } from './state.js';
 import { RARITIES, affixLines, WEAPONS, LEGENDARIES, SETS, SALVAGE, GEMS, gemName, parseGem } from '../shared/items.js';
@@ -273,12 +275,23 @@ class UI {
     ctx.drawImage(map.canvas, (map.center.x - map.worldSize / 2 - px) * sc, (map.center.z - map.worldSize / 2 - pz) * sc, map.worldSize * sc, map.worldSize * sc);
     ctx.globalAlpha = 1;
     const dot = (x, z, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc((x - px) * sc, (z - pz) * sc, r, 0, 7); ctx.fill(); };
+    if (zone.type === 'region' && G.territory?.region === G.zoneKey) { // faction borders: tinted sectors, contested ones hatched
+      const N = TERR_N, cs = TERR_SPAN / N;
+      G.territory.cells.forEach((v, i) => {
+        if (!cellLive(i)) return;
+        const cell = { watch: v[0], witches: v[1], clans: v[2] }, o = ownerOf(cell), x0 = (-TERR_SPAN / 2 + (i % N) * cs - px) * sc, z0 = (-TERR_SPAN / 2 + Math.floor(i / N) * cs - pz) * sc;
+        if (o) { ctx.fillStyle = FACTIONS[o].color; ctx.globalAlpha = 0.26; ctx.fillRect(x0, z0, cs * sc, cs * sc); ctx.globalAlpha = 0.7; ctx.strokeStyle = FACTIONS[o].color; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, z0 + 0.5, cs * sc - 1, cs * sc - 1); }
+        if (contested(cell)) { ctx.globalAlpha = 0.45; ctx.strokeStyle = '#ff5a3a'; ctx.lineWidth = 1; ctx.beginPath(); for (let k = -cs; k < cs; k += 5) { ctx.moveTo(x0 + Math.max(0, k) * sc, z0 + Math.max(0, -k) * sc); ctx.lineTo(x0 + Math.min(cs, cs + k) * sc, z0 + Math.min(cs, cs - k) * sc); } ctx.stroke(); }
+        ctx.globalAlpha = 1;
+      });
+      if (G.war) { const pulse = 5 + Math.sin(performance.now() / 100) * 2; dot(G.war.x, G.war.z, pulse + 2, '#ff3a1a'); dot(G.war.x, G.war.z, 3, FACTIONS[G.war.sides[0]].color); }
+    }
     for (const ic of zone.mapIcons || []) { if (ic.show && !ic.show()) continue; dot(ic.x, ic.z, ic.icon === 'lever' || ic.icon === 'shrine' ? 4 : 5, ic.color); ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.stroke(); }
     if (zone.type === 'town') for (const ch of zone.chests) if (!ch.open) dot(ch.x, ch.z, 3.5, '#ffd34d');
     if (G.event) { const pulse = 4 + Math.sin(performance.now() / 120) * 2; dot(G.event.x, G.event.z, pulse + 2, '#ffd34d'); dot(G.event.x, G.event.z, 3, '#000'); }
     for (const s of G.structures.values()) { ctx.fillStyle = '#5ab0ff'; ctx.fillRect((s.s.x - px) * sc - 2, (s.s.z - pz) * sc - 2, 4, 4); }
     for (const l of G.loots.values()) dot(l.g.position.x, l.g.position.z, 2.5, RARITIES[l.item.rarity].color);
-    for (const e of G.enemies.values()) if (!e.dead) dot(e.pos.x, e.pos.z, e.boss ? 5 : e.affix ? 3.6 : 2.6, e.type === 'goblin' ? '#ffd34d' : e.affix ? AFFIXES[e.affix].color : e.boss ? '#ff2a1a' : '#ff5a4a');
+    for (const e of G.enemies.values()) if (!e.dead) dot(e.pos.x, e.pos.z, e.boss ? 5 : e.affix ? 3.6 : 2.6, e.type === 'goblin' ? '#ffd34d' : e.faction ? FACTIONS[e.faction].color : e.affix ? AFFIXES[e.affix].color : e.boss ? '#ff2a1a' : '#ff5a4a');
     for (const r of G.remotes.values()) if (r.p.zone === G.zoneKey) dot(r.pos.x, r.pos.z, 4, r.color);
     ctx.save(); ctx.rotate(-player.ry + Math.PI);
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
@@ -301,7 +314,7 @@ class UI {
   }
 
   // ---------- panels ----------
-  get anyPanel() { return ['inventory', 'shop', 'help', 'talents', 'stash', 'trade', 'settings', 'smith', 'riftPanel', 'board', 'research', 'waypoint', 'quests', 'wardrobe', 'social', 'forge'].some((id) => !$(id).classList.contains('hidden')); }
+  get anyPanel() { return ['inventory', 'shop', 'help', 'talents', 'stash', 'trade', 'settings', 'smith', 'riftPanel', 'board', 'research', 'waypoint', 'quests', 'wardrobe', 'social', 'forge', 'factions'].some((id) => !$(id).classList.contains('hidden')); }
   togglePanel(id) { if ($(id).classList.contains('hidden')) this.openPanel(id); else this.closePanel(id); }
   openPanel(id) {
     $(id).classList.remove('hidden'); setTimeout(() => translateDOM($(id)), 0);
@@ -315,6 +328,7 @@ class UI {
     if (id === 'smith') { this.smithSel = null; this.renderSmith(); $('openForge').onclick = () => { this.closePanel('smith'); this.openPanel('forge'); }; }
     if (id === 'riftPanel') { this.renderRiftPanel(); renderTrial(this, null); G.net.send({ t: 'trialBoard' }); }
     if (id === 'forge') renderForge(this);
+    if (id === 'factions') { renderFactions(this); G.net.send({ t: 'factions' }); }
     if (id === 'research') this.renderResearch();
     if (id === 'waypoint') this.renderWaypoint();
     if (id === 'quests') this.renderQuests();

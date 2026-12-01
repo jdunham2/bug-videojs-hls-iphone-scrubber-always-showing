@@ -343,6 +343,9 @@ export function buildEnemy(type) {
     case 'ogre': return buildHumanoid({ scale: 2.3, bulk: 1.8, skin: '#7f8a62', cloth: '#3b2a1e', armor: '#4a4448', eyes: '#ff5a1a', horns: true, hornColor: '#d8cfb8', weapon: 'ram', chestPlate: true, noHair: true, pauldrons: true });
     case 'spiderling': return buildSpider({ scale: 0.55, body: '#2a1416', mark: '#ff6a1a' });
     case 'matriarch': return buildSpider({ scale: 2.2, body: '#1e1012', mark: '#ff3a10', crown: true });
+    case 'watchman': { const r = buildHumanoid({ cloth: '#6a4a1a', armor: '#a89060', skin: '#d8b090', eyes: '#2a2018', weapon: 'sword', offhand: 'towershield', chestPlate: true, cape: '#e8a33d' }); r.P.helm.visible = true; return r; }
+    case 'bogwitch': return buildHumanoid({ legs: 'robe', head: 'hood', cloth: '#1e4a2a', eyes: '#9aff7a', skin: '#a8b890', weapon: 'lifeorb', armor: '#2a3a1a', cape: '#12301a' });
+    case 'clansman': return buildHumanoid({ bulk: 1.25, skin: '#d8b8a0', cloth: '#2a3a5a', armor: '#6a7a90', eyes: '#2a2018', weapon: 'axe', pauldrons: true, cape: '#5aa0e8', horns: true, hornColor: '#e8e0d0' });
     case 'shieldbearer': { const r = buildHumanoid({ bulk: 1.2, cloth: '#3a3530', armor: '#6a6560', skin: '#d8d0bc', bones: true, head: 'skull', eyes: '#ffb020', weapon: 'sword', offhand: 'towershield', chestPlate: true, pauldrons: true }); r.P.helm.visible = true; return r; }
     case 'healer': return buildHumanoid({ legs: 'robe', head: 'hood', cloth: '#1a3a2a', eyes: '#5effa0', skin: '#8a7a70', weapon: 'lifeorb', armor: '#2a4a3a' });
     case 'bomber': {

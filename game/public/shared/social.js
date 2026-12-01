@@ -1,3 +1,4 @@
+import { FACTION_COSMETICS } from './factions.js';
 // Social + live-ops rules shared by server and client: bounties, seasons and cosmetics, guild limits.
 import { RNG } from './rng.js';
 
@@ -41,6 +42,7 @@ export const COSMETICS = {
   steed_storm: { type: 'steed', name: 'Stormrunner', color: '#3a6ab8' },
   title_champion: { type: 'title', name: 'Season Champion', color: '#ffd34d' },
 };
+Object.assign(COSMETICS, FACTION_COSMETICS);
 export const SEASON_TRACK = [
   { marks: 60, cos: 'title_emberborn' },
   { marks: 160, cos: 'aura_wisps' },

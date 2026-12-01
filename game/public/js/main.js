@@ -1,4 +1,6 @@
 // Emberfall client entry: renderer, post-processing, zones, networking glue, cinematics, music, game loop.
+import { renderFactions } from './factionui.js';
+import { FACTIONS, FKEYS, VENDORS } from '../shared/factions.js';
 import * as THREE from 'three';
 import { G } from './state.js';
 import { Input } from './input.js';
@@ -256,7 +258,7 @@ async function switchZone(m) {
     if (!dungeon) { dungeon = new DungeonZone(renderer, m.seed, m.level, m.cleared, m.rift, m.gen); dungeon.key = m.zone; applySettings(); }
     zone = dungeon;
   }
-  G.zoneKey = m.zone;
+  G.zoneKey = m.zone; G.territory = m.territory ? { region: m.zone, cells: m.territory } : null; G.war = m.war ? { ...m.war, end: performance.now() + m.war.dur * 1000 } : null;
   G.event = null;
   if (typeof m.clock === 'number') clockStart = performance.now() / 1000 - m.clock;
   setWeather(m.weather, false); fishing.stop(false, true); decor.on = false; drawDecorDock();
@@ -341,6 +343,7 @@ G.actions = {
   challengeKing() { net.send({ t: 'challenge' }); },
   relic(i) { net.send({ t: 'relic', i }); },
   openRift() { ui.openPanel('riftPanel'); },
+  openFaction(k) { ui.factionVendor = k || null; ui.openPanel('factions'); },
   openBoard() { ui.openPanel('board'); net.send({ t: 'leaderboard' }); },
   openChest(ch) { if (!ch.open) net.send({ t: 'chest', id: ch.id }); },
   applySettings, playIntro: () => { if (player) playIntro(); },
@@ -645,6 +648,17 @@ net.on('teleport', (m) => { if (!player) return; ui.fade(true); setTimeout(() =>
 net.on('arenaShift', (m) => { ui.bigBanner('THE HOLLOW KING SHIFTS THE WORLD', `Phase ${m.phase} — a new arena`, 3000); sfx.portal(); sfx.roar(); });
 net.on('event', (m) => { G.event = { ...m, left: null }; ui.toast(`World event: ${EVENTS[m.kind].name}!`, '#ffd34d', EVENTS[m.kind].goal + ' — marked on your minimap'); sfx.horn(); if (G.zone) { const p = new THREE.Vector3(m.x, G.zone.groundHeight(m.x, m.z), m.z); if (m.kind === 'meteor') fxPlay('meteor', { x: m.x, z: m.z, r: 4, delay: 3 }); else { fx.shockwave(p, 4, '#c77dff', 1); fx.beam(p, '#c77dff', 20, 40); } } });
 net.on('eventLeft', (m) => { if (G.event) G.event.left = m.left; });
+// ---- factions: reputation, territory and faction wars ----
+const facPanelOpen = () => !document.getElementById('factions').classList.contains('hidden');
+net.on('profile', (m) => { if (m.rep) { G.factions = { rep: m.rep, pledge: m.pledge }; if (facPanelOpen()) renderFactions(ui); } });
+net.on('factions', (m) => { G.factions = { rep: m.rep, pledge: m.pledge }; if (facPanelOpen()) renderFactions(ui); });
+net.on('rep', (m) => { (G.factions ||= { rep: {}, pledge: 'watch' }).rep[m.f] = m.v; if (Math.abs(m.d) >= 20) ui.toast(`${m.d > 0 ? '+' : ''}${m.d} reputation · ${FACTIONS[m.f].name}`, FACTIONS[m.f].color); if (facPanelOpen()) renderFactions(ui); });
+net.on('repTier', (m) => { ui.bigBanner(m.name.toUpperCase(), `Your standing with ${FACTIONS[m.f].name} rises — new wares at their quartermaster`, 3500); sfx.victory(); });
+net.on('territory', (m) => { if (G.zoneKey === m.region) G.territory = { region: m.region, cells: m.cells }; });
+net.on('sector', (m) => { ui.toast(`${m.to ? FACTIONS[m.to].name : 'The wilds'} ${m.to ? 'claim' : 'reclaim'} a sector${m.by ? ` — thanks to ${m.by}` : ''}`, m.to ? FACTIONS[m.to].color : '#aaa'); });
+net.on('war', (m) => { G.war = { ...m, end: performance.now() + m.dur * 1000 }; const [a, b] = m.sides; ui.toast(`Faction war! ${FACTIONS[a].name} vs ${FACTIONS[b].name}`, '#ff6a3a', 'Cut down one warband to hand the sector to the other — marked on your minimap'); sfx.horn(); });
+net.on('warLeft', (m) => { if (G.war) G.war.left = m.left; });
+net.on('warDone', (m) => { G.war = null; ui.bigBanner(`${FACTIONS[m.winner].name.toUpperCase()} PREVAIL`, m.flip ? 'The border moves on your map' : `${FACTIONS[m.loser].name} fall back`, 3500); });
 net.on('eventDone', (m) => { G.event = null; ui.bigBanner(m.ok ? 'EVENT COMPLETE' : 'EVENT FAILED', m.ok ? 'The region is safer — rewards granted' : 'The threat faded away…', 3000); if (m.ok) sfx.victory(); });
 net.on('questDone', (m) => {
   const Q = QUESTS[m.i]; sfx.levelUp();
@@ -741,6 +755,7 @@ function handleInput() {
   if (input.actHit('help')) ui.togglePanel('help');
   if (input.actHit('quests')) ui.togglePanel('quests');
   if (input.actHit('social')) ui.togglePanel('social');
+  if (input.actHit('factions')) { ui.factionVendor = null; ui.togglePanel('factions'); }
   if (input.hit('Escape') || input.pad.pressed.has('menu')) {
     if (G.emoteWheel) ui.closeWheel();
     else if (G.uiOpen) ui.closeAll();

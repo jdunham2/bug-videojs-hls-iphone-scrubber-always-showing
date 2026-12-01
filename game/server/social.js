@@ -6,7 +6,7 @@ import { season } from '../public/shared/rifts.js';
 const CODE_A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 import { filterText } from './saves.js';
-export function createSocial({ db, online, send, P, where = () => null }) {
+export function createSocial({ db, online, send, P, where = () => null, onBounty = () => {} }) {
   const tagIndex = new Map();
   const index = () => { if (tagIndex.size) return; for (const [tok, pr] of Object.entries(db.data.profiles || {})) if (pr.tag) tagIndex.set(pr.tag, tok); };
   const guilds = () => (db.data.guilds ||= {});
@@ -150,7 +150,7 @@ export function createSocial({ db, online, send, P, where = () => null }) {
         const b = allBounties().find((x) => x.id === m.id);
         if (!b || pr.bounty.done.includes(b.id) || (pr.bounty.prog[b.id] || 0) < b.n) return 'That bounty is not complete.';
         if (!ctx.atBoard) return 'Claim bounties at the Bounty Board in Emberhold.';
-        pr.bounty.done.push(b.id); pr.gold += b.reward.gold; pr.season.marks += b.reward.marks;
+        pr.bounty.done.push(b.id); pr.gold += b.reward.gold; pr.season.marks += b.reward.marks; onBounty(p, b.kind);
         if (b.reward.gems) P.dropGem(p, ctx.level + 3);
         if (b.reward.legendary) p.char.bag.push(P.rollItem(p, Math.max(ctx.level, p.char.level), { rarity: 4 }));
         p.dirty = true; db.touch(); push(p);
