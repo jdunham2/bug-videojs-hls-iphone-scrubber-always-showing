@@ -899,5 +899,35 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - trades in both directions
   - the leaderboard, the toss gallery and migration
 
-## Possible next prompt (Slice 49, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 49: Moss's movie studio**. 1) Buy an old film studio in Big City and make movies: pick a genre, cast townsfolk, choose sets and props. 2) Film scenes as quick mini-games (stunts, chases, dialogue timing). 3) A premiere night where critics rate your movie and it earns box-office money over days. 4) Unlock new sets, costumes and a red-carpet award show. 5) A cinema in Pinewick that shows your films (and lets online friends watch together). Keep everything working, save format v49 with migration, and test in a headless browser.
+## Done — Slice 49: Moss's movie studio (+ more jobs)
+- **🎬 Mosswood Studios** on the big empty lot in Big City (15,000 coins): a soundstage with a water tower and spotlights sweeping the sky.
+- **Making a movie** (one shoot a day):
+  1. Pick a **genre**: action, comedy, romance, horror, sci-fi, western or musical.
+  2. **Cast two stars** from your friends. Star power grows with friendship hearts, and some people love certain genres. Fees apply.
+  3. Pick a **set**: forest, city and beach are free; desert, spooky manor, Old West town and space station can be built.
+  4. Pick **2 props** (✨ marks ones that suit the genre) and **marketing** (posters or TV ads add buzz).
+- **Filming: 3 scenes** chosen by genre, each a quick mini-game:
+  - **Stunt**: stop the marker in the green zone.
+  - **Chase**: switch lanes to dodge.
+  - **Dialogue**: hit the ⭐ word on cue.
+  - **Scare**: scream the instant the monster appears.
+  - **Dance**: a rhythm number.
+- **🌟 Premiere night**: a flashbulb red carpet, a quality score from filming, set/props/costumes, cast and buzz, 1–5★ critic quotes, a generated title and opening-night box office. Films then earn less each day for 7 days, and the cast gains friendship.
+- **🏗 The lot**: build new sets and buy **costume racks** (stunt gear, clown noses, tuxedos, ghost sheets, space suits, chaps, sequins) that boost matching genres.
+- **🏆 Golden Acorn Awards** (once a season, after 2 films that season):
+  - Strike a red-carpet pose, which goes into your photo book.
+  - Win Best Picture, Best Actor and Best Director against Grube Pictures: +1,500 each and a trophy.
+- **🍿 Pinewick Picture House** on the Long Road (with a lit marquee showing your latest title):
+  - Screen any of your films as an animated mini-movie: title card, three scenes drawn for its genre and set, music, then THE END.
+  - **Online friends near the cinema can join your screening**, perfectly in sync.
+- **📌 Help Wanted board** at the east end of Pinewick: **5 new jobs**, each once a day, with pay based on performance (up to 220):
+  - ☕ **Café barista**: remember and make 4 orders.
+  - 🛟 **Lake lifeguard**: tap swimmers waving for help.
+  - 📚 **Library shelver**: tap books in number order.
+  - ✉️ **Mail sorter**: colour-matched bins.
+  - 🎬 **Film extra**: react on the clapper snap.
+- A "🎬 Movies & jobs" map button with guide arrows, 6 new badges, and save format **v49** (`S.mov49`, `S.job49`) with migration.
+- Headless test `s55` covers buying the studio, making an action and a horror movie (every scene mini-game played for real), premieres, box office over days, the lot, the awards, screening at the cinema, joining a friend's online screening, all 5 jobs and migration.
+
+## Possible next prompt (Slice 50, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 50: The big anniversary celebration**. 1) A valley-wide anniversary festival that brings back favourite characters from every slice for one big party. 2) A "best of" quest line revisiting each region with new twists. 3) A photo-mosaic memory book built from the player's own adventures (stats, photos, firsts). 4) A fireworks finale show the player designs. 5) New Game+ with harder raids, remixed rewards and a golden Moss skin. Keep everything working, save format v50 with migration, and test in a headless browser.
