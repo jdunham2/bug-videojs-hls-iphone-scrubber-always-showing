@@ -974,5 +974,46 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - All 8 memory stars, all three memory book pages and the map button.
   - Migration from v49, and starting New Game+ (reload, carry-over, golden fur, raid bonus).
 
-## Possible next prompt (Slice 51, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 51: Pinewick school & sports day**. 1) A little valley school where Moss sneaks in as the world's tallest student, with timetabled classes as mini-games (science experiments, art, music, nature studies) and a report card. 2) Homework, gold stars and a class pet you take turns looking after. 3) A seasonal sports day (sack race, egg-and-spoon, tug-of-war, relay) that online friends can join. 4) A school play you cast, rehearse and perform for the town. 5) A yearbook page for each season. Keep everything working, save format v51 with migration, and test in a headless browser.
+## Done — Slice 51: Pinewick school & sports day
+- **🏫 Pinewick School** in the meadow north of the Long Road, east of the anniversary grounds:
+  - A red-brick schoolhouse with a bell tower (the clock shows game time and the bell rings at 8:55 and 3:00), a flag in the season's colour, swings, a slide and hopscotch.
+  - Classmates play outside at lunch, after school and at weekends.
+  - Moss enrols (disguise needed) as "the tallest student ever".
+- **Timetabled classes** on weekdays, each a mini-game, once a day:
+  - 9 am 🧪 **Science (colour lab)**: mix red, yellow and blue drops to match a target colour.
+  - 10 am 🎨 **Art (pixel picture)**: copy a 6×6 picture with a palette.
+  - 11 am 🎵 **Music (echo melody)**: repeat ever-longer bell melodies.
+  - 1 pm 🌿 **Nature studies (field trip sort)**: catch only the things that match today's topic.
+  - 2 pm 🏃 **PE**: any sports event on the field counts.
+  - Every class opens with a classroom scene (Moss at a tiny desk) and pays a little pocket money.
+- **📋 Report card** each season:
+  - Grades per subject (A+ to D), attendance, homework handed in, gold stars, behaviour and a teacher's comment.
+  - An A in every subject puts you on the **honour roll** (+300 coins).
+- **📝 Homework**, set after class: bring an apple, take a nature photo, catch a fish, walk 2,000 steps, raid 2 coolers "for science", or press wild herbs. Handing it in earns a gold star and coins.
+- **⭐ Gold stars** for A grades, homework, hamster duty and standing ovations.
+- **🐹 Nutmeg the class hamster**:
+  - A duty rota with classmates; Moss is on duty every 5th day.
+  - Feed, water, clean and wheel time, shown on an animated cage.
+  - Missed duty days make Nutmeg sad.
+- **🏅 Sports day** on the school field every season (day 5, 12, 19…), with practice any day:
+  - 🥔 **Sack race**: alternate keys; pressing the same side twice makes you stumble.
+  - 🥄 **Egg-and-spoon**: balance a wobbling egg.
+  - 🪢 **Tug-of-war**: against the teachers' team.
+  - 🏃 **Relay**: mash to run and time the baton passes.
+  - Medals, season points and a Sports Day champion badge. On sports day there's bunting, cheering classmates and Coach Petra.
+  - **Online friends nearby can join your event.** They appear as live lanes (or pull with your team in the tug-of-war), synced to the same countdown.
+- **🎭 Drama club** (weekdays 3–6 pm), with 3 plays: *The Pinecone Prince*, *Bigfoot and the Beanstalk* and *Raccoons in Space*:
+  - **Cast** your part and your classmates (kids shine in parts that suit them).
+  - **Rehearse** by putting scenes back in order (3 rehearsals, once a day).
+  - **Perform** 6–9 pm on opening night to the whole town: pick your lines on cue before the timer runs out. You get star ratings, coins and a curtain-call photo.
+- **📒 Yearbook**: a page for each season, with a class photo, Moss's superlative, grades, gold stars, sports medals, the play, and classmates' signatures. Pages can be saved to the photo book.
+- A "🎒 School" map button, Gazette headlines, 7 new badges, and save format **v51** (`S.sch51`) with migration.
+- Headless test `s57` covers:
+  - Enrolment (with and without a disguise), all four classes played for real, homework and the PE grade.
+  - Hamster duty, and all four sports-day events for gold.
+  - Joining a friend's online sack race, and hosting.
+  - Casting, three rehearsals and performing the play.
+  - The report card with honour roll, the yearbook, the weekend timetable, the map button and migration.
+
+## Possible next prompt (Slice 52, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 52: The Valley Railway**. 1) An old steam engine rusting in a siding that Moss restores part by part (boiler, wheels, whistle, carriages). 2) Driving the train along the valley line between little stations: a throttle, brake and timing game with signals and timetables. 3) Passenger and cargo jobs, plus a dining-car mystery on the night train. 4) A model railway you build in your cabin. 5) Online friends can ride along as passengers or take turns as the driver. Keep everything working, save format v52 with migration, and test in a headless browser.
