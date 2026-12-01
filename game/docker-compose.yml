@@ -1,0 +1,41 @@
+# Emberfall 1.0 deployment: game server + directory service + SQLite volume + rolling backups.
+#   cp .env.example .env   # set EMBERFALL_ADMIN_KEY and EMBERFALL_PUBLIC_URL
+#   docker compose up -d --build
+# See DEPLOY.md for TLS (Caddy), scaling to several regions, restores and upgrades.
+services:
+  game:
+    build: .
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    env_file: .env
+    environment:
+      EMBERFALL_SQLITE: /data/emberfall.db
+      EMBERFALL_DIRECTORY: http://directory:4000
+    volumes: ["game-data:/data"]
+    depends_on: [directory]
+
+  directory:
+    build: .
+    restart: unless-stopped
+    command: ["node", "server/directory.js"]
+    environment: { PORT: "4000" }
+    ports: ["4000:4000"]
+
+  backup:
+    build: .
+    restart: unless-stopped
+    command: ["node", "tools/backup.mjs", "/data/emberfall.db", "/backups", "--every=6", "--keep=28"]
+    volumes: ["game-data:/data", "./backups:/backups"]
+    depends_on: [game]
+
+  # Optional HTTPS + WebSocket proxy: uncomment, set your domain in Caddyfile, and remove the game's public port.
+  # caddy:
+  #   image: caddy:2
+  #   restart: unless-stopped
+  #   ports: ["80:80", "443:443"]
+  #   volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+  #   depends_on: [game]
+
+volumes:
+  game-data:
+  # caddy-data:

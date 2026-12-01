@@ -78,7 +78,7 @@ export class TownZone {
     s.add(this.terrain);
     // paved plaza
     const plazaTex = textures.flagstone.clone(); plazaTex.repeat.set(9, 9); plazaTex.needsUpdate = true;
-    const plaza = new THREE.Mesh(new THREE.CircleGeometry(16.2, 64), new THREE.MeshStandardMaterial({ map: plazaTex, bumpMap: plazaTex, bumpScale: 2, color: '#d9cfbf', roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(16.2, 64), new THREE.MeshStandardMaterial({ map: plazaTex, normalMap: (() => { const n = textures.normal('flagstone', 3).clone(); n.repeat.set(9, 9); n.needsUpdate = true; return n; })(), normalScale: new THREE.Vector2(1.2, 1.2), color: '#d9cfbf', roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.09; plaza.receiveShadow = true; s.add(plaza);
     const curb = new THREE.Mesh(new THREE.RingGeometry(16.2, 16.9, 64), new THREE.MeshStandardMaterial({ color: '#6e675e', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     curb.rotation.x = -Math.PI / 2; curb.position.y = 0.1; curb.receiveShadow = true; s.add(curb);
@@ -89,11 +89,11 @@ export class TownZone {
     s.add(water); this.water = water;
 
     // materials
-    const stoneMat = new THREE.MeshStandardMaterial({ map: textures.rock, color: '#b3aca2', roughness: 0.9 });
-    const darkStone = new THREE.MeshStandardMaterial({ map: textures.rock, color: '#6e6760', roughness: 0.95 });
-    const plaster = new THREE.MeshStandardMaterial({ map: textures.plaster, roughness: 0.95 });
+    const stoneMat = new THREE.MeshStandardMaterial({ map: textures.rock, normalMap: textures.normal('rock', 4), color: '#b3aca2', roughness: 0.9 });
+    const darkStone = new THREE.MeshStandardMaterial({ map: textures.rock, normalMap: textures.normal('rock', 4), color: '#6e6760', roughness: 0.95 });
+    const plaster = new THREE.MeshStandardMaterial({ map: textures.plaster, normalMap: textures.normal('plaster', 6), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.95 });
     const timber = new THREE.MeshStandardMaterial({ color: '#4a3020', roughness: 0.9 });
-    const woodMat = new THREE.MeshStandardMaterial({ map: textures.wood, roughness: 0.85 });
+    const woodMat = new THREE.MeshStandardMaterial({ map: textures.wood, normalMap: textures.normal('wood', 3), roughness: 0.85 });
     const roofs = ['#8b3a2a', '#3d4f6b', '#6b4a2a', '#4f6a3a'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, flatShading: true }));
     this.windowMat = new THREE.MeshStandardMaterial({ color: '#2a1a0a', emissive: '#ffb44a', emissiveIntensity: 0.2 });
     this.lampMat = new THREE.MeshStandardMaterial({ color: '#ffd9a0', emissive: '#ffb050', emissiveIntensity: 0.3 });
@@ -253,7 +253,7 @@ export class TownZone {
     inst(pineGeo, foliageMat, pines, (c) => c.setHSL(0.3 + Math.random() * 0.05, 0.45, 0.22 + Math.random() * 0.08));
     inst(roundGeo, foliageMat, rounds, (c) => c.setHSL(0.2 + Math.random() * 0.1, 0.5, 0.32 + Math.random() * 0.1));
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-    const rockMat = new THREE.MeshStandardMaterial({ map: textures.rock, color: '#9a938a', roughness: 0.95, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({ map: textures.rock, normalMap: textures.normal('rock', 4), color: '#9a938a', roughness: 0.95, flatShading: true });
     const rim = new THREE.InstancedMesh(rockGeo, rockMat, L.rocks.length);
     L.rocks.forEach((r, i) => rim.setMatrixAt(i, mtx(r.x, townHeight(r.x, r.z) - 0.2 * r.s, r.z, r.rot, r.rot * 0.5, 0, r.s, r.s * 0.7, r.s * 1.1)));
     rim.castShadow = rim.receiveShadow = true; s.add(rim);

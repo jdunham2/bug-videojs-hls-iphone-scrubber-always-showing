@@ -1019,4 +1019,4 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-window.__emberfall = { G, town, cine, settings };
+window.__emberfall = { G, town, cine, settings, camRig };

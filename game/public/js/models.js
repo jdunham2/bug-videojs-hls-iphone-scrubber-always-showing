@@ -16,6 +16,16 @@ const cone = (r, h, s = 10) => cg(`co${r}_${h}_${s}`, () => new THREE.ConeGeomet
 export const RARITY_TINT = ['#a4abb5', '#9fc3a8', '#8fb3e6', '#a98cd6', '#f2c063'];
 export const RARITY_GLOW = [0, 0.15, 0.6, 1.2, 2.2];
 
+const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+let _hairN = null;
+/** strand normal map for hair: fine vertical grooves */
+function hairNormal() {
+  if (_hairN) return _hairN;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), img = x.createImageData(128, 128);
+  for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) { const n = Math.sin(i * 1.7 + Math.sin(j * 0.15) * 3) * 0.5 + Math.sin(i * 4.3) * 0.25, k = (j * 128 + i) * 4; img.data[k] = 128 + n * 90; img.data[k + 1] = 128; img.data[k + 2] = 230; img.data[k + 3] = 255; }
+  x.putImageData(img, 0, 0); _hairN = new THREE.CanvasTexture(c); _hairN.wrapS = _hairN.wrapT = THREE.RepeatWrapping; _hairN.repeat.set(3, 2);
+  return _hairN;
+}
 function mesh(geo, mat, x = 0, y = 0, z = 0, parent) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
@@ -163,15 +173,36 @@ export function buildHumanoid(o = {}) {
     if (eyeMat) { mesh(sphere(0.035, 8, 6), eyeMat, -0.07, 0.02, 0.22, head); mesh(sphere(0.035, 8, 6), eyeMat, 0.07, 0.02, 0.22, head); }
     hood.scale.z = 1.1;
   } else {
-    mesh(sphere(0.22), skin, 0, 0.04, 0, head);
+    const skull = mesh(sphere(0.22, 20, 16), skin, 0, 0.04, 0, head); skull.scale.set(0.96, 1.04, 1); // slightly oval head
+    const seed = hashStr((o.hair || '') + (o.cloth || '') + (o.skin || '')), rnd = (k) => ((seed >> k) & 255) / 255;
     if (eyeMat) { mesh(sphere(0.04, 8, 6), eyeMat, -0.08, 0.06, 0.19, head); mesh(sphere(0.04, 8, 6), eyeMat, 0.08, 0.06, 0.19, head); }
-    else { const em = M('#1a1a1a'); mesh(sphere(0.03, 6, 6), em, -0.08, 0.06, 0.2, head); mesh(sphere(0.03, 6, 6), em, 0.08, 0.06, 0.2, head); }
-    if (o.head !== 'imp') P.mouth = mesh(box(0.085, 0.022, 0.03), M('#4a1a14', { rough: 1 }), 0, -0.075, 0.2, head);
+    else if (o.head !== 'imp') { // faces: whites, coloured irises, brows, nose, ears
+      const white = M('#f2ece2', { rough: 0.3 }), iris = M(['#3a2a1a', '#2a5a8a', '#3a6a3a', '#6a4a2a', '#4a4a5a'][seed % 5], { rough: 0.2 }), pupil = M('#0a0806', { rough: 0.1 });
+      const brow = M(o.hair || '#3a2414', { rough: 1 }), lip = M(new THREE.Color(o.skin || '#e0b090').multiplyScalar(0.72).getStyle(), { rough: 0.8 });
+      P.eyes = [];
+      for (const s of [-1, 1]) {
+        const e = mesh(sphere(0.042, 12, 10), white, 0.078 * s, 0.055, 0.172, head); e.scale.set(1.15, 0.9, 0.6);
+        const ir = mesh(sphere(0.025, 10, 8), iris, 0.078 * s, 0.052, 0.195, head); ir.scale.z = 0.5;
+        mesh(sphere(0.013, 8, 6), pupil, 0.078 * s, 0.052, 0.205, head).scale.z = 0.5;
+        const b = mesh(box(0.075, 0.017, 0.022), brow, 0.08 * s, 0.112 + rnd(3) * 0.01, 0.19, head); b.rotation.z = (0.12 + rnd(5) * 0.18) * -s; P.eyes.push(e);
+        const ear = mesh(sphere(0.045, 8, 6), skin, 0.212 * s, 0.03, 0, head); ear.scale.set(0.45, 1, 0.8);
+      }
+      const nose = mesh(rbox(0.045, 0.075, 0.06, 0.02), skin, 0, 0.0, 0.215, head); nose.rotation.x = -0.25;
+      P.mouth = mesh(rbox(0.09, 0.024, 0.03, 0.01), lip, 0, -0.085, 0.192, head);
+    } else { const em = M('#1a1a1a'); mesh(sphere(0.03, 6, 6), em, -0.08, 0.06, 0.2, head); mesh(sphere(0.03, 6, 6), em, 0.08, 0.06, 0.2, head); }
     if (o.head === 'imp') {
       mesh(cone(0.08, 0.18, 6), skin, 0, -0.02, 0.22, head).rotation.x = Math.PI / 2;
     } else if (!o.noHair) {
-      P.hair = mesh(sphere(0.235, 14, 10), M(o.hair || '#3a2414', { rough: 1 }), 0, 0.09, -0.03, head);
-      P.hair.scale.set(1, 0.8, 1);
+      // hair styles: short crop, long, ponytail, top-knot, swept fringe — a strand normal map gives it a sheen
+      const hm = new THREE.MeshStandardMaterial({ color: o.hair || '#3a2414', roughness: 0.55, normalMap: hairNormal(), normalScale: new THREE.Vector2(0.9, 0.9) }); mats.push(hm);
+      const style = o.hairStyle || ['short', 'long', 'ponytail', 'topknot', 'fringe'][seed % 5], g = new THREE.Group(); head.add(g); P.hair = g;
+      const cap = mesh(new THREE.SphereGeometry(0.235, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hm, 0, 0.075, -0.02, g); cap.scale.set(1.02, 0.95, 1.04); cap.rotation.x = -0.5; // tilted back so the face stays clear
+      const back = mesh(sphere(0.22, 14, 10), hm, 0, 0.0, -0.075, g); back.scale.set(1, 0.95, 0.8);
+      if (style === 'long') { const l = mesh(rbox(0.38, 0.4, 0.14, 0.06), hm, 0, -0.17, -0.12, g); l.rotation.x = 0.12; for (const s of [-1, 1]) mesh(rbox(0.07, 0.3, 0.1, 0.03), hm, 0.19 * s, -0.1, 0.02, g); }
+      if (style === 'ponytail') { const t = mesh(capsule(0.055, 0.26), hm, 0, -0.06, -0.27, g); t.rotation.x = 0.5; mesh(sphere(0.05, 8, 6), M('#7a1a14'), 0, 0.06, -0.23, g); }
+      if (style === 'topknot') { mesh(sphere(0.085, 10, 8), hm, 0, 0.27, -0.06, g); mesh(cyl(0.05, 0.06, 0.04, 8), M('#5a3a1a'), 0, 0.21, -0.05, g); }
+      if (style === 'fringe') { const f = mesh(rbox(0.26, 0.07, 0.07, 0.03), hm, 0.04, 0.2, 0.16, g); f.rotation.set(-0.7, 0, -0.25); }
+      if (style === 'short') { for (let i = 0; i < 5; i++) { const sp = mesh(cone(0.04, 0.08, 4), hm, -0.12 + i * 0.06, 0.24, 0.05 - Math.abs(i - 2) * 0.02, g); sp.rotation.x = -0.6; } }
     }
   }
   if (o.horns) for (const s of [-1, 1]) { const h = mesh(cone(0.06, 0.32, 6), M(o.hornColor || '#2a1a14'), 0.14 * s, 0.24, 0, head); h.rotation.z = -0.5 * s; }

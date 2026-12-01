@@ -79,8 +79,26 @@ function speckle(ctx, s, n, a) {
   for (let i = 0; i < n; i++) { const v = Math.random() * 255 | 0; ctx.fillStyle = `rgba(${v},${v},${v},${a})`; ctx.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 3, 1 + Math.random() * 3); }
 }
 
+/** a tangent-space normal map derived from a canvas texture's luminance (Sobel), for the art pass */
+export function normalFromTex(tex, strength = 2.5) {
+  const src = tex.image, s = src.width, ctx = src.getContext('2d'), d = ctx.getImageData(0, 0, s, s).data;
+  const h = new Float32Array(s * s); for (let i = 0; i < s * s; i++) h[i] = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) / 255;
+  const c = document.createElement('canvas'); c.width = c.height = s; const o = c.getContext('2d'), img = o.createImageData(s, s), px = img.data;
+  const H = (x, y) => h[((y + s) % s) * s + ((x + s) % s)];
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const dx = (H(x + 1, y - 1) + 2 * H(x + 1, y) + H(x + 1, y + 1) - H(x - 1, y - 1) - 2 * H(x - 1, y) - H(x - 1, y + 1)) * strength;
+    const dy = (H(x - 1, y + 1) + 2 * H(x, y + 1) + H(x + 1, y + 1) - H(x - 1, y - 1) - 2 * H(x, y - 1) - H(x + 1, y - 1)) * strength;
+    const l = Math.hypot(dx, dy, 1), i = (y * s + x) * 4;
+    px[i] = (-dx / l * 0.5 + 0.5) * 255; px[i + 1] = (dy / l * 0.5 + 0.5) * 255; px[i + 2] = (1 / l * 0.5 + 0.5) * 255; px[i + 3] = 255;
+  }
+  o.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.copy(tex.repeat); t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
 export const textures = {
   _c: {},
+  /** cached normal map for a named texture */
+  normal(name, strength) { return (this._c['n_' + name] ||= normalFromTex(this[name], strength)); },
   get flagstone() {
     return this._c.flag ||= canvasTex(512, (ctx, s) => {
       ctx.fillStyle = '#4a4440'; ctx.fillRect(0, 0, s, s);
