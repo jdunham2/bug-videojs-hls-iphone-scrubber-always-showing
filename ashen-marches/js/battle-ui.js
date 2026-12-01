@@ -18,6 +18,7 @@ const BattleUI = {
     document.getElementById('btNext').onclick = () => waitUnit();
     document.getElementById('btSkip').onclick = () => endPlayerTurn();
     document.getElementById('btUndo').onclick = () => undoMove();
+    document.getElementById('btTorch').onclick = () => playerTorch();
     document.getElementById('btAuto').onclick = () => toggleAuto();
     document.getElementById('btFree').onclick = e => { BT3.free = !BT3.free; e.currentTarget.setAttribute('aria-pressed', BT3.free); if (!BT3.free) BT3.resetFree(); };
     document.getElementById('btRetreat').onclick = () => UI.confirm('Retreat from the field?', 'Every soldier next to an enemy takes a parting blow, and anyone already down is left behind.', 'Retreat', () => retreat());
@@ -256,7 +257,7 @@ const BattleUI = {
     document.getElementById('btRetreat').disabled = !myTurn;
     document.getElementById('btRound').textContent = deploy ? 'Deployment' : `Round ${B.round}`;
     if (deploy) {
-      document.getElementById('btNext').disabled = true; document.getElementById('btSkip').disabled = true; document.getElementById('btUndo').disabled = true;
+      document.getElementById('btNext').disabled = true; document.getElementById('btSkip').disabled = true; document.getElementById('btUndo').disabled = true; document.getElementById('btTorch').disabled = true;
       card.innerHTML = `<div class="bt-idle">Deployment: click a soldier, then a highlighted tile (or another soldier to swap). ${u ? '<b>' + U.esc(u.full) + '</b> selected.' : ''}</div>`;
       ab.innerHTML = '';
       return;
@@ -264,6 +265,7 @@ const BattleUI = {
     document.getElementById('btNext').disabled = !myTurn || !u || u.waited || u.moved || u.acted;
     document.getElementById('btSkip').disabled = !myTurn || !u;
     document.getElementById('btUndo').disabled = !(B.undo && myTurn && B.active === B.undo.u);
+    { const tt = myTurn && u && !u.acted && torchTarget(u), bt = document.getElementById('btTorch'); bt.disabled = !tt; bt.title = tt ? `Set the ${tt.t.t === 'cover' ? 'barricade' : tt.t.t} alight (ends this soldier's turn)` : 'Stand next to a bridge, plank, mast, house or barricade to set it alight (not in rain)'; }
     if (!u) { card.innerHTML = '<div class="bt-idle">…</div>'; ab.innerHTML = ''; return; }
     if (B.phase !== 'P') {
       card.innerHTML = `${portraitImg(u.doll, 52, 'pt bt-pt')}<div class="bt-info"><b>${U.esc(u.full)}</b><span class="dim sm">${u.team === 'E' ? 'Enemy' : u.team === 'A' ? 'Ally' : 'Your soldier (auto)'} is acting…</span></div>`;

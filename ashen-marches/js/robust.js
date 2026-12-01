@@ -63,6 +63,7 @@ function validateSave(g) {
 function readSaveText(txt) {
   if (!txt) return { error: 'empty' };
   let g; try { g = JSON.parse(txt); } catch (e) { return { error: 'the file is damaged (not valid JSON)' }; }
+  if (g && typeof g === 'object' && saveVersionOf(g) > SAVE_VERSION) return { error: `made by a newer version of the game (save format ${saveVersionOf(g)})`, newer: true };
   const v = validateSave(g);
   if (v.fatal) return { error: v.fatal };
   return { g, fixes: v.fixes };
@@ -77,3 +78,73 @@ function writeSlot(key, g) {
     return true;
   } catch (e) { return false; }
 }
+
+/* ---------- Phase 9: save-format versions ----------
+   Every save carries `sv`. Older saves (no sv, or a lower one) run through each upgrade step in
+   order; a save written by a newer build is refused with a clear message instead of crashing. */
+const SAVE_VERSION = 9;
+const SAVE_UPGRADES = [
+  // [version reached, what it adds, step]
+  [2, 'renown, wagons and leaders', g => migrate(g)],
+  [3, 'the Saltfang Coast', g => migrateV3(g)],
+  [4, 'legends, quests and the timeline', g => migrateV4(g)],
+  [5, 'notables and endings', g => migrateV5(g)],
+  [6, 'backups and banners', g => { g.banner = g.banner || null; g.endings = g.endings || []; }],
+  [7, 'camp, spies, seasons and history', g => { g.spies = g.spies || []; g.hist = g.hist || []; }],
+  [8, 'kingdom, ships and world events', g => { g.weventsDone = g.weventsDone || []; if (g.ship === undefined) g.ship = null; }],
+  [9, 'the northern invasion, legendary sets, vassal houses and story chains', g => {
+    g.factions.northmen = g.factions.northmen || { treasury: 0, warband: null, lostTowns: 0, wonTowns: 0 };
+    g.talks = g.talks || {}; g.houses = g.houses || [];
+  }],
+];
+function saveVersionOf(g) {
+  if (g.sv) return g.sv;
+  return g.notables ? 5 : g.v4 ? 4 : g.v3 ? 3 : g.v2 ? 2 : 1;
+}
+/* Returns { g, from, steps } or { error }. Never throws. */
+function upgradeSave(g) {
+  const from = saveVersionOf(g);
+  if (from > SAVE_VERSION) return { error: `this save was made by a newer version of the game (format ${from}; this build reads up to ${SAVE_VERSION})` };
+  const steps = [];
+  try {
+    for (const [v, what, fn] of SAVE_UPGRADES) {
+      if (from >= v) continue;
+      const prev = G; G = g;
+      try { const out = fn(g); if (out && out !== g && out.towns) g = out; } finally { G = prev; }
+      steps.push(what);
+    }
+  } catch (e) { return { error: 'the save could not be upgraded (' + e.message + ')' }; }
+  g.sv = SAVE_VERSION;
+  return { g, from, steps };
+}
+
+/* ---------- Phase 9: seeded, deterministic simulations ----------
+   Sim.run swaps Math.random for a seeded generator, builds a fresh world and runs it for a number
+   of days in one synchronous pass (nothing renders in between), then hands back a fingerprint.
+   The same seed always gives the same world, so tests can compare runs against stored baselines. */
+function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, '0'); }
+const Sim = {
+  seeded(seed, fn) {
+    const orig = Math.random; Math.random = mulberry32(seed >>> 0);
+    try { return fn(); } finally { Math.random = orig; }
+  },
+  fingerprint(g) {
+    const owners = {}; for (const t of g.towns) owners[t.owner] = (owners[t.owner] || 0) + 1;
+    const towns = g.towns.map(t => [t.owner, Math.round(t.garrison), Math.round(t.prosperity), ...GOOD_KEYS.map(k => Math.round(t.stock[k]))].join(',')).join(';');
+    const facs = MAJOR.map(f => Math.round(g.factions[f].treasury / 10)).join(',');
+    const parties = g.parties.map(p => `${p.kind}:${p.faction}:${Math.round(p.x)}:${Math.round(p.y)}`).join(';');
+    return { day: g.day, owners, parties: g.parties.length, treasuries: facs, hash: fnv(towns + '|' + facs + '|' + parties + '|' + JSON.stringify(g.diplo)) };
+  },
+  run(seed, days, opts) {
+    opts = opts || {};
+    const prevG = G;
+    try {
+      return this.seeded(seed, () => {
+        newGame('Seeded Company');
+        G.crisisType = opts.crisis || 'none'; G.food = 1e6; G.crowns = 1e6; G.running = false;
+        for (let d = 0; d < days; d++) for (let h = 0; h < 24; h++) { tickHour(); if (G.alert && G.alert.type !== 'ending') G.alert = null; }
+        return this.fingerprint(G);
+      });
+    } finally { G = prevG; if (G) { initTerrain(); buildRoadPaths(); } }
+  },
+};

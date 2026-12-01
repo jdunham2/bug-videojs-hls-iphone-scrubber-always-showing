@@ -205,6 +205,14 @@ const OW = {
     if (marked) { ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.arc(0, 0, 15 + Math.sin(now / 300), 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     if (p.chasing) { ctx.strokeStyle = 'rgba(230,70,50,.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.stroke(); }
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 5, 8, 2.5, 0, 0, 7); ctx.fill();
+    if (p.fleet) {
+      // a war fleet at sea: a hull with a sail in the faction's colour (a dragon prow for the Reavers)
+      ctx.fillStyle = '#5b3e24'; ctx.beginPath(); ctx.moveTo(-14, 1); ctx.lineTo(14, 1); ctx.lineTo(9, 8); ctx.lineTo(-10, 8); ctx.closePath(); ctx.fill();
+      if (p.faction === 'northmen') { ctx.strokeStyle = '#5b3e24'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(14, 1); ctx.quadraticCurveTo(19, -4, 16, -8); ctx.stroke(); }
+      ctx.strokeStyle = '#2a1e12'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -16); ctx.stroke();
+      ctx.fillStyle = col; ctx.fillRect(-7, -15, 13, 11); ctx.strokeStyle = dk; ctx.lineWidth = 1; ctx.strokeRect(-7, -15, 13, 11);
+      ctx.restore(); return;
+    }
     if (p.kind === 'camp') {
       ctx.fillStyle = '#7a6448'; ctx.beginPath(); ctx.moveTo(-10, 5); ctx.lineTo(0, -10); ctx.lineTo(10, 5); ctx.fill();
       ctx.fillStyle = '#3a2c1e'; ctx.beginPath(); ctx.moveTo(-3, 5); ctx.lineTo(0, -3); ctx.lineTo(3, 5); ctx.fill();

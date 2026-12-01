@@ -179,9 +179,11 @@ const UI = {
         : `<div class="warnbox"><b>The Grey Plague</b> · ${G.towns.filter(t => t.plague).length} towns infected, ${G.parties.filter(p => p.kind === 'pit').length} plague pits remain. Burn the pits and the sickness fades.</div>`;
     } else if (G.crisis && !G.crisis.active) h += `<div class="okbox">The ${G.crisis.type === 'horde' ? 'Ashen Horde' : 'Grey Plague'} was overcome on day ${G.crisis.ended}.</div>`;
     else if (G.day >= CRISIS_DAY - 10) h += '<div class="warnbox">Something terrible is coming. The rumours grow every day.</div>';
+    h += invasionBox();
     h += worldEventBox();
     h += coalitionBox();
     h += spyReports();
+    h += aiCouncilBox();
     if (G.indep || keepTown()) {
       const mine = G.towns.filter(t => t.owner === 'player');
       h += `<div class="fac" style="--c:${PLAYER_COLOR}"><div class="row sb"><b>${G.indep ? U.esc(G.company) + ' (your banner)' : 'Your keep'}</b><span class="dim sm">${mine.length} holding${mine.length === 1 ? '' : 's'}</span></div><div class="dim sm">${mine.map(t => U.esc(t.name)).join(', ')}</div></div>`;
@@ -381,6 +383,9 @@ const UI = {
     if (a.type === 'ending') { Sfx.play('win'); this.showEpilogue(a.key, true); return; }
     if (a.type === 'succession') { Council.succession(a); return; }
     if (a.type === 'wevent') { showWorldEvent(); return; }
+    if (a.type === 'invasion') { const I = G.invasion; this.showEvent({ title: 'Sails in the north', scene: 'storm', text: () => `Dragon-prowed longships darken the northern sea: the Skarn Reavers, led by ${I.jarl}. They will land wave after wave on the coast and burn whatever they cannot carry. Every house in the Marches is their enemy, and so are you.`, choices: [
+      { label: 'Muster the company', ok: () => { for (const m of alive()) changeMood(m, hasT(m, 'brave') ? 8 : 2); return 'The Reavers\' fleets are marked on your map. Catch them at sea with a ship, or meet them where they land. Their jarl carries a legendary hoard.'; } },
+      { label: 'Profit from the chaos', ok: () => { G.crowns += 150; return 'Grain and swords will fetch a fortune now. +150 crowns from early sales.'; } }] }, {}); return; }
     if (a.type === 'coalition') {
       const C = G.coalition; if (!C) return;
       this.open(c => { c.innerHTML = `<h2>A coalition rises against you</h2><p>${C.members.map(f => U.esc(FACTIONS[f].name)).join(', ')} have sworn to break ${U.esc(G.company)}. You hold too much of the Marches for their liking.</p><p class="dim sm">Their hosts will march on your towns every two weeks or so for the next ${C.until - G.day} days. Hold out, or lose enough towns that they feel safe again (${COALITION_AT - 3} or fewer), and the coalition will dissolve.</p><div class="row end"><button class="btn primary" id="coOk">To arms</button></div>`; e$('coOk').onclick = () => this.closeAll(); });
@@ -516,6 +521,7 @@ const UI = {
       <div class="acts">${cands.map(m => `<button class="btn tiny${c === m ? ' on' : ''}" data-cast="${m.id}">${U.esc(m.name)} <span class="dim">L${m.level} ${m.traits.map(x => TRAITS[x].name).join('/')}</span></button>`).join('')}${c ? '<button class="btn tiny ghost" data-cast="0">Recall</button>' : ''}</div></div>`;
     h += '<div class="items">' + Object.keys(TOWN_BUILDS).map(k => { const b = TOWN_BUILDS[k]; return `<div class="item"><b>${b.name}${t.builds[k] ? ' <span class="pos">· built</span>' : ''}</b><span class="dim sm">${b.desc}</span>${t.builds[k] ? '<span></span>' : `<button class="btn tiny" data-tb="${k}" ${G.crowns >= b.cost ? '' : 'disabled'}>Build ${b.cost}</button>`}</div>`; }).join('') + '</div>';
     h += policyBox(t);
+    h += houseBox(t);
     h += this.industryBox(t, true);
     return h;
   },
@@ -653,6 +659,7 @@ const UI = {
     const rep = c.querySelector('#tRepair'); if (rep) rep.onclick = () => { const cost = repairCost(); if (G.crowns >= cost) { G.crowns -= cost; G.ship.hull = 100; Sfx.play('coin'); } this.rerender(); this.hud(); };
     q('[data-sail]').forEach(b => b.onclick = () => { const to = townById(+b.dataset.sail); this.closeAll(); const e = setSail(t, to); if (e) this.toast(e); else this.toast(`Sailing for ${to.name}.`); this.hud(); });
     q('[data-pol]').forEach(b => b.onclick = () => { setPolicy(t, b.dataset.pol); this.rerender(); });
+    q('[data-house]').forEach(b => b.onclick = () => { const m = mercById(+b.dataset.house); this.confirm(`Raise ${m.name} to a house of their own?`, `${m.name} leaves the company for good to found a vassal house at ${t.name}. Tribute, a stronger garrison and loyalty in return.`, 'Raise the house', () => { foundHouse(m, t); Tips.show('house'); this.rerender(); this.side(); }); });
     q('[data-ind]').forEach(b => b.onclick = () => { if (buildIndustry(t, b.dataset.ind)) Sfx.play('coin'); this.rerender(); this.side(); });
     q('[data-cg]').forEach(b => b.onclick = () => { this.carSel.g = b.dataset.cg; this.rerender(); });
     q('[data-cq]').forEach(b => b.onclick = () => { this.carSel.qty = +b.dataset.cq; this.rerender(); });
@@ -841,7 +848,7 @@ function itemStats(x) {
   if (d.slot === 'weapon') out = `${d.dmg[0]}–${d.dmg[1]} dmg${d.hit ? (d.hit > 0 ? ' +' : ' ') + d.hit + '% hit' : ''}${d.range ? ' · range ' + d.range : ''}${d.reach ? ' · reach 2' : ''}${d.twoHand ? ' · two-handed' : ''}`;
   else if (d.slot === 'shield') out = `+${d.def} defence`;
   else out = `armour ${d.armor}`;
-  if (typeof x === 'object' && x.unique) out += ` · ${x.unique.desc}`;
+  if (typeof x === 'object' && x.unique) out += ` · ${x.unique.desc}${x.unique.set ? ' · ' + setInfo(x) : ''}`;
   return out;
 }
 

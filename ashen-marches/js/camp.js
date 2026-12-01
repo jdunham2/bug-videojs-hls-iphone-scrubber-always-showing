@@ -35,6 +35,7 @@ const Camp = {
           <div class="acts">${opt('cook', 'plain', 'Plain rations', P.cook === 'plain')}${opt('cook', 'feast', `Hot stew (${ms.length} food, +6 mood)`, P.cook === 'feast')}${G.cargo.ale >= 2 ? opt('cook', 'ale', `Stew and ale (${ms.length} food, 2 ale, +12 mood)`, P.cook === 'ale') : ''}</div></div>
         <div class="pbox"><b>Tend the wounded</b><p class="dim sm">${wounded}. Wounds close and injuries heal ${h && h.bg === 'monk' ? '4' : '2'} days sooner.</p>
           <div class="acts">${opt('tend', 1, 'Tend them', P.tend)}${opt('tend', 0, 'Let them rest', !P.tend)}</div></div>
+        ${talkBox()}
       </div>
       <div class="row end"><button class="btn" id="cpNo">Keep moving</button><button class="btn" id="cpWeb">Relationships</button><button class="btn primary" id="cpGo">Make camp</button></div>`;
     c.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => {
@@ -46,6 +47,7 @@ const Camp = {
       this.render(c);
     });
     e$('cpNo').onclick = () => UI.closeAll();
+    c.querySelectorAll('[data-talk]').forEach(b => b.onclick = () => openTalk(+b.dataset.talk));
     e$('cpWeb').onclick = () => UI.replace(cc => Relations.render(cc, true), { cls: 'wide' });
     e$('cpGo').onclick = () => { const out = this.run(); UI.replace(cc => { cc.innerHTML = `<h2>Morning</h2>${out.map(l => `<p>${U.esc(l)}</p>`).join('')}<div class="row end"><button class="btn primary" id="cpDone">Break camp</button></div>`; e$('cpDone').onclick = () => { UI.closeAll(); UI.side(); UI.hud(); }; }); };
   },

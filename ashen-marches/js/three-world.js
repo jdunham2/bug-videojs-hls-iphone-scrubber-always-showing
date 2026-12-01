@@ -393,7 +393,7 @@ const OW3 = {
   partyModel(p) {
     const g = new THREE.Group();
     const col = FACTIONS[p.faction].color;
-    if (p.kind === 'ship') {
+    if (p.kind === 'ship' || p.fleet) {
       const hull = new THREE.Group(); g.add(hull);
       hull.add(M3.mesh(M3.box(2.6, 0.7, 1), M3.mat('#5b3e24'), 0, 0.35, 0, false));
       const bow = M3.mesh(M3.cone(0.5, 0.9, 4), M3.mat('#5b3e24'), 1.6, 0.35, 0, false); bow.rotation.z = -Math.PI / 2; hull.add(bow);
@@ -517,14 +517,15 @@ const OW3 = {
     for (const p of G.parties) {
       seen.add(p.id);
       let e = this.parties.get(p.id);
-      if (!e) { e = this.partyModel(p); this.parties.set(p.id, e); }
+      if (e && e.fleet !== !!p.fleet) { this.root.remove(e.g); e = null; }
+      if (!e) { e = this.partyModel(p); e.fleet = !!p.fleet; this.parties.set(p.id, e); }
       const vis = OW.visible(p);
       e.g.visible = vis;
       if (!vis) continue;
       if (Math.abs(p.x - e.lx) + Math.abs(p.y - e.ly) > 0.05) { e.yaw = Math.atan2(p.y - e.ly, p.x - e.lx); e.moving = now; }
       e.lx = p.x; e.ly = p.y;
-      e.g.position.set(p.x, p.kind === 'ship' ? Math.max(-3, this.heightAt(p.x, p.y)) + Math.sin(t * 2 + p.id) * 0.3 : this.heightAt(p.x, p.y), p.y);
-      if (p.speed) e.g.rotation.y = -e.yaw;
+      e.g.position.set(p.x, p.kind === 'ship' || p.fleet ? Math.max(-3, this.heightAt(p.x, p.y)) + Math.sin(t * 2 + p.id) * 0.3 : this.heightAt(p.x, p.y), p.y);
+      if (p.speed || p.fleet) e.g.rotation.y = -e.yaw;
       e.g.userData.mark.visible = targets.has(p.id); e.g.userData.mark.rotation.z = t;
       e.g.userData.chase.visible = !!p.chasing;
       if (e.g.userData.ban && (!Prefs.perf || U.dist(p, P) < 120)) M3.waveFlag(e.g.userData.ban.userData.flag, t, p.id);

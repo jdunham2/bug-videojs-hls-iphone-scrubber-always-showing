@@ -100,8 +100,7 @@ function spiesDaily() {
   for (const s of G.spies || []) {
     if (s.until <= G.day) continue;
     const t = townById(s.townId);
-    for (const p of G.parties) if (hostileToPlayer(p) && U.dist(p, t) < 160) p.revealed = true;
-    if (hostile(t.owner, 'player') && U.chance(0.015)) { s.until = G.day; changeRep(t.owner, -5); addLog(`Your agent in ${t.name}, ${s.name}, was caught and hanged.`, 'company', true); }
+    if (!s.turned) for (const p of G.parties) if (hostileToPlayer(p) && U.dist(p, t) < 160) p.revealed = true;
     if (s.until === G.day + 1) addLog(`Your agent in ${t.name} sends a last report and slips away.`, 'company');
   }
 }
@@ -111,7 +110,7 @@ function spyReports() {
   return `<div class="pbox"><b>Spy reports</b>${live.map(s => {
     const t = townById(s.townId), cheap = GOOD_KEYS.slice().sort((a, b) => priceOf(t, a) / GOODS[a].base - priceOf(t, b) / GOODS[b].base);
     return `<div class="spy"><div class="row sb"><b>${U.esc(t.name)}</b><span class="dim sm">${U.esc(s.name)} · ${s.until - G.day} days</span></div>
-      <div class="sm">${FACTIONS[t.owner].short} · garrison ${t.garrison}${t.builds && t.builds.walls ? ' behind stone walls' : ''} · prosperity ${Math.round(t.prosperity)}${t.siege ? ' · <span class="neg">under siege</span>' : ''}${faithOf(t) >= 10 ? ` · faith in the Flame ${Math.round(faithOf(t))}%` : ''}</div>
+      <div class="sm">${FACTIONS[t.owner].short} · garrison ${spyGarrison(s, t)}${t.builds && t.builds.walls ? ' behind stone walls' : ''} · prosperity ${Math.round(t.prosperity)}${t.siege ? ' · <span class="neg">under siege</span>' : ''}${faithOf(t) >= 10 ? ` · faith in the Flame ${Math.round(faithOf(t))}%` : ''}</div>
       <div class="sm dim">Cheap: ${cheap.slice(0, 2).map(g => `${GOODS[g].name} ${priceOf(t, g)}`).join(', ')} · Dear: ${cheap.slice(-2).map(g => `${GOODS[g].name} ${priceOf(t, g)}`).join(', ')}</div>
       ${t.board.length ? `<div class="sm dim">Board: ${t.board.map(o => U.esc(o.title)).join(' · ')}</div>` : ''}</div>`;
   }).join('')}</div>`;

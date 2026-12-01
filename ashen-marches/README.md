@@ -71,6 +71,14 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 - **World events**: a red comet, a royal wedding that allies two houses, the Ashwyrm (a dragon that burns towns, breathes fire in battle and carries a 900-crown bounty), and a peasant revolt that spreads along the roads and can hand towns to other houses. Each comes with a choice for the company.
 - **Robustness and performance**: a 600-day soak test (daily tick under 40 ms on average, save under 400 KB, still valid) and a map frame-time check with every layer on; map layers cull off-screen caravans and routes before projecting them.
 
+## Phase 9
+- **Late game**: in year three (day 480) the Skarn Reavers, a new invader faction, sail in from the northern sea. Four fleets of longships, the last led by their jarl, follow sea lanes, land on the coast and march inland. Catch them at sea with your ship for a deck battle, or fight them ashore. Legendary items come in three sets (Ashwyrm Regalia, Tidewarden Gear, Jarl's Hoard) with bonuses for two and three pieces. A veteran (level 6 or 20 battles) can found a minor house as your vassal in one of your towns: +12 crowns a day in tribute, a garrison that grows to 12, steady loyalty.
+- **AI houses use the newer systems**: they buy warships and send war fleets to raid enemy harbours; at war they build smelters and sawmills; each house seats a council (a marshal adds strength to war bands, a steward adds 10% income, a spymaster hunts your agents). Counter-intelligence: agents can be hanged or turned, and a turned agent sends false garrison numbers until your own spymaster unmasks them. The World tab lists every house's council.
+- **Battle variety**: the weather can turn once a battle (rain sets in and douses fires, fog rolls in, or the sky clears), in 2D and 3D. A **Torch** action sets bridges, boarding planks, masts, houses and barricades alight; bridges and planks collapse into the water, burning masts fall across the deck, and fire spreads over ships. Towns with a garrison of 6 or more fall in two stages: break the wall, then fight through the burning streets. A captain who is cornered (badly hurt with two foes adjacent, or the last of the company standing) makes a last stand.
+- **Companions and story**: friends and rivals talk by the camp fire (ten scenes, with choices that move bonds, mood and experience). The epilogue gives every surviving veteran a personal ending, and remembers founded houses and the invasion. Three new quest chains: the Wyrmbane (forge a dragon-killing spear and slay the Ashwyrm), the blacksmith's rising (back the revolt or sell it out), and the Gull-Queen's charts (beat her old crew and raise her wreck for a Tidewarden piece).
+- **Accessibility and UX**: full keyboard play. On the map, arrow keys march, `[` and `]` pick a town, `C` travels there and `H` describes the surroundings. In battle, arrow keys move a grid cursor, `C` acts on it, `T` torches, `U` undoes and `H` describes the battle. All of these can be rebound. Screen readers get a live region that reads the battle log, tile descriptions (terrain, unit, health, hit chance, flank) and map summaries, and the map and battle canvases carry up-to-date labels. First-time tips explain ships, the council, camp, the battle tools, vassal houses and the invasion (switchable in Settings). After three or more days of travel, a digest lists what changed: towns that changed hands, wars and peace, deaths and recruits, world events, treasury and price moves.
+- **Robustness**: `Sim.run(seed, days)` runs a seeded, synchronous simulation and returns a fingerprint, so the same seed always gives the same world. `tests-baseline.json` stores fingerprints for three seeds; tests.html fails when they change, and prints the new baseline to paste in if the change was intended. Saves carry a format version (`sv`, now 9). Every older format upgrades step by step, and the load message lists what was upgraded. A save from a newer build is refused with a clear message instead of crashing.
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
@@ -94,7 +102,7 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 | `economy.js` | Town industries, player caravans, price history and sparklines |
 | `factions.js` | Unique faction mechanics (vassals, mercenaries, fury, sea raids, conversion) |
 | `presentation.js` | Banner editor and sigils, 3D portraits, photo mode |
-| `robust.js` | Save validation and repair, backup rotation |
+| `robust.js` | Save validation and repair, backup rotation, save-format versions and upgrades, seeded deterministic simulations |
 | `endgame.js` | Treasury spending, usurper coalition, wipe-out ending, campaign history |
 | `camp.js` | Camp screen and the relationships web |
 | `intrigue.js` | Escort, preacher and vassal contracts; spies |
@@ -102,6 +110,9 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 | `kingdom.js` | Governor decrees, royal council, captain and succession |
 | `naval.js` | Ships, voyages, corsairs and deck battles, smuggling by sea |
 | `worldevents.js` | Comet, royal wedding, the dragon, the spreading revolt |
+| `lategame.js` | The Reaver invasion by sea, fleets, AI councils, counter-intelligence, legendary sets, vassal houses |
+| `story.js` | Campfire conversations, personal endings, the dragon, revolt and sea quest chains |
+| `access.js` | Keyboard play, screen-reader descriptions, first-time tips, the travel digest |
 | `ui.js` | HUD, panels, town screens, sheets, aftermath |
 | `sprites.js` | Paper-doll figures (swappable helmet/armour/weapon/shield) |
 | `main.js` | Boot, save slots, migration, clock, battle aftermath, tutorial |

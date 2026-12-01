@@ -52,6 +52,7 @@ const Game = {
   hasSave() { for (let n = 1; n <= SLOTS; n++) if (this.slotInfo(n)) return true; return false; },
   save() { if (!G || (G.over && !(DIFFICULTY[G.diff || 'standard'].ironman))) return; if (G.over) { this.wipe(); return; } writeSlot(SLOT_KEY(this.slot), G); },
   load(data, slot) {
+    this.loadError = null;
     try {
       let raw = data;
       let note = null;
@@ -61,18 +62,22 @@ const Game = {
         let r = readSaveText(localStorage.getItem(key) || (n === 1 ? localStorage.getItem(SAVE_KEY) : null));
         if (!r.g) {
           const b = readSaveText(localStorage.getItem(BAK(key)));
-          if (!b.g) return false;
+          if (!b.g) { this.loadError = r.error; return false; }
           note = `Slot ${n} was damaged (${r.error}). Your company was restored from the backup taken at the previous save, day ${b.g.day}.`;
           r = b;
         } else if (r.fixes.length) note = `Your save had ${r.fixes.length} damaged entr${r.fixes.length === 1 ? 'y' : 'ies'} that were repaired: ${r.fixes.slice(0, 4).join(', ')}${r.fixes.length > 4 ? '…' : ''}.`;
         raw = r.g;
         this.slot = n;
       } else {
+        if (raw && saveVersionOf(raw) > SAVE_VERSION) { this.loadError = upgradeSave(raw).error; return false; }
         const v = validateSave(raw);
         if (v.fatal) return false;
       }
       if (!raw || !raw.towns) return false;
-      G = migrateV5(migrateV4(migrateV3(migrate(raw))));
+      const up = upgradeSave(raw);
+      if (up.error) { this.loadError = up.error; return false; }
+      G = up.g;
+      if (up.steps.length && !note) note = `Your save (format ${up.from}) was upgraded to this version: ${up.steps.slice(-3).join('; ')}.`;
       if (note) setTimeout(() => { UI.toast(note); addLog(note, 'company', true); }, 300);
       FACTIONS.player.name = G.company; Banner.apply();
       G.running = false;
@@ -87,7 +92,7 @@ const Game = {
   importText(txt) {
     let g; try { g = JSON.parse(txt); } catch (e) { return 'That text is not a saved game.'; }
     if (!g || !g.towns || !g.roster) return 'That text is not a saved game.';
-    if (!this.load(g)) return 'That save could not be loaded.';
+    if (!this.load(g)) return this.loadError ? 'That save could not be loaded: ' + this.loadError + '.' : 'That save could not be loaded.';
     this.save(); return null;
   },
 
@@ -95,8 +100,21 @@ const Game = {
     G.running = false;
     G.player.goal = null; G.player.tx = G.player.ty = null;
     Music.setMode('battle');
-    const res = await Battle.start(Object.assign({ party: p, initiated: initiated !== false }, extra || {}));
-    const rep = processAftermath(res);
+    let res = await Battle.start(Object.assign({ party: p, initiated: initiated !== false }, extra || {}));
+    let rep = processAftermath(res);
+    // two-stage assaults: the wall is broken, now the streets
+    if (res.victory && p.kind === 'garrison' && p.stage === 1 && alive().some(m => !m.reserve)) {
+      const t = townById(p.townId);
+      if (t && t.owner !== 'player') {
+        const streets = addParty({ kind: 'garrison', faction: t.owner, x: t.x, y: t.y, strength: Math.max(3, Math.ceil(t.garrison * 0.6) + 1), townId: t.id, speed: 0, name: `${t.name} street defenders`, stage: 2 });
+        UI.toast(`The wall of ${t.name} is broken! The defenders fall back into the burning streets.`, 'war');
+        addLog(`The wall of ${t.name} is broken. Its garrison falls back to fight street by street.`, 'war', true);
+        const first = rep;
+        res = await Battle.start({ party: streets, initiated: true, terrain: 'village', noAmbush: true, stage: 2 });
+        rep = processAftermath(res);
+        rep.stage1 = first; rep.twoStage = true;
+      }
+    }
     UI.showAftermath(rep);
     UI.side(); UI.hud();
     this.save();
@@ -223,7 +241,7 @@ function processAftermath(res) {
     G.stash.push(...rep.items);
   }
   // what people say about the fight, starting in the nearest town
-  if (res.victory) { const p0 = partyById(res.partyId) || G.player; if (['bandits', 'beasts', 'blight', 'thehorde'].includes(res.faction)) addDeed(p0, res.partyKind === 'camp' || res.faction === 'thehorde' ? 18 : 10, 0); else if (res.partyKind === 'caravan') addDeed(p0, 0, 14); else addDeed(p0, 6, 4); }
+  if (res.victory) { const p0 = partyById(res.partyId) || G.player; if (['bandits', 'beasts', 'blight', 'thehorde', 'northmen'].includes(res.faction)) addDeed(p0, res.partyKind === 'camp' || res.faction === 'thehorde' ? 18 : 10, 0); else if (res.partyKind === 'caravan') addDeed(p0, 0, 14); else addDeed(p0, 6, 4); }
   const before = JSON.stringify(G.rep);
   applyBattleOutcome(res);
   rep.cargo = res.cargo || null;

@@ -55,7 +55,7 @@ function endVoyage() {
 }
 /* A corsair alongside forces the fight (checked by checkPlayerEncounter). */
 function corsairEncounter() {
-  const p = G.parties.find(q => q.corsair && !q.engaged && U.dist(q, G.player) < 20);
+  const p = G.parties.find(q => (q.corsair || (q.fleet && G.voyage && hostile(q.faction, 'player'))) && !q.engaged && U.dist(q, G.player) < 20);
   if (!p) return null;
   p.engaged = true; G.running = false;
   return { party: p, initiated: false };

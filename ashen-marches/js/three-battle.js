@@ -162,6 +162,11 @@ const BT3 = {
     this.ovPool = [];
     this.selRing = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.45, 24), M3.mat('#f2c94c', { basic: true, opacity: 0.95 }));
     this.selRing.rotation.x = -Math.PI / 2; W.add(this.selRing);
+    this.applyWeather(B);
+    this.fitCamera();
+    this.intro = { t0: performance.now(), dur: Prefs.battleSpeed === 'instant' ? 0 : 2600 };
+  },
+  applyWeather(B) {
     // night and weather
     this.hemi.intensity = B.night ? 0.22 : 0.75; this.sun.intensity = B.night ? 0.12 : 0.85;
     this.scene.background = new THREE.Color(B.night ? '#090c16' : B.weather === 'fog' ? '#4a4c48' : '#1c1712');
@@ -173,8 +178,6 @@ const BT3 = {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       this.rainL = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#9fb4c8', transparent: true, opacity: 0.4 })); this.rainL.frustumCulled = false; this.scene.add(this.rainL);
     }
-    this.fitCamera();
-    this.intro = { t0: performance.now(), dur: Prefs.battleSpeed === 'instant' ? 0 : 2600 };
   },
   decorate(TG, t, x, y, top, rng) {
     const X = x + 0.5, Z = y + 0.5;
@@ -498,3 +501,4 @@ BattleHooks.onDown = u => { if (BT3.on) { BT3.burst(u, '#8a1a10', 30); BT3.shake
 BattleHooks.onStance = () => Sfx.play('stance');
 BattleHooks.onEnd = v => Sfx.play(v ? 'win' : 'lose');
 BattleHooks.onTile = (x, y) => { if (BT3.on) BT3.tileChanged(x, y); };
+BattleHooks.onWeather = () => { if (BT3.on && Battle.B) BT3.applyWeather(Battle.B); };

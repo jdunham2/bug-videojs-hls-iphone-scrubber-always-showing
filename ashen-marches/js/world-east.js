@@ -163,9 +163,10 @@ function raiseBanner() {
   gainRenown(40, 'a banner of your own');
   return true;
 }
-function canAssault(t) { return G.indep && t.owner !== 'player' && (MAJOR.includes(t.owner) || t.owner === 'thehorde') && !t.siege && U.dist(t, G.player) < 12; }
+function canAssault(t) { return G.indep && t.owner !== 'player' && (MAJOR.includes(t.owner) || t.owner === 'thehorde' || t.owner === 'northmen') && !t.siege && U.dist(t, G.player) < 12; }
 function assaultParty(t) {
-  return addParty({ kind: 'garrison', faction: t.owner, x: t.x, y: t.y, strength: Math.max(3, t.garrison + 2), townId: t.id, speed: 0, name: `${t.name} garrison` });
+  // a big garrison falls back into the streets once the wall is lost: a two-stage assault
+  return addParty({ kind: 'garrison', faction: t.owner, x: t.x, y: t.y, strength: Math.max(3, t.garrison + 2), townId: t.id, speed: 0, name: `${t.name} garrison`, stage: t.garrison >= 6 ? 1 : 0 });
 }
 function captureTown(t) {
   if (!t) return;

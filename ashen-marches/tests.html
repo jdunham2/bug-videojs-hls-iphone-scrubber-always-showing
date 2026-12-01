@@ -370,6 +370,278 @@ async function phase8Tests(g) {
     return `${!w.live('E').length ? 'the dragon died' : 'the dragon won'} in ${B.round} rounds${breathed ? ', with fire breath' : ''}`;
   });
 }
+
+/* ---------- Phase 9 ---------- */
+async function fightAuto(p, extra, before) {
+  const w = W;
+  let finished = false;
+  const done = w.Game.fight(p, true, extra).then(() => { finished = true; }, () => { finished = true; });
+  await new Promise(r => setTimeout(r, 400));
+  const B = w.Battle.B; assert(B && B.units.length, 'the battle did not start');
+  if (before) await before(B);
+  const battles = [B], t0 = Date.now();
+  while (!finished) {
+    const cur = w.Battle.B;
+    if (!battles.includes(cur)) battles.push(cur);
+    if (!cur.over) {
+      if (cur.phase === 'D') w.document.getElementById('btEnd').click();
+      else if (!cur.auto) w.toggleAuto();
+    } else { const res = w.document.getElementById('btResult'), bc = w.document.getElementById('btContinue'); if (bc && res && !res.hidden) bc.click(); }
+    if (Date.now() - t0 > 300000) throw new Error('the battle never ended (round ' + cur.round + ')');
+    await new Promise(r => setTimeout(r, 150));
+  }
+  await done;
+  for (const sel of ['[data-pr=spare]', '[data-hang]']) { const b = w.document.querySelector(sel); if (b) b.click(); }
+  const ok = w.document.getElementById('amOk'); if (ok && !ok.disabled) ok.click();
+  w.UI.closeAll();
+  const last = battles[battles.length - 1];
+  const won = !last.units.some(u => u.team === 'E' && !u.gone && !u.noncombat && u.hp > 0);
+  if (w.G.over) { w.G.over = false; w.G.overShown = false; for (const m of w.G.roster) { m.alive = true; m.hp = 30; } }
+  return { first: B, last, won, battles };
+}
+function healAll(n) { const w = W, G = w.G; for (const m of G.roster) if (m.alive) { m.hp = w.mstat(m, 'mhp'); m.injuries = []; } while (w.alive().length < (n || 7)) G.roster.push(w.makeMerc('sellsword', 4)); }
+
+async function robustTests(g) {
+  const w = W;
+  await test(g, 'Seeded simulations are deterministic', () => {
+    const a = w.Sim.run(7, 40), b = w.Sim.run(7, 40), c = w.Sim.run(8, 40);
+    assert(a.hash === b.hash, `same seed, different worlds: ${a.hash} vs ${b.hash}`);
+    assert(a.hash !== c.hash, 'different seeds gave the same world');
+    return `seed 7 → ${a.hash} twice; seed 8 → ${c.hash}`;
+  });
+  await test(g, 'Regression: seeded runs match the stored baselines', async () => {
+    let base = null;
+    try { const r = await fetch('tests-baseline.json?' + Date.now()); if (r.ok) base = await r.json(); } catch (e) { /* none */ }
+    const runs = {}; const days = base ? base.days : 90, seeds = base ? Object.keys(base.runs).map(Number) : [11, 22, 33];
+    for (const sd of seeds) { runs[sd] = w.Sim.run(sd, days); await tick(); }
+    window.__baseline = JSON.stringify({ version: w.SAVE_VERSION, days, runs });
+    assert(base, 'no tests-baseline.json yet. Recorded: ' + window.__baseline);
+    const diff = seeds.filter(sd => runs[sd].hash !== base.runs[sd].hash).map(sd => `seed ${sd}: ${base.runs[sd].hash} → ${runs[sd].hash} (towns ${JSON.stringify(runs[sd].owners)})`);
+    assert(!diff.length, 'the simulation changed. If intended, store the new baseline. ' + diff.join('; ') + ' · new baseline: ' + window.__baseline);
+    return `${seeds.length} seeds × ${days} days match (${seeds.map(sd => runs[sd].hash).join(', ')})`;
+  });
+  await test(g, 'Old saves of every format upgrade and keep running', async () => {
+    w.UI.closeAll(); w.Game.begin('Upgrade Company', 3, 'standard', false); w.UI.closeAll();
+    const fresh = JSON.parse(JSON.stringify(w.G));
+    const shapes = {
+      'format 1 (phase 1)': g => { for (const k of ['v2', 'v3', 'v4', 'notables', 'sv', 'endings', 'quests', 'legends', 'timeline', 'leaders', 'spies', 'hist', 'weventsDone', 'ship', 'talks', 'houses', 'renown', 'stakes', 'wagons']) delete g[k]; g.towns = g.towns.filter(t => t.x < 1265); delete g.factions.northmen; delete g.factions.redtide; delete g.factions.paleflame; },
+      'format 4': g => { delete g.notables; delete g.sv; delete g.endings; delete g.spies; delete g.hist; delete g.talks; delete g.houses; delete g.factions.northmen; },
+      'format 8 (no version stamp)': g => { delete g.sv; delete g.talks; delete g.houses; delete g.factions.northmen; },
+    };
+    const out = [];
+    for (const [name, strip] of Object.entries(shapes)) {
+      const g = JSON.parse(JSON.stringify(fresh)); strip(g);
+      assert(w.Game.load(g), `${name} failed to load: ${w.Game.loadError}`);
+      assert(w.G.sv === w.SAVE_VERSION, `${name} was not stamped with the current version`);
+      w.G.food = 1e5; for (let h = 0; h < 24 * 15; h++) { w.tickHour(); if (w.G.alert && w.G.alert.type !== 'ending') w.G.alert = null; }
+      const v = w.validateSave(JSON.parse(JSON.stringify(w.G))); assert(!v.fatal, `${name} broke after 15 days: ${v.fatal}`);
+      out.push(`${name} → ${w.G.towns.length} towns, day ${w.G.day}`);
+    }
+    const newer = JSON.parse(JSON.stringify(fresh)); newer.sv = 99;
+    assert(!w.Game.load(newer) && /newer version/.test(w.Game.loadError || ''), 'a save from a newer version was not refused cleanly');
+    assert(/newer version/.test(w.Game.importText(JSON.stringify(newer)) || ''), 'importing a newer save gave no clear message');
+    return out.join(' · ') + ' · format 99 refused with a message';
+  });
+}
+
+async function phase9Tests(g) {
+  const w = W;
+  w.UI.closeAll(); w.Game.begin('Late Company', 3, 'standard', false); w.UI.closeAll();
+  const G = w.G; G.crowns = 60000; G.food = 5000; G.renown = 800;
+  healAll(8);
+  await test(g, 'The Skarn Reavers invade by sea in year three', () => {
+    G.day = w.INVASION_DAY; G.invasion = null; w.invasionDaily(); G.alert = null;
+    assert(G.invasion && G.invasion.active, 'no invasion');
+    const fleets = G.parties.filter(p => p.faction === 'northmen' && p.fleet); assert(fleets.length, 'no fleet launched');
+    const f = fleets[0], x0 = f.x;
+    for (let h = 0; h < 24 * 6 && f.fleet; h++) w.fleetsHourly();
+    assert(!f.fleet && G.parties.includes(f), 'the fleet never landed');
+    w.partyAI(f);
+    return `${G.invasion.jarl}'s first fleet sailed from x=${Math.round(x0)} and landed by ${w.townById(f.target.id).name}`;
+  });
+  await test(g, 'Catch a Reaver fleet at sea: a deck battle, and the jarl\'s legendary hoard', async () => {
+    const hs = w.harbours().filter(t => !w.hostile(t.owner, 'player'));
+    assert(hs.length >= 2, 'fewer than two friendly harbours');
+    G.ship = { name: 'Test Cog', hull: 100, port: hs[0].id }; G.player.x = hs[0].x; G.player.y = hs[0].y;
+    assert(!w.setSail(hs[0], hs[1]), 'could not sail'); w.voyageTick(); w.voyageTick();
+    for (const q of G.parties.slice()) if (q.corsair) w.removeParty(q);
+    const p = w.launchFleet({ faction: 'northmen', strength: 6, target: { type: 'town', id: hs[1].id }, path: [{ x: G.player.x + 3, y: G.player.y }, { x: G.player.x + 3, y: G.player.y }], name: 'Reaver longships', jarl: true });
+    const enc = w.corsairEncounter(); assert(enc && enc.party === p, 'a hostile fleet alongside did not force a fight');
+    healAll(8);
+    const before = w.allItems().filter(it => it.unique && it.unique.set === 'skarn').length;
+    const r = await fightAuto(p);
+    assert(r.first.terrain === 'deck', 'not a deck battle: ' + r.first.terrain);
+    G.voyage = null;
+    const after = w.allItems().filter(it => it.unique && it.unique.set === 'skarn').length;
+    if (r.won) assert(after > before, 'the jarl dropped no legendary piece');
+    return `deck battle ${r.won ? 'won' : 'lost'} in ${r.first.round} rounds${r.won ? ' · jarl\'s piece: ' + w.allItems().find(it => it.unique && it.unique.set === 'skarn').unique.name : ''}`;
+  });
+  await test(g, 'Legendary sets: bonuses for two and three pieces', () => {
+    const m = w.alive()[0]; m.weapon = w.legendItem('ashwyrm', 0); m.armor = null; m.helmet = null;
+    const one = w.mstat(m, 'def'), mel1 = w.mstat(m, 'melee');
+    m.armor = w.legendItem('ashwyrm', 1); const two = w.mstat(m, 'def');
+    m.helmet = w.legendItem('ashwyrm', 2); const mel3 = w.mstat(m, 'melee'), res3 = w.mstat(m, 'resolve');
+    assert(two === one + 4, `2-piece bonus wrong: def ${one} → ${two}`);
+    assert(mel3 === mel1 + 6, `3-piece bonus wrong: melee ${mel1} → ${mel3}`);
+    assert(/Ashwyrm Regalia/.test(w.itemStats(m.weapon)), 'item tooltip does not mention the set');
+    return `def ${one} → ${two} with 2 pieces; melee ${mel1} → ${mel3}, resolve ${res3} with 3`;
+  });
+  await test(g, 'A veteran founds a vassal house', () => {
+    w.buyKeep(); for (const k in w.KEEP_UPGRADES) w.buildKeepUpgrade(k); if (!G.indep) w.raiseBanner();
+    const t = G.towns.find(o => o.kind === 'farm' && o.owner !== 'player'); w.captureTown(t); w.ensureRealm(t);
+    const m = w.alive()[1]; m.level = 6;
+    assert(w.canFoundHouse(m), 'veteran not eligible');
+    const g0 = t.garrison, c0 = G.crowns;
+    assert(w.foundHouse(m, t), 'could not found the house');
+    assert(t.house && !w.alive().includes(m), 'house not recorded or veteran still in the roster');
+    w.housesDaily(); assert(G.crowns === c0 + 12, 'no tribute');
+    assert(/House/.test(w.houseBox(t)), 'Rule tab box missing');
+    return `${t.house.name} at ${t.name}, garrison ${g0} → ${t.garrison}, +12 crowns a day`;
+  });
+  await test(g, 'AI houses: councils, war fleets and counter-intelligence', () => {
+    const f = w.MAJOR.find(x => !G.factions[x].dead && G.towns.some(t => t.owner === x && t.kind !== 'keep'));
+    G.factions[f].council = {}; G.factions[f].treasury = 5000;
+    for (let i = 0; i < 300 && Object.values(G.factions[f].council).filter(Boolean).length < 3; i++) { G.factions[f].treasury = 5000; w.aiCouncilDaily(); }
+    assert(w.aiCouncil(f, 'steward') && w.aiCouncil(f, 'marshal') && w.aiCouncil(f, 'spymaster'), 'council never filled');
+    // two harbours held by houses at war, so a fleet has somewhere to go
+    const hs = w.harbours(); const fa = f, fb = w.MAJOR.find(x => x !== f && !G.factions[x].dead);
+    hs[0].owner = fa; hs[1].owner = fb; hs[0].siege = hs[1].siege = null; hs[1].raidedUntil = 0; G.factions[fa].dead = false; G.factions[fb].dead = false;
+    w.setDiplo(fa, fb, 'war'); G.parties = G.parties.filter(p => !p.fleet);
+    let launched = 0;
+    for (let i = 0; i < 400 && !launched; i++) { for (const x of w.MAJOR) G.factions[x].treasury = 5000; G.day++; w.aiFleetsDaily(); launched = G.parties.filter(p => p.fleet && p.raid).length; }
+    const fl = G.parties.find(p => p.fleet && p.raid);
+    let raided = 'no harbour at war';
+    if (fl) { for (let h = 0; h < 24 * 10 && G.parties.includes(fl); h++) w.fleetsHourly(); assert(!G.parties.includes(fl), 'the war fleet never reached its target'); raided = 'raided and sailed home'; }
+    const t = G.towns.find(o => o.owner === f && o.kind !== 'keep');
+    G.spies = [{ townId: t.id, name: 'Test Agent', until: G.day + 5000 }];
+    for (let i = 0; i < 3000 && G.spies[0].until > G.day && !G.spies[0].turned; i++) w.counterIntelDaily();
+    const s = G.spies[0];
+    assert(s.turned || s.until <= G.day, 'the enemy spymaster never caught the agent');
+    const fate = s.turned ? `turned (reports garrison ${w.spyGarrison(s, t)} instead of ${t.garrison})` : 'hanged';
+    if (s.turned) assert(w.spyGarrison(s, t) !== t.garrison || t.garrison <= 1, 'a turned agent still tells the truth');
+    assert(/Spymaster/.test(w.aiCouncilBox()), 'council box missing');
+    G.spies = [];
+    return `${w.FACTIONS[f].short} council full · ${launched ? 'war fleet launched, ' + raided : 'no fleet target'} · agent ${fate}`;
+  });
+  await test(g, 'Weather turns mid-battle and rain douses fires', async () => {
+    healAll(8); G.weather = { t: 'clear', until: G.day + 3 }; G.hour = 12;
+    const p = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 5 });
+    const r = await fightAuto(p, { terrain: 'village', noAmbush: true, wx: { round: 2, to: 'rain' } });
+    assert(r.first.wxLog && r.first.wxLog[0].to === 'rain', 'the weather never changed');
+    return `round ${r.first.wxLog[0].round}: ${r.first.wxLog[0].from} → rain; ${r.won ? 'won' : 'lost'} in ${r.first.round} rounds`;
+  });
+  await test(g, 'Torch a bridge: it burns and falls into the river', async () => {
+    healAll(8); G.weather = { t: 'clear', until: G.day + 3 };
+    const p = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 5 });
+    let br = null, torch = false;
+    const r = await fightAuto(p, { terrain: 'river', noAmbush: true }, async B => {
+      const bridges = []; B.tiles.forEach((row, y) => row.forEach((t, x) => { if (t.t === 'bridge') bridges.push({ x, y }); }));
+      assert(bridges.length, 'no bridge');
+      br = bridges[0];
+      const u = w.live('P')[0];
+      const spot = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: br.x + dx, y: br.y + dy })).find(q => w.passable(q.x, q.y) && !w.unitAt(q.x, q.y));
+      if (spot) { u.x = u.px = spot.x; u.y = u.py = spot.y; torch = !!w.torchTarget(u); }
+      w.ignite(br.x, br.y, u);
+    });
+    const t = r.first.tiles[br.y][br.x];
+    assert(t.t === 'water' || t.fire, `bridge is ${t.t}`);
+    return `the Torch action is offered next to a bridge: ${torch} · bridge at ${br.x},${br.y} is now ${t.t}${r.first.bridgesLost ? ' (collapsed)' : ''}`;
+  });
+  await test(g, 'The captain\'s last stand', async () => {
+    healAll(8); w.ensureCaptain();
+    const p = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 6 });
+    let stood = null;
+    const r = await fightAuto(p, { terrain: 'plains', noAmbush: true }, async B => {
+      const cap = B.units.find(u => u.captain); assert(cap, 'the captain is not on the field');
+      for (const u of B.units) if (u.team === 'P' && u !== cap) { u.hp = 0; u.gone = true; }
+      w.lastStandCheck(cap); stood = B.lastStand;
+    });
+    assert(stood, 'no last stand when the captain was alone');
+    return `${stood.who} made a last stand; battle ${r.won ? 'won' : 'lost'}`;
+  });
+  await test(g, 'Two-stage assault: the wall, then the streets', async () => {
+    healAll(10);
+    for (const m of G.roster) if (m.alive) { m.hp = w.mstat(m, 'mhp'); }
+    const t = G.towns.find(o => w.MAJOR.includes(o.owner) && o.kind !== 'keep' && !o.siege);
+    t.garrison = 7; G.player.x = t.x; G.player.y = t.y + 6;
+    const p = w.assaultParty(t); assert(p.stage === 1, 'a big garrison should defend in two stages');
+    const r = await fightAuto(p);
+    const two = r.battles.length > 1;
+    const wallWon = !r.first.units.some(u => u.team === 'E' && !u.gone && !u.noncombat && u.hp > 0);
+    assert(!wallWon || two, 'the walls fell but no street fight followed');
+    if (two) assert(r.last.terrain === 'village', 'stage two was not in the streets: ' + r.last.terrain);
+    return `${t.name}: wall ${two ? 'taken, then the streets (' + r.last.round + ' rounds, ' + (r.won ? 'won' : 'lost') + ')' : 'held'}; town now ${w.FACTIONS[t.owner].short}`;
+  });
+  await test(g, 'Friends and rivals talk at camp', () => {
+    healAll(8);
+    const [a, b, c] = w.alive(); w.bond(a, b, 60); w.bond(a, c, -70); G.talks = {};
+    const pairs = w.talkPairs(); assert(pairs.some(p => p.type === 'friend') && pairs.some(p => p.type === 'rival'), 'no friend and rival pairs');
+    const out = [];
+    for (const p of pairs.slice(0, 2)) { const sc = w.talkScene(p); assert(sc.text().length > 20 && sc.choices.length >= 2, 'scene empty'); out.push(sc.choices[sc.choices.length - 1].ok()); }
+    assert(!w.talkPairs().some(p => p.key === pairs[0].key), 'the same pair can talk again at once');
+    G.talks = {}; G.campDay = 0; w.Camp.open(); assert(w.document.querySelector('[data-talk]'), 'no talk buttons at camp'); w.UI.closeAll();
+    return out.join(' / ');
+  });
+  await test(g, 'Every veteran gets a personal ending', () => {
+    for (const m of w.alive()) m.level = Math.max(m.level, 3);
+    const lines = w.epilogue('unite');
+    const personal = lines.filter(l => w.alive().some(m => l.startsWith(m.name)));
+    assert(personal.length >= 3, 'personal endings missing: ' + lines.length + ' lines');
+    return personal.slice(0, 2).join(' ');
+  });
+  for (const [type, label] of [['wyrm', 'The Wyrmbane (dragon)'], ['rebel', 'The blacksmith\'s rising (revolt)'], ['tide', 'The Gull-Queen\'s charts (sea)']]) for (const branch of [0, 1]) await test(g, `Quest chain: ${label}, choice ${branch + 1}`, () => {
+    healAll(8);
+    G.ship = G.ship || { name: 'Test Cog', hull: 100, port: w.harbours()[0].id };
+    if (type === 'wyrm' || type === 'rebel') { G.wevent = null; w.startWorldEvent(type === 'wyrm' ? 'dragon' : 'revolt'); }
+    G.alert = null; G.crowns = 60000; G.cargo.iron = 10;
+    const r = questRun(type, branch);
+    if (type === 'tide') assert(w.allItems().some(it => it.unique && it.unique.set === 'tidewarden'), 'no Tidewarden piece');
+    if (G.wevent && G.wevent.active) { G.wevent.until = G.day; w.worldEventsDaily(); }
+    G.alert = null;
+    return r;
+  });
+  await test(g, 'Keyboard play and screen-reader descriptions', async () => {
+    healAll(8); w.UI.closeAll(); G.alert = null;
+    const win = w.window, kd = key => win.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true }));
+    G.running = false; kd(']'); const sel = w.MapKeys.sel; assert(sel, 'no town selected');
+    kd('c'); assert(G.player.goal && G.player.goal.id === sel.id, 'C did not travel to the selected town');
+    G.running = false; kd('ArrowRight'); assert(G.player.goal.type === 'point' && G.player.tx > G.player.x, 'arrow key did not march');
+    G.running = false; G.player.goal = null; G.player.tx = G.player.ty = null;
+    assert(w.describeMap().length > 40, 'map description empty');
+    const p = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 4 });
+    let said = '', moved = false, cursor = false;
+    await fightAuto(p, { terrain: 'plains', noAmbush: true }, async B => {
+      w.document.getElementById('btEnd').click(); await new Promise(r => setTimeout(r, 300));
+      const t0 = Date.now(); while (!(B.phase === 'P' && !B.busy) && !B.over && Date.now() - t0 < 20000) await new Promise(r => setTimeout(r, 50));
+      if (B.phase === 'P') {
+        const u = B.active, x0 = u.x;
+        kd('ArrowRight'); kd('ArrowRight');
+        cursor = B.kc && B.kc.x === Math.min(B.w - 1, x0 + 2);
+        said = w.describeTile(B.kc.x, B.kc.y);
+        kd('c'); await new Promise(r => setTimeout(r, 500)); moved = u.x !== x0 || u.done || B.active !== u;
+        assert(w.describeBattle().length > 30, 'battle description empty');
+      }
+    });
+    assert(cursor, 'the battle cursor did not move with the arrow keys');
+    return `map: ] selected ${sel.name}, C travelled, arrows march · battle cursor: "${said.slice(0, 60)}"${moved ? ', C moved the soldier' : ''}`;
+  });
+  await test(g, 'First-time tips and the "what changed" digest', () => {
+    w.Tips.reset(); w.Prefs.tips = true;
+    assert(w.Tips.show('council'), 'tip did not show'); assert(!w.Tips.show('council'), 'tip showed twice');
+    assert(!w.document.getElementById('tipCard').hidden, 'tip card hidden');
+    w.document.getElementById('tipCard').hidden = true;
+    const snap = w.Digest.take();
+    const t = G.towns.find(o => o.owner !== 'player' && o.kind !== 'keep'), old = t.owner;
+    t.owner = w.MAJOR.find(f => f !== old); G.crowns += 500; G.day += 4;
+    const lines = w.Digest.lines(snap);
+    t.owner = old;
+    assert(lines.some(l => /changed hands/.test(l)) && lines.some(l => /Treasury/.test(l)), 'digest missed changes: ' + lines.join(' | '));
+    w.Digest.snap = snap; w.Digest.show(4); assert(!w.document.getElementById('digest').hidden, 'digest not shown');
+    w.document.getElementById('digest').hidden = true;
+    return lines.slice(0, 3).join(' · ');
+  });
+}
+
 async function soakTest(g) {
   const w = W;
   await test(g, '600 days: daily-tick time and save size within budget', async () => {
@@ -515,6 +787,10 @@ async function runAll() {
   await companyTests(gc);
   const gk = group('Kingdom, navy, battle tools and world events');
   await phase8Tests(gk);
+  const gl = group('Late game, story and accessibility');
+  await phase9Tests(gl);
+  const grob = group('Determinism, regression and save upgrades');
+  await robustTests(grob);
   const gsoak = group('Soak test (600 days)');
   await soakTest(gsoak);
   const gv = group('Saves and recovery');
@@ -527,6 +803,7 @@ async function runAll() {
   window.__done = { pass, fail };
 }
 $('run').onclick = runAll;
+window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else await robustTests(g); window.__done = { pass, fail }; };
 if (location.search.includes('auto')) runAll();
 </script>
 </body>

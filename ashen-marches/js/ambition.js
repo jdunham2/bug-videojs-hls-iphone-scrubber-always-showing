@@ -54,6 +54,8 @@ function epilogue(key) {
     heroes.length ? `The songs remember ${heroes.map(h => `${h.name} the ${h.bg.toLowerCase()} (${h.kills} kills, ${h.fate})`).join('; ')}.` : '',
     rivals.length ? `Their enemies did not fare so well: ${rivals.slice(0, 3).map(r => `${r.name} (${r.fate.toLowerCase()})`).join(', ')}.` : '',
     survivors.length ? `Of the great powers, ${survivors.map(f => FACTIONS[f].name).join(', ')} endured.` : 'None of the great powers endured.',
+    G.invasion && !G.invasion.active ? `When the Skarn Reavers came over the northern sea, ${G.invasion.playerWins >= 2 ? G.company + ' was in the shield-wall that threw them back' : 'the Marches threw them back'}.` : '',
+    ...(typeof personalEndings === 'function' ? personalEndings() : []),
   ].filter(Boolean);
   return lines;
 }

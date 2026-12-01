@@ -266,7 +266,7 @@ Battle.start = function (opts) {
       else if (terrain === 'mountain' && (inRidge(p.x, p.y) || U.chance(0.4))) terrain = 'pass';
       else if (['plains', 'forest', 'road'].includes(terrain) && U.chance(0.18)) terrain = 'river';
     }
-    if (p.corsair) terrain = 'deck';
+    if (p.corsair || p.fleet) terrain = 'deck';
     if (opts.terrain) terrain = opts.terrain;
     const B = Battle.B = {
       w, h, tiles: genBattleMap(terrain, w, h), terrain, units: [], round: 1, phase: 'D', sel: null, abil: null, busy: false,
@@ -288,7 +288,7 @@ Battle.start = function (opts) {
     if (G.relic) for (const u of B.units) u.resolve += 5;
     // enemies
     const foes = enemyUnitsFor(p);
-    const assault = p.kind === 'garrison';
+    const assault = p.kind === 'garrison' && p.stage !== 2;
     const fx = defend ? 1 : assault ? w - 2 : siegeTown ? w - 6 : w - 2;
     const fy = spread(foes.length, h);
     foes.forEach((u, i) => {
@@ -749,6 +749,7 @@ async function startRound() {
     const swarm = Math.max(0, adjFoes(u).length - 1);
     changeMor(u, 6 - swarm * 5 + (u.team === 'E' && live('E').some(o => o.bearer && cheb(o, u) <= 3) ? 5 : 0));
   }
+  weatherShift();
   if (await hazardsTick()) return;
   reinforcementsTick();
   if (objectiveTick()) return;
@@ -776,9 +777,10 @@ async function nextTurn() {
     BattleUI.refresh(); await bsleep(Battle.fast ? 60 : 380);
     B.qi++; nextTurn(); return;
   }
+  lastStandCheck(u);
   if (u.team === 'P' && !B.auto) {
     B.phase = 'P'; B.busy = false; B.sel = u; B.abil = null; B.reach = reachable(u);
-    BattleUI.refresh();
+    BattleUI.refresh(); hook('onTurn', u);
     return;
   }
   B.phase = 'AI'; B.sel = u; B.reach = null; B.busy = true;
@@ -1256,14 +1258,14 @@ function setTile(x, y, type) {
   hook('onTile', x, y);
   const B = Battle.B; if (B.active && B.active.team === 'P' && B.phase === 'P') B.reach = reachable(B.active);
 }
-const FLAMMABLE = { forest: 4, grass: 2, cover: 3, hill: 2, house: 5 };
+const FLAMMABLE = { forest: 4, grass: 2, cover: 3, hill: 2, house: 5, bridge: 3, plank: 2, mast: 3, deck: 3 };
 function ignite(x, y, by) {
   const B = Battle.B, t = tileAt(x, y);
   if (!t || t.fire || !FLAMMABLE[t.t] || B.weather === 'rain') return false;
   if (t.t === 'cover') { t.hp = (t.hp || 60) - 40; }
   t.fire = FLAMMABLE[t.t];
   floater({ x, y, px: x, py: y }, 'Fire!', '#ff8a3a');
-  if (by) blog(`${by.name}'s fire catches ${t.t === 'forest' ? 'the trees' : t.t === 'cover' ? 'the barricade' : 'the grass'}!`);
+  if (by) blog(`${by.name}'s fire catches ${{ forest: 'the trees', cover: 'the barricade', bridge: 'the bridge', plank: 'the boarding plank', mast: 'the mast', deck: 'the deck', house: 'the house' }[t.t] || 'the grass'}!`);
   hook('onTile', x, y);
   return true;
 }
@@ -1276,7 +1278,7 @@ async function hazardsTick() {
     if (B.weather === 'rain' && U.chance(0.3)) { t.fire = 0; hook('onTile', x, y); continue; }
     for (const [dx, dy] of DIRS) {
       const n = tileAt(x + dx, y + dy); if (!n || n.fire) continue;
-      const p = { forest: 0.35, cover: 0.5, grass: 0.12, hill: 0.1, house: 0.4 }[n.t] || 0;
+      const p = { forest: 0.35, cover: 0.5, grass: 0.12, hill: 0.1, house: 0.4, deck: 0.22, plank: 0.3, mast: 0.35, bridge: 0.2 }[n.t] || 0;
       if (B.weather !== 'rain' && U.chance(p)) ignite(x + dx, y + dy);
     }
   }
@@ -1288,7 +1290,7 @@ async function hazardsTick() {
       if (u.hp <= 0) await down(u, null);
     }
     t.fire--;
-    if (t.fire <= 0) { t.fire = 0; setTile(x, y, t.t === 'cover' || t.t === 'house' ? 'rubble' : 'ash'); }
+    if (t.fire <= 0) { t.fire = 0; await burnOut(x, y, t); }
   }
   for (const u of live()) if (u.st.poison > 0) {
     u.st.poison--; u.hp -= 6; floater(u, 'Poison -6', '#9be06a');
@@ -1420,4 +1422,83 @@ function rearSet(u) {
   if (!u || u.team !== 'P' || isRanged(u)) return out;
   for (const e of live('E')) if (playerSees(e) && !e.noncombat) for (const t of rearTiles(e)) out.add(t.x + ',' + t.y);
   return out;
+}
+
+/* ---------- Phase 9: changing weather, burning bridges and ships, the last stand ---------- */
+/* Once a battle, the weather may turn: rain sets in (and starts dousing fires), fog rolls in, or
+   the sky clears. opts.wx forces a shift for tests: { round, to }. */
+function weatherShift() {
+  const B = Battle.B;
+  if (B.wxShifted || B.round < 2) return;
+  const forced = B.opts && B.opts.wx;
+  if (forced) { if (B.round < (forced.round || 2)) return; }
+  else if (!U.chance(0.1)) return;
+  const was = B.weather;
+  const to = forced ? forced.to : was === 'clear' ? U.pick(['rain', 'fog', 'rain']) : 'clear';
+  if (to === was) return;
+  B.wxShifted = true; B.weather = to; B.wxLog = (B.wxLog || []).concat({ round: B.round, from: was, to });
+  const msg = to === 'rain' ? 'The heavens open: rain sweeps the field. Arrows -10, and the fires begin to die.'
+    : to === 'fog' ? 'Fog rolls in off the low ground. Bows reach only 4 tiles, and you see only what is close.'
+    : was === 'fog' ? 'The fog lifts; the whole field is visible again.' : 'The rain stops and the clouds break.';
+  blog(msg); BattleUI.banner(to === 'rain' ? 'Rain sets in' : to === 'fog' ? 'Fog rolls in' : 'The sky clears');
+  if (to === 'rain') { let n = 0; for (const row of B.tiles) for (const t of row) if (t.fire && U.chance(0.4)) { t.fire = Math.max(0, t.fire - 2); n++; } if (n) blog('The downpour hisses on the flames.'); }
+  hook('onWeather', to);
+}
+/* A burnt-out tile: houses fall to rubble, bridges and planks drop into the water, masts come down. */
+async function burnOut(x, y, t) {
+  const B = Battle.B, kind = t.t;
+  if (kind === 'bridge' || kind === 'plank') {
+    setTile(x, y, 'water'); blog(kind === 'bridge' ? 'The burning bridge collapses into the river!' : 'A burning plank breaks and falls between the ships!');
+    B.bridgesLost = (B.bridgesLost || 0) + 1;
+    const u = unitAt(x, y);
+    if (u && !u.gone) {
+      const spot = nearestFree(x, y); const dmg = U.ri(6, 12); u.hp -= dmg; floater(u, `Falls -${dmg}`, '#9ad0ff');
+      if (spot) { u.x = u.px = spot.x; u.y = u.py = spot.y; }
+      if (u.hp <= 0) await down(u, null);
+    }
+    return;
+  }
+  if (kind === 'mast') {
+    setTile(x, y, 'deck'); blog('The burning mast cracks and crashes down across the deck!');
+    for (const [dx, dy] of DIRS) { const o = unitAt(x + dx, y + dy); if (o && !o.gone) { const dmg = U.ri(10, 18); o.hp -= dmg; floater(o, `Mast -${dmg}`, '#ff8a3a'); if (o.hp <= 0) await down(o, null); } }
+    return;
+  }
+  setTile(x, y, kind === 'cover' || kind === 'house' ? 'rubble' : kind === 'deck' ? 'deck' : 'ash');
+}
+function nearestFree(x, y) {
+  const B = Battle.B; let best = null, bd = 99;
+  for (let yy = 0; yy < B.h; yy++) for (let xx = 0; xx < B.w; xx++) { const t = B.tiles[yy][xx]; if (BT[t.t].cost >= 99 || unitAt(xx, yy) || t.fire) continue; const d = Math.abs(xx - x) + Math.abs(yy - y); if (d < bd) { bd = d; best = { x: xx, y: yy }; } }
+  return best;
+}
+/* Torch: a soldier next to a bridge, plank, mast, house or barricade sets it alight. */
+const TORCHABLE = { bridge: 1, plank: 1, mast: 1, house: 1, cover: 1 };
+function torchTarget(u) {
+  if (!u || Battle.B.weather === 'rain') return null;
+  let best = null;
+  for (const [dx, dy] of [[0, 0]].concat(DIRS)) { const t = tileAt(u.x + dx, u.y + dy); if (t && TORCHABLE[t.t] && !t.fire && !(dx === 0 && dy === 0 && t.t !== 'bridge' && t.t !== 'plank')) { if (!best || t.t === 'bridge' || t.t === 'mast') best = { x: u.x + dx, y: u.y + dy, t }; } }
+  return best;
+}
+function playerTorch() {
+  const B = Battle.B, u = B && B.active;
+  if (!u || B.busy || B.phase !== 'P' || u.acted || u.team !== 'P') return false;
+  const tg = torchTarget(u); if (!tg) return false;
+  if (!ignite(tg.x, tg.y, u)) return false;
+  B.torched = (B.torched || 0) + 1;
+  finishUnit(u);
+  return true;
+}
+/* The captain cornered (badly hurt with two or more foes adjacent, or the last of the company
+   standing) makes a last stand: harder to hit, hits harder, and the company rallies. */
+function lastStandCheck(u) {
+  const B = Battle.B;
+  if (!u || !u.captain || u.team !== 'P' || B.lastStand) return;
+  const cornered = (u.hp < u.mhp * 0.5 && adjFoes(u).length >= 2) || live('P').filter(o => !o.noncombat).length === 1;
+  if (!cornered) return;
+  B.lastStand = { round: B.round, who: u.name };
+  u.melee += 15; u.ranged += 10; u.def += 10; u.armor += 6; u.helm += 6; u.resolve += 30; u.lastStand = true;
+  changeMor(u, 40);
+  for (const o of live('P')) if (o !== u) changeMor(o, 20);
+  floater(u, 'Last stand!', '#ffd36a'); bark(u, 'start');
+  blog(`${u.name}, captain of ${G.company}, is cornered and makes a last stand! (+15 melee, +10 defence, the company rallies)`);
+  BattleUI.banner('The captain\'s last stand');
 }

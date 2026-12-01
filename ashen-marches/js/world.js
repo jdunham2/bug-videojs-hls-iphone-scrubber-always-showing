@@ -58,6 +58,7 @@ function modsOf(m) {
   for (const i of m.injuries) list.push(i.mods);
   for (const s of m.scars) list.push(s.mods);
   for (const g of gearMods(m)) list.push(g);
+  if (typeof setBonuses === 'function') for (const b of setBonuses(m)) list.push(b);
   return list;
 }
 function mstat(m, stat) {
@@ -222,11 +223,11 @@ function hostile(a, b) {
   if (a === b) return false;
   if (a === 'player' || b === 'player') {
     const o = a === 'player' ? b : a;
-    if (o === 'bandits' || o === 'beasts' || o === 'thehorde' || o === 'blight') return true;
+    if (o === 'bandits' || o === 'beasts' || o === 'thehorde' || o === 'blight' || o === 'northmen') return true;
     if (G.indep && G.pdiplo && G.pdiplo[o]) return G.pdiplo[o] === 'war';
     return (G.rep[o] || 0) <= -40;
   }
-  if (a === 'thehorde' || b === 'thehorde' || a === 'blight' || b === 'blight') return true;
+  if (a === 'thehorde' || b === 'thehorde' || a === 'blight' || b === 'blight' || a === 'northmen' || b === 'northmen') return true;
   if ((a === 'bandits' && b === 'beasts') || (a === 'beasts' && b === 'bandits')) return false;
   if (a === 'bandits' || b === 'bandits' || a === 'beasts' || b === 'beasts') return true;
   return diplo(a, b) === 'war';
@@ -429,7 +430,7 @@ function spawnDen() {
 /* ---------- New game ---------- */
 function newGame(companyName) {
   G = {
-    v: 1, seed: (Math.random() * 1e9) | 0, day: 1, hour: 8, crowns: DIFFICULTY[(typeof Game !== 'undefined' && Game.pendingDiff) || 'standard'].crowns, food: DIFFICULTY[(typeof Game !== 'undefined' && Game.pendingDiff) || 'standard'].food, nextId: 1,
+    v: 1, sv: typeof SAVE_VERSION !== 'undefined' ? SAVE_VERSION : 9, seed: (Math.random() * 1e9) | 0, day: 1, hour: 8, crowns: DIFFICULTY[(typeof Game !== 'undefined' && Game.pendingDiff) || 'standard'].crowns, food: DIFFICULTY[(typeof Game !== 'undefined' && Game.pendingDiff) || 'standard'].food, nextId: 1,
     company: companyName || 'The Ashen Company',
     player: { x: 250, y: 380, tx: null, ty: null, goal: null }, running: false,
     roster: [], stash: [], cargo: {}, towns: [], parties: [], rivals: [], contracts: [], log: [],
@@ -450,7 +451,7 @@ function newGame(companyName) {
   for (const f of MAJOR) G.factions[f] = { treasury: 300, warband: null, lostTowns: 0, wonTowns: 0 };
   for (const f of MAJOR) G.leaders[f] = newLeader(f);
   G.factions.bandits = { treasury: 0 }; G.factions.beasts = { treasury: 0 };
-  for (const f of ['thehorde', 'blight', 'player']) G.factions[f] = { treasury: 0, warband: null, lostTowns: 0, wonTowns: 0 };
+  for (const f of ['thehorde', 'blight', 'player', 'northmen']) G.factions[f] = { treasury: 0, warband: null, lostTowns: 0, wonTowns: 0 };
   for (const a of MAJOR) for (const b of MAJOR) if (a < b) { G.rel[pairKey(a, b)] = 0; G.diplo[pairKey(a, b)] = 'peace'; }
   G.rel[pairKey('valcrest', 'blackmaw')] = -60; G.diplo[pairKey('valcrest', 'blackmaw')] = 'war'; G.warSince[pairKey('valcrest', 'blackmaw')] = 1;
   G.rel[pairKey('valcrest', 'guild')] = 15; G.rel[pairKey('guild', 'blackmaw')] = -20;
@@ -613,6 +614,7 @@ function tickHour() {
   movePlayer();
   questTick();
   for (const p of G.parties.slice()) if (G.parties.includes(p)) partyAI(p);
+  fleetsHourly();
   resolveAIEncounters();
   G.hour++;
   if (G.hour >= 24) { G.hour = 0; G.day++; dailyTick(); }
@@ -662,7 +664,7 @@ function seesPlayer(p, rad) {
 }
 
 function partyAI(p) {
-  if (p.speed === 0) return; // camps, dens
+  if (p.speed === 0 || p.fleet) return; // camps, dens, ships at sea
   const P = G.player;
   // hostile hunters react to the player first
   if (p.kind !== 'caravan' && seesPlayer(p, p.kind === 'rival' ? 2000 : 130)) {
@@ -791,7 +793,7 @@ function raidTown(p, t) {
 function pickWarTarget(f, from) {
   let best = null, bs = 1e9;
   for (const t of G.towns) {
-    if (!hostile(t.owner, f) || !(MAJOR.includes(t.owner) || t.owner === 'player' || t.owner === 'thehorde')) continue;
+    if (!hostile(t.owner, f) || !(MAJOR.includes(t.owner) || t.owner === 'player' || t.owner === 'thehorde' || t.owner === 'northmen')) continue;
     const s = t.garrison * 2 + U.dist(t, from) / 30 + (t.siege ? 30 : 0);
     if (s < bs) { bs = s; best = t; }
   }
@@ -804,6 +806,7 @@ function resolveAIEncounters() {
     const a = ps[i], b = ps[j];
     if (!a || !b || !G.parties.includes(a) || !G.parties.includes(b)) continue;
     if (!hostile(a.faction, b.faction)) continue;
+    if (a.fleet || b.fleet) continue;
     if (a.kind === 'caravan' && b.kind === 'caravan') continue;
     if ((a.kind === 'den' || b.kind === 'den') && !(a.kind === 'patrol' || b.kind === 'patrol')) continue;
     if (a.state === 'siege' && b.kind === 'caravan' || b.state === 'siege' && a.kind === 'caravan') continue;
@@ -854,7 +857,7 @@ function checkPlayerEncounter() {
   const cs = G.voyage || G.parties.some(q => q.corsair) ? corsairEncounter() : null; if (cs) return cs;
   if (G.voyage) return null;
   for (const p of G.parties) {
-    if (p.kind === 'ship' || p.own || p.corsair) continue;
+    if (p.kind === 'ship' || p.own || p.corsair || p.fleet) continue;
     const d = U.dist(p, P);
     const goal = P.goal && P.goal.type === 'party' && P.goal.id === p.id;
     if (goal && d < 13) return { party: p, initiated: true };
@@ -912,6 +915,7 @@ function dailyTick() {
   spiesDaily();
   endgameDaily();
   kingdomDaily();
+  lateGameDaily();
   worldEventsDaily();
   crisisDaily();
   checkContractsDaily();
@@ -980,7 +984,7 @@ function factionDaily(f) {
       }
     }
   }
-  F.treasury += U.sum(towns, t => t.prosperity * 0.22 + 4) * (f === 'guild' ? 1.35 : 1);
+  F.treasury += U.sum(towns, t => t.prosperity * 0.22 + 4) * (f === 'guild' ? 1.35 : 1) * (aiCouncil(f, 'steward') ? 1.1 : 1);
   // patrols
   const patrols = G.parties.filter(p => p.faction === f && p.kind === 'patrol').length;
   if (patrols < (f === 'valcrest' ? 2 : 1) && F.treasury > 80 && U.chance(0.4)) {
@@ -989,12 +993,12 @@ function factionDaily(f) {
   }
   // warbands
   const atWar = MAJOR.filter(e => e !== f && diplo(f, e) === 'war' && G.towns.some(t => t.owner === e));
-  if (G.towns.some(t => t.owner === 'thehorde' || (t.owner === 'player' && hostile('player', f)))) atWar.push('x');
+  if (G.towns.some(t => t.owner === 'thehorde' || t.owner === 'northmen' || (t.owner === 'player' && hostile('player', f)))) atWar.push('x');
   if (atWar.length && !partyById(F.warband) && F.treasury >= 300 && G.day >= (F.nextMuster || 0)) {
     const from = U.pick(towns);
     const target = pickWarTarget(f, from);
     if (target) {
-      const str = Math.min(28, 11 + Math.floor(F.treasury / 45));
+      const str = Math.min(28, 11 + Math.floor(F.treasury / 45)) + (aiCouncil(f, 'marshal') ? 3 : 0);
       F.treasury = Math.max(40, F.treasury - str * 14);
       const p = addParty({ kind: 'warband', faction: f, x: from.x, y: from.y, strength: str, target: { type: 'town', id: target.id }, home: from.id });
       F.warband = p.id; F.nextMuster = G.day + U.ri(8, 14);
@@ -1150,8 +1154,10 @@ function applyBattleOutcome(res) {
       onFactionLoss(p.faction, true);
       if (p.kind === 'preacher') preacherBeaten(p);
       if (p.kind === 'camp' || p.kind === 'den' || p.kind === 'pit') onLairCleared(p, 'player');
-      if (p.kind === 'garrison') captureTown(townById(p.townId));
+      if (p.kind === 'garrison' && p.stage !== 1) captureTown(townById(p.townId));
       if (p.faction === 'thehorde' && G.crisis) G.crisis.playerWins = (G.crisis.playerWins || 0) + 1;
+      if (p.faction === 'northmen' && G.invasion) { G.invasion.playerWins++; if (p.jarl) { grantLegend('skarn', 'taken from the jarl\'s sea-chest'); addLog(`${G.invasion.jarl} is dead. The Reavers lose heart.`, 'war', true); } }
+      if (p.kind === 'dragon') { grantLegend('ashwyrm', 'cut from the Ashwyrm\'s hoard'); if (G.chainDragon) G.chainDragon = 'slain'; }
       // reputation consequences
       if (MAJOR.includes(p.faction)) {
         changeRep(p.faction, -30, 'you attacked their troops');
