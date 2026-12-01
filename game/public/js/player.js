@@ -9,6 +9,7 @@ import { tileAt } from '../shared/dungeon.js';
 import { recoil, rumble, decals } from './feel.js';
 import { weatherFx } from '../shared/life.js';
 import { mountSpeed, DASH_CD, DASH_DIST, trackDist, TRACK_W } from '../shared/pets.js';
+import { DOWNED_TIME } from '../shared/raid.js';
 import { levelMul } from '../shared/enemies.js';
 import { SkillKit, enemiesInArc, enemiesInRadius, fxPlay, nearestEnemy } from './skills.js';
 const BASIC_EL = { emberblade: 'fire' }; // basic-attack elements (Hexcaller bolts carry their own)
@@ -51,7 +52,7 @@ export class LocalPlayer {
 
   setProfile(prof, full) {
     this.prof = prof; this.char = prof.char;
-    this.stats = computeStats(this.char, this.cls, prof.buffs || {});
+    this.stats = computeStats(this.char, this.cls, { ...(prof.buffs || {}), auraDmg: G.aura?.dmg || 0 });
     applyGear(this.rig, gearOf(this.char), prof.color);
     if (full || this.hp === undefined) this.hp = this.stats.maxHp;
     this.hp = Math.min(this.hp, this.stats.maxHp);
@@ -224,6 +225,7 @@ export class LocalPlayer {
 
     this.environment(dt, zone, tile);
     if (this.lastHurt > 6 && this.hp < S.maxHp) this.hp = Math.min(S.maxHp, this.hp + S.maxHp * 0.03 * dt);
+    if (G.aura?.regen && this.hp < S.maxHp) this.hp = Math.min(S.maxHp, this.hp + S.maxHp * G.aura.regen * dt); // Mending Wind aura
     if (this.emote) { this.emoteT += dt; if (this.emoteDur && this.emoteT > this.emoteDur) this.emote = null; }
     this.finish(dt, zone);
   }
@@ -417,7 +419,8 @@ export class LocalPlayer {
     if (this.wallT > 0 && !o.dot) dmg *= 0.5; // Sir Corvin's Shield Wall
     const armor = this.stats.armor * (this.tauntBuffT > 0 ? 1.4 : 1);
     const final = Math.max(1, Math.round(o.dot ? dmg : dmg * 100 / (100 + armor)));
-    this.hp -= final; this.lastHurt = 0; this.combatT = 0;
+    const taken = G.aura?.dr ? Math.max(1, Math.round(final * (1 - G.aura.dr))) : final; // Bulwark aura
+    this.hp -= taken; this.lastHurt = 0; this.combatT = 0;
     if (!o.dot) this.dismount();
     if (!o.dot) {
       this.hurtT = 1;
@@ -432,13 +435,14 @@ export class LocalPlayer {
       if (o.affix === 'venom') this.slowT = 1.5;
       if (o.kb && src) { const dx = this.pos.x - src.pos.x, dz = this.pos.z - src.pos.z, l = Math.hypot(dx, dz) || 1; this.vel.x += (dx / l) * 9; this.vel.z += (dz / l) * 9; }
     }
-    G.fx.text(this.pos.clone().setY(this.pos.y + 2.2), `-${final}`, 'hurt', o.dot ? 0.6 : 1);
+    G.fx.text(this.pos.clone().setY(this.pos.y + 2.2), `-${taken}`, 'hurt', o.dot ? 0.6 : 1);
     if (this.hp <= 0 && this.stats.flags.g_phoenix && this.phoenixCd <= 0) { this.hp = this.stats.maxHp * 0.4; this.phoenixCd = 120; this.invuln = 2; G.ui.toast('Phoenix Heart! You rise from the ashes', '#ff9a3c'); fxPlay('explode', { x: this.pos.x, z: this.pos.z, r: 4 }); return; }
     if (this.hp <= 0 && this.stats.flags.unbreakable && this.unbreakCd <= 0) { this.hp = 1; this.unbreakCd = 90; this.invuln = 1.5; G.ui.toast('Unbreakable!', '#ffd34d'); G.audio.block(true); return; }
     if (this.hp <= 0) {
-      this.hp = 0; this.dead = true; this.deadT = 6; this.deadAnim = 0; this.atk.t = -1; this.slamT = -1; this.roll = 0; this.style = 0;
+      const downed = [...G.party.values()].some((m) => m.zone === G.zoneKey && !m.dead) && (G.revivePool?.left ?? 1) > 0;
+      this.hp = 0; this.dead = true; this.downed = downed; this.deadT = downed ? DOWNED_TIME : 6; this.deadAnim = 0; this.atk.t = -1; this.slamT = -1; this.roll = 0; this.style = 0;
       this.kit.whirlT = 0; G.lock = null;
-      G.ui.showDeath(true);
+      G.ui.showDeath(true, downed);
     }
   }
 }

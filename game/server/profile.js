@@ -3,6 +3,7 @@ import { CLASSES, canLearn } from '../public/shared/classes.js';
 import { computeStats, xpForLevel } from '../public/shared/stats.js';
 import { LEVEL_CAP, PARAGON, paragonXp } from '../public/shared/rifts.js';
 import { generateItem, WEAPONS, SALVAGE, levelUpItem, rerollAffix, GEMS, gemKey, parseGem, itemPower } from '../public/shared/items.js';
+import { NIGHTMARE_LEGS, NIGHTMARE_DROP } from '../public/shared/endgame.js';
 import { RNG } from '../public/shared/rng.js';
 
 export const BAG_SIZE = 24, STASH_SIZE = 48, MAX_POTIONS = 9;
@@ -33,8 +34,14 @@ export function activeBuffs(p) {
   return out;
 }
 
-export const statsOf = (p) => computeStats(p.char, p.cls, activeBuffs(p));
+export const statsOf = (p) => computeStats(p.char, p.cls, { ...activeBuffs(p), auraDmg: p.aura?.dmg || 0 });
 
+/** a loot item for a hero, including Nightmare legendary upgrades */
+export function generateLoot(p, level, opts = {}) {
+  const item = rollItem(p, level, opts);
+  if (opts.nightmare && item.rarity === 4 && Math.random() < NIGHTMARE_DROP[opts.nightmare]) { item.leg = NIGHTMARE_LEGS[Math.floor(Math.random() * NIGHTMARE_LEGS.length)]; item.name = `${LEGENDARIES[item.leg].name} ${item.name.split(' ').slice(-1)[0]}`; item.nightmare = true; }
+  return item;
+}
 // roll loot biased toward the receiving player's class weapons
 export function rollItem(p, level, opts = {}) {
   const types = Math.random() < 0.75 ? CLASSES[p.cls].weapons : Object.keys(WEAPONS);

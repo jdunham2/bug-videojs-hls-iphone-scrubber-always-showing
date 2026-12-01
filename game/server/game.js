@@ -13,6 +13,8 @@ import { FISH, rollFish, nearLake, MIN_REEL, hourAt, isNight } from '../public/s
 import { createSocial } from './social.js';
 import { createFactions } from './factions.js';
 import { createStable } from './stable.js';
+import { createParty } from './party.js';
+import { MAX_PARTY, LOOT_RULES, RAID_LEVEL } from '../public/shared/raid.js';
 import { PET_PICKUP, STABLE, RACE_START, CHECKPOINTS, PETS } from '../public/shared/pets.js';
 const await_pets = () => PETS;
 import { FACTIONS, VENDORS, cellOf as cellOfXZ } from '../public/shared/factions.js';
@@ -47,6 +49,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const CHESTS = new Map(townLayout().chests.map((c) => [c.id, c]));
 const factions = createFactions({ db, send, online, P });
 const stable = createStable({ db, send });
+const party = createParty({ send, P });
 const social = createSocial({ db, online, send, P, where, onBounty: (p, kind) => factions.bountyRep(p, kind) });
 const reports = [], clientErrors = [];
 const acLog = []; const started = Date.now();
@@ -71,6 +74,7 @@ class Room {
   get town() { return this.zones.get('town'); }
   get factions() { return factions; }
   get stable() { return stable; }
+  get party() { return party; }
   get clock() { return (Date.now() - this.clock0) / 1000 + (this.clockOffset || 0); }
 
   reward(p, gold, xp, x, z, big = false) {
@@ -81,12 +85,11 @@ class Room {
     P.addXp(p, Math.round(xp), (m) => { send(p.ws, m); this.broadcast({ t: 'plevel', id: p.id, level: p.char.level }); });
     p.dirty = true;
   }
-  giveLoot(p, level, opts, x, z) {
-    const item = P.rollItem(p, level, opts);
-    if (opts.nightmare && item.rarity === 4 && Math.random() < NIGHTMARE_DROP[opts.nightmare]) { item.leg = NIGHTMARE_LEGS[Math.floor(Math.random() * NIGHTMARE_LEGS.length)]; item.name = `${LEGENDARIES[item.leg].name} ${item.name.split(' ').slice(-1)[0]}`; item.nightmare = true; }
-    p.loot.set(item.id, { item, x, z, zone: p.zone });
+  giveLoot(p, level, opts, x, z) { this.dropFor(p, P.generateLoot(p, level, opts), x, z); }
+  dropFor(p, item, x, z, zoneKey = p.zone) {
+    p.loot.set(item.id, { item, x, z, zone: zoneKey });
     if (p.loot.size > 60) p.loot.delete(p.loot.keys().next().value);
-    send(p.ws, { t: 'loot', item, x: r2(x), z: r2(z) });
+    if (p.zone === zoneKey) send(p.ws, { t: 'loot', item, x: r2(x), z: r2(z) });
   }
 
   enterZone(p, type) {
@@ -103,6 +106,11 @@ class Room {
       if (type === 'peaks' && !questDone(p.char.quest) && !p.prof.peaks) { send(p.ws, { t: 'notice', text: 'The pass to Stormspire is sealed. Finish Act I first.', color: '#ff9a7a' }); return; }
       zone = this.zones.get(type) || this.zones.set(type, new Zone(this, type, 'region', this.level)).get(type);
     } else if (type.startsWith('house:')) { zone = this.zones.get(type) || this.zones.set(type, new Zone(this, type, 'house', 1)).get(type); zone.owner = type.slice(6); }
+    else if (type === 'raid') {
+      if (p.char.level < RAID_LEVEL) { send(p.ws, { t: 'notice', text: `The Cinder Vault is sealed to heroes below level ${RAID_LEVEL}.`, color: '#ff9a7a' }); return; }
+      zone = this.zones.get('raid');
+      if (!zone || (zone.raidState.done && !zone.players().length)) { zone = new Zone(this, 'raid', 'raid', Math.max(this.level, RAID_LEVEL)); this.zones.set('raid', zone); }
+    }
     else if (type === 'race') zone = this.zones.get('race') || this.zones.set('race', new Zone(this, 'race', 'race', 1)).get('race');
     else if (type === 'training') zone = this.zones.get('training') || this.zones.set('training', new Zone(this, 'training', 'training', 1)).get('training');
     else zone = this.zones.get(type === 'dark' ? 'dark' : 'town');
@@ -189,6 +197,7 @@ class Room {
     if (zone.type === 'town') { msg.structs = this.defense.list(); msg.defense = this.defense.view(); }
     if (zone.type === 'house') msg.house = houseView(zone.owner, p);
     if (zone.type === 'race') msg.board = stable.board().slice(0, 10);
+    if (zone.raidState) msg.raid = { stage: zone.raidState.stage, done: zone.raidState.done };
     if (p.race) p.race = null;
     send(p.ws, msg);
     send(p.ws, zone.snapshot());
@@ -249,11 +258,13 @@ class Room {
 
   tick() {
     this.tickN++;
+    party.tickRevives(this); party.tickRolls(this); if (this.tickN % 20 === 0) party.tickAuras(this);
     this.defense.tick(DT);
     if (this.ready) { this.ready.t -= DT; if (this.ready.t <= 0) { this.ready = null; this.broadcast({ t: 'readyCancel', text: 'Ready check timed out.' }); } }
     for (const [key, z] of this.zones) {
       const n = z.players().length;
       if (n || z.type === 'town') z.tick(DT);
+      if (z.type === 'raid') { z.emptyT = n ? 0 : (z.emptyT || 0) + DT; if (z.emptyT > 120) this.zones.delete(key); }
       if (z.type === 'dungeon' || z.type === 'rift') {
         z.emptyT = n ? 0 : z.emptyT + DT;
         if (z.emptyT > 120 || (z.emptyT > 3 && key !== this.currentDungeon && key !== this.currentRift && key !== this.currentHeart)) this.zones.delete(key);
@@ -340,14 +351,15 @@ function attach(ws) {
       if (!code) code = makeCode();
       room = rooms.get(code);
       if (!room) { room = new Room(code); room.public = !!m.public; rooms.set(code, room); }
-      if (room.players.size >= 4) { send(ws, { t: 'error', text: 'Party is full (4 players max).' }); room = null; return; }
+      if (room.players.size >= MAX_PARTY) { send(ws, { t: 'error', text: `Party is full (${MAX_PARTY} players max).` }); room = null; return; }
       p = { dmgWin: 0, dmgSum: 0, msgWin: Date.now(), msgN: 0, id: nextPlayer++, ws, token, prof, cls, char, zone: 'town', x: TOWN.spawn.x, y: 0, z: TOWN.spawn.z, ry: 0, anim: 0, hp: 100, maxHp: 100, gear: {}, dead: false, buffs: {}, loot: new Map(), shop: null, style: 0, spirit: false, trade: null, emote: null, block: false };
       p.roomCode = code; social.ensure(prof);
       online.set(token, p);
-      room.players.set(p.id, p); room.ng = Math.max(room.ng || 0, char.ng || 0);
+      room.players.set(p.id, p); room.ng = Math.max(room.ng || 0, char.ng || 0); if (!room.players.has(room.leader)) room.leader = p.id;
       db.touch();
       send(ws, { t: 'welcome', id: p.id, room: code, level: room.level, token, diff: room.difficulty });
       send(ws, P.profileView(p)); social.push(p); social.notifyFriends(p);
+      room.broadcast({ t: 'party', leader: room.leader, lootRule: room.lootRule || 'personal', roles: party.roles(room) }); party.refillPool(room);
       room.broadcast({ t: 'chat', from: '★', text: `${prof.name} the ${CLASSES[cls].name} has joined the party.` });
       room.enterZone(p, 'town');
       return;
@@ -361,6 +373,11 @@ function attach(ws) {
     if (SOCIAL_T.has(m.t)) { const r = social.handle(p, m, { atStash: p.zone === 'town' && near(p, TOWN.stash, 6), atBoard: p.zone === 'town' && near(p, TOWN.board, 7), level: room.level }); if (typeof r === 'string') notice(r); return; }
     switch (m.t) {
       case 'factions': send(p.ws, factions.view(p)); break;
+      case 'role': { const err = party.setRole(room, p, m.role); if (err) notice(err); break; }
+      case 'lootRule': { const err = party.setLootRule(room, p, m.rule); if (err) notice(err); break; }
+      case 'lootVote': party.vote(room, p, m.id, m.v); break;
+      case 'reviveStart': { const err = party.reviveStart(room, p, m.id); if (err) notice(err); break; }
+      case 'reviveCancel': party.reviveCancel(room, p); break;
       case 'petSet': { const err = stable.setPet(p, m.k); if (err) notice(err); break; }
       case 'stableBuy': {
         if (p.zone !== 'town' || !near(p, STABLE, 6)) { notice('Visit the stable master in Emberhold.'); break; }
@@ -532,6 +549,8 @@ function attach(ws) {
         if (/^\/w \S+ ./.test(m.text || '')) { const [, to, ...rest] = m.text.split(' '); const r = social.handle(p, { t: 'whisper', to, text: rest.join(' ') }, {}); if (typeof r === 'string') notice(r); break; }
         if (/^\/g ./.test(m.text || '')) { const r = social.guildChat(p, m.text.slice(3)); if (typeof r === 'string') notice(r); break; }
         if (dev && zone?.region && m.text === '/war') { if (zone.war) room.factions.endWar(zone, zone.war.sides[0], zone.war.sides[1]); const c = factions.territory()[zone.key], fx = p.x, fz = p.z - 14, i = cellOfXZ(fx, fz); if (i >= 0) { c[i].watch = 40; c[i].witches = 36; c[i].clans = 0; factions.startWar(zone, { cell: i, x: fx, z: fz, sides: ['watch', 'witches'] }); } break; }
+        if (dev && m.text === '/bosskill' && zone) { for (const e of [...zone.enemies.values()]) if (e.def.boss) { e.introT = 0; e.invuln = false; zone.damageEnemy(e, 1e9, p.id, false); } break; }
+        if (dev && m.text === '/raidinfo' && zone?.raidState) { const R = zone.raidState, b = zone.enemies.get(R.boss); notice(JSON.stringify({ st: R.stage, mech: +R.mechT.toFixed(1), plates: !!R.plates, b: b && { t: b.type, ag: b.aggro, inv: b.invuln, intro: b.introT }, al: zone.alive().map((q) => [q.x | 0, q.z | 0, q.dead]) })); break; }
         if (dev && m.text === '/pets') { p.prof.pets = Object.keys((await_pets())); p.dirty = true; break; }
         if (dev && zone?.region && m.text.startsWith('/rep ')) { factions.rep(p, factions.pledgeOf(p), +m.text.slice(5) || 0); break; }
         if (dev && zone?.rift && !zone.rift.done && m.text === '/riftwin') { zone.rift.done = true; room.riftComplete(zone, { x: p.x, z: p.z }); break; }
@@ -643,6 +662,8 @@ function attach(ws) {
     if (!room || !p) return;
     if (p.trade) room.closeTrade(p.trade, 'Trade cancelled.');
     room.players.delete(p.id);
+    if (room.leader === p.id) room.leader = room.players.keys().next().value;
+    if (room.players.size) room.broadcast({ t: 'party', leader: room.leader, lootRule: room.lootRule || 'personal', roles: party.roles(room) });
     if (online.get(p.token) === p) online.delete(p.token);
     db.touch();
     room.broadcast({ t: 'left', id: p.id });

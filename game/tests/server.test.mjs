@@ -698,3 +698,68 @@ test('pets, mounts and races: pet rolls + stat bonus + fetch range, stable servi
   assert.ok(c.last.raceDone, 'race finished'); assert.equal(c.last.raceDone.rank, 1); assert.ok(c.last.raceDone.ms >= 40000);
   assert.equal(c.last.raceBoard.board[0].name, p.prof.name);
 });
+
+test('co-op depth: role auras + synergy, channelled revives from a shared pool, loot rules, and the 3-boss raid mechanics', { timeout: 60000 }, async () => {
+  const { ARENAS, raidHp } = await import('../public/shared/raid.js');
+  const game = G(), a = client(game, { name: 'Tanky', cls: 'warden' }); await wait(30);
+  const b = client(game, { name: 'Helper', cls: 'ranger', room: a.room }); await wait(60);
+  const room = game.rooms.get(a.room), [pa, pb] = [...room.players.values()];
+  assert.equal(room.leader, pa.id); assert.equal(b.last.party.leader, pa.id);
+  // auras: a tank and a support standing together share Bulwark + Mending Wind, strengthened by synergy
+  pa.x = pb.x = 0; pa.z = pb.z = 10; await wait(1100);
+  assert.ok(Math.abs(a.last.aura.dr - 0.125) < 1e-9 && Math.abs(a.last.aura.regen - 0.0125) < 1e-9 && a.last.aura.dmg === 0, 'tank+support auras ×1.25');
+  b.send({ t: 'role', role: 'damage' }); await wait(1100);
+  assert.ok(a.last.aura.dmg > 0 && a.last.aura.regen === 0, 'role swap changes the auras'); assert.equal(a.last.roles.roles[pb.id], 'damage');
+  assert.ok(game.rooms.get(a.room).players.get(pa.id).aura.dmg > 0);
+  pb.z = 60; await wait(1100); assert.equal(a.last.aura.dmg, 0, 'out of range, no aura');
+  // revive: B goes down, A channels 3 s beside them, one pool charge is spent
+  pb.z = 10; b.send({ t: 'state', x: 0, y: 0, z: 10, hp: 0, maxHp: 300, dead: true }); await wait(40);
+  const left = room.revive.left;
+  a.send({ t: 'reviveStart', id: pb.id }); await wait(40); assert.equal(b.last.reviveChannel.by, pa.id);
+  pa.z = 30; await wait(120); assert.equal(a.last.reviveStop.why, 'interrupted', 'walking away breaks the channel');
+  pa.z = 10; a.send({ t: 'reviveStart', id: pb.id }); await wait(3200);
+  assert.equal(b.last.revived.by, 'Tanky'); assert.equal(room.revive.left, left - 1); assert.equal(pb.dead, false);
+  room.revive.left = 0; pb.dead = true; a.send({ t: 'reviveStart', id: pb.id }); await wait(40); assert.match(a.last.notice.text, /out of revives/); pb.dead = false;
+  // loot rules: only the leader may set them; need/greed votes decide; round robin rotates
+  b.send({ t: 'lootRule', rule: 'roundrobin' }); await wait(30); assert.match(b.last.notice.text, /leader/);
+  a.send({ t: 'zone', to: 'marsh' }); b.send({ t: 'zone', to: 'marsh' }); await wait(80);
+  const z = room.zones.get('marsh'); z.eventT = 1e9; z.warT = 1e9;
+  a.send({ t: 'lootRule', rule: 'needgreed' }); await wait(30); assert.equal(b.last.lootRule.rule, 'needgreed');
+  pa.x = pb.x = 0; pa.z = pb.z = 0;
+  const boss = z.spawn('colossus', 2, 2); z.damageEnemy(boss, 1e7, pa.id, false); await wait(40);
+  const rolls = a.msgs.filter((m) => m.t === 'lootRoll'); assert.equal(rolls.length, 2, 'one shared drop per hero');
+  a.send({ t: 'lootVote', id: rolls[0].id, v: 'need' }); b.send({ t: 'lootVote', id: rolls[0].id, v: 'greed' });
+  a.send({ t: 'lootVote', id: rolls[1].id, v: 'pass' }); b.send({ t: 'lootVote', id: rolls[1].id, v: 'pass' }); await wait(40);
+  const won = a.msgs.filter((m) => m.t === 'lootWon');
+  const w1 = won.find((m) => m.id === rolls[0].id), w2 = won.find((m) => m.id === rolls[1].id);
+  assert.equal(w1.to, rolls[0].need ? 'Tanky' : 'Helper'); assert.equal(w2.to, null);
+  a.send({ t: 'lootRule', rule: 'roundrobin' }); await wait(30);
+  const boss2 = z.spawn('colossus', 2, 2); z.damageEnemy(boss2, 1e7, pa.id, false); await wait(40);
+  const rr = a.msgs.filter((m) => m.t === 'lootAssigned').map((m) => m.to); assert.equal(rr.length, 2); assert.notEqual(rr[0], rr[1], 'round robin alternates');
+  // raid: level gate, then three bosses with soak circles, split plates and spread brands
+  a.send({ t: 'zone', to: 'raid' }); await wait(40); assert.match(a.last.notice.text, /sealed/);
+  pa.char.level = pb.char.level = 30;
+  a.send({ t: 'zone', to: 'raid' }); b.send({ t: 'zone', to: 'raid' }); await wait(80);
+  assert.equal(a.zone.type, 'raid'); const rz = room.zones.get('raid'), R = rz.raidState;
+  const g1 = rz.enemies.get(R.boss); assert.equal(g1.type, 'gatekeeper'); assert.ok(raidHp(2) > 1 && g1.maxHp > g1.def.hp, 'raid bosses scale with the party');
+  const pos = { x: 0, z: -60 }; rz.collide(pos, 0.5); assert.ok(pos.z > -30, 'the second arena is gated');
+  pa.x = 0; pa.z = 0; pb.x = 2; pb.z = 0; g1.aggro = true; R.mechT = 0; await wait(80);
+  assert.equal(a.last.soak.list.length, 2); const s0 = R.soaks[0], s1 = R.soaks[1];
+  pa.x = s0.x; pa.z = s0.z; pb.x = s1.x; pb.z = s1.z; R.soaks.forEach((s) => (s.t = 0.01)); await wait(80);
+  assert.ok(a.msgs.filter((m) => m.t === 'soakDone').every((m) => m.ok), 'both circles soaked');
+  g1.introT = 0; g1.introDone = true; rz.damageEnemy(g1, 1e8, pa.id, false); await wait(40); assert.equal(a.last.raidStage.stage, 1);
+  await wait(3100);
+  const f = rz.enemies.get(R.boss); assert.equal(f.type, 'furnace'); assert.ok(f.invuln, 'the furnace starts shielded');
+  f.aggro = true; R.mechT = 0; pa.x = 0; pa.z = -80; pb.x = 0; pb.z = -80; await wait(80);
+  assert.equal(a.last.plates.need, 2);
+  const [p1, p2] = R.plates.list; pa.x = p1.x; pa.z = p1.z; await wait(2300); assert.ok(f.invuln, 'one plate is not enough with two heroes');
+  pb.x = p2.x; pb.z = p2.z; await wait(2400); assert.equal(f.invuln, false); assert.ok(a.last.shieldDown);
+  f.introT = 0; f.introDone = true; rz.damageEnemy(f, 1e8, pa.id, false); await wait(3200);
+  const mtr = rz.enemies.get(R.boss); assert.equal(mtr.type, 'matron'); mtr.aggro = true;
+  pa.x = 0; pa.z = -160; pb.x = 1; pb.z = -160; R.mechT = 0; await wait(80);
+  assert.equal(a.last.brand.ids.length, 1);
+  const hurtBefore = a.count('hurt') + b.count('hurt'); R.brands.forEach((x) => (x.t = 0.01)); await wait(80);
+  assert.equal(a.last.brandBoom.hit, 2, 'standing together, both are caught'); assert.ok(a.count('hurt') + b.count('hurt') >= hurtBefore + 2);
+  mtr.introT = 0; mtr.introDone = true; rz.damageEnemy(mtr, 1e8, pa.id, false); await wait(60);
+  assert.ok(a.last.raidCleared); assert.equal(pa.prof.raids, 1);
+});

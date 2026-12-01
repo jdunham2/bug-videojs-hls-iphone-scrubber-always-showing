@@ -7,6 +7,7 @@ import { TOWN_WAYPOINT, CAPTAIN, QUESTS } from '../../shared/regions.js';
 import { buildHumanoid, buildEnemy, animateRig } from '../models.js';
 import { FACTIONS, VENDORS } from '../../shared/factions.js';
 import { STABLE } from '../../shared/pets.js';
+import { RAID_PORTAL, RAID_LEVEL } from '../../shared/raid.js';
 import { buildSteed, animateSteed } from '../models.js';
 import { buildPet } from '../pets.js';
 import { makeSky, buildPortal, textures, Batcher, mtx, makeSun, followSun, makeGrass, heightTerrain, envFromSky } from './common.js';
@@ -387,6 +388,8 @@ export class TownZone {
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
       const ban = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.7), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide })); ban.position.y = 3.0; arch.add(ban); s.add(arch);
     }
+    // the Cinder Vault raid portal, north of the Ember Heart
+    { const R = RAID_PORTAL; this.raidPortal = buildPortal('#ff5a3a', '#7a0a04'); this.raidPortal.position.set(R.x, townHeight(R.x, R.z), R.z); this.raidPortal.scale.setScalar(0.9); s.add(this.raidPortal); }
     // war table (defense research)
     {
       const W = TOWN.wartable, y0 = townHeight(W.x, W.z);
@@ -418,6 +421,7 @@ export class TownZone {
       { x: TOWN.wartable.x, z: TOWN.wartable.z, r: 3, mark: 'WAR TABLE', label: () => 'Plan defenses at the War Table (research)', action: () => G.actions.openResearch() },
       { x: TOWN_WAYPOINT.x, z: TOWN_WAYPOINT.z, r: 3, mark: 'WAYPOINT', label: () => 'Use the waypoint (travel to regions)', action: () => G.actions.openWaypoint() },
       { x: 0, z: 3.4, r: 3, label: () => { const qi = G.prof?.char?.quest?.i || 0; return qi === QUESTS.findIndex((q) => q.kind === 'talk4') ? 'Speak with Captain Bryn about the Heart' : qi > QUESTS.findIndex((q) => q.kind === 'talk4') ? 'Enter the Ember Heart (Act IV labyrinth)' : null; }, action: () => { const qi = G.prof?.char?.quest?.i || 0; if (qi === QUESTS.findIndex((q) => q.kind === 'talk4')) G.actions.talk(); else G.net.send({ t: 'heart' }); } },
+      { x: RAID_PORTAL.x, z: RAID_PORTAL.z, r: 3.4, mark: 'CINDER VAULT', label: () => ((G.prof?.char?.level || 1) >= RAID_LEVEL ? 'Enter the Cinder Vault (8-hero raid)' : `The Cinder Vault — sealed below level ${RAID_LEVEL}`), action: () => G.actions.travel('raid') },
       { x: STABLE.x, z: STABLE.z, r: 2.6, mark: 'STABLES', label: () => 'Visit the Stables (pets, dyes, barding)', action: () => G.actions.openStable() },
       { x: STABLE.x + 3.5, z: STABLE.z + 0.5, r: 2.2, mark: 'RACE TRACK', label: () => 'Ride out to the race track', action: () => G.actions.travel('race') },
       ...Object.entries(VENDORS).map(([k, V]) => ({ x: V.x, z: V.z, r: 2.4, mark: FACTIONS[k].name.toUpperCase(), label: () => `Trade with ${V.npc} (${FACTIONS[k].name} quartermaster)`, action: () => G.actions.openFaction(k) })),
@@ -469,6 +473,7 @@ export class TownZone {
       { x: TOWN.obelisk.x, z: TOWN.obelisk.z, color: '#c77dff', icon: 'portal' },
       ...Object.entries(VENDORS).map(([k, V]) => ({ x: V.x, z: V.z, color: FACTIONS[k].color, icon: 'npc' })),
       { x: STABLE.x, z: STABLE.z, color: '#ffd34d', icon: 'npc' },
+      { x: RAID_PORTAL.x, z: RAID_PORTAL.z, color: '#ff5a3a', icon: 'portal' },
     ];
   }
 
@@ -525,6 +530,7 @@ export class TownZone {
     followSun(this.sun, playerPos, this.sunOffset);
     this.grass.userData.uniforms.time.value = t;
     for (const p of this.portals) p.userData.update(t);
+    this.raidPortal?.userData.update?.(t);
     // core
     const d = G.defense;
     const frac = d.phase === 'day' ? 1 : Math.max(0, d.coreHp / d.coreMax);

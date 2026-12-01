@@ -40,7 +40,7 @@ export function computeStats(char, cls, buffs = {}) {
   }
   hp *= 1 + (T.hpPct || 0);
   armor = (armor + (T.armor || 0)) * (1 + (T.armorPct || 0)) * (buffs.warding ? 1.5 : 1);
-  const dmg = (w ? w.dmg : 5) * (1 + dmgPct + (T.dmgPct || 0) + (buffs.fury ? 0.5 : 0)) * (1 + (char.level - 1) * 0.05);
+  const dmg = (w ? w.dmg : 5) * (1 + dmgPct + (T.dmgPct || 0) + (buffs.fury ? 0.5 : 0) + (buffs.auraDmg || 0)) * (1 + (char.level - 1) * 0.05);
   return {
     maxHp: Math.round(hp), armor: Math.round(armor), dmg,
     crit: Math.min(0.8, crit + (T.crit || 0)), critDmg: 2 + (T.critDmg || 0),

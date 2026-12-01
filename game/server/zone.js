@@ -1,5 +1,7 @@
 // A simulated zone (town / dark world / a dungeon instance): enemy AI, bosses, hazards, events.
 const FK_IDX = { watch: 0, witches: 1, clans: 2 };
+import { raidInit, tickRaid, raidKill } from './raid.js';
+import { raidCollide } from '../public/shared/raid.js';
 import { generateDungeon, dungeonCollide, dungeonLOS } from '../public/shared/dungeon.js';
 import { ENEMIES, AFFIX_KEYS, levelMul } from '../public/shared/enemies.js';
 import { DARK } from '../public/shared/world.js';
@@ -27,6 +29,7 @@ export class Zone {
     this.cleared = false; this.emptyT = 0; this.respawnT = 0; this.recN = 0;
     if (type === 'region') { this.region = REGIONS[key]; this.eventT = 25; this.event = null; this.war = null; this.warT = 45; }
     if (type === 'training') for (let i = 0; i < 3; i++) this.spawn('dummy', -6 + i * 6, -6, { introDone: true, ry: 0 });
+    if (type === 'raid') raidInit(this);
     this.weather = 'clear'; this.weatherT = WEATHER_TABLE[key] ? rng.range(40, 90) : 1e9;
     if (type === 'dungeon' || type === 'rift') {
       this.seed = (Math.random() * 1e9) | 0;
@@ -74,7 +77,7 @@ export class Zone {
     this.weather = next; this.weatherT = rng.range(this.weather === 'clear' ? 90 : 70, this.weather === 'clear' ? 180 : 140);
     this.broadcast({ t: 'weather', kind: this.weather, zone: this.key });
   }
-  get lvl() { return this.dungeon ? this.level : this.room.level; }
+  get lvl() { return this.dungeon || this.type === 'raid' ? this.level : this.room.level; }
   riftValue(e) { return e.def.flee ? 0 : (e.type === 'brute' ? 3 : 1) * (e.affix ? 4 : 1); }
 
   spawn(type, x, z, extra = {}) {
@@ -102,7 +105,8 @@ export class Zone {
   }
 
   collide(pos, r) {
-    if (this.dungeon) dungeonCollide(this.dungeon, pos, r);
+    if (this.raidState) raidCollide(pos, r, this.raidState.stage);
+    else if (this.dungeon) dungeonCollide(this.dungeon, pos, r);
     else if (this.type === 'dark' || this.region) { const B = (this.region?.bound || DARK.bound) - 4, d = Math.hypot(pos.x, pos.z); if (d > B) { pos.x *= B / d; pos.z *= B / d; } }
   }
 
@@ -116,6 +120,7 @@ export class Zone {
 
   tick(dt) {
     if (this.type === 'race') for (const p of this.players()) this.room.stable.tickRace(this, p);
+    if (this.raidState) tickRaid(this, dt);
     const alive = this.alive(), list = [...this.enemies.values()];
     // crowd separation: spatial hash on this thread, or a worker thread for big waves (Node, EMBERFALL_WORKERS=1)
     this.push = null;
@@ -876,13 +881,15 @@ export class Zone {
         }
       }
     }
+    let shared = false;
+    if (def.boss && !e.noLoot) { const o = { luck: 2 }; if (this.diff) { o.luck *= DIFFICULTY[this.diff].luck; o.nightmare = this.diff; } shared = this.room.party.bossLoot(this.room, this, e, o); this.room.party.refillPool(this.room); }
     for (const p of this.players()) {
       let gold = e.gold * rng.range(0.8, 1.25) * (this.W.gold || 1);
       if (def.flee) gold *= 2.5;
       this.room.reward(p, gold, def.xp * (1 + 0.15 * (e.level - 1)) * e.xpMul * (this.night ? 1.25 : 1), e.x, e.z);
       if (!e.noLoot && rng.chance(def.boss ? 1 : e.affix ? 0.3 : 0.05)) send(p.ws, { t: 'gem', k: this.room.dropGem(p, e.level) });
       const chance = e.noLoot ? 0 : def.boss || def.flee ? 1 : e.affix ? 0.6 : this.type === 'town' ? 0.05 : e.type === 'brute' ? 0.4 : e.type === 'wraith' ? 0.22 : 0.13;
-      if (rng.chance(chance)) {
+      if (rng.chance(chance) && !(shared && def.boss)) {
         const n = def.boss ? 3 : def.flee ? 3 : 1;
         for (let k = 0; k < n; k++) {
           const opts = def.boss ? { minRarity: k === 0 ? 3 : 2, luck: 2 } : def.flee ? { minRarity: 2, luck: 2.5 } : e.affix ? { minRarity: 1, luck: 1.5 } : {};
@@ -894,6 +901,7 @@ export class Zone {
     const bz = this.dungeon ? 'dungeon' : this.region ? this.key : this.type;
     if (def.boss) for (const p of this.players()) { const T = (p.prof.trophies ||= {}); if (!T[e.type]) send(p.ws, { t: 'notice', text: `Trophy earned: ${e.def.name} — display it in your home!`, color: '#ffd34d' }); T[e.type] = (T[e.type] || 0) + 1; p.dirty = true; }
     if (e.war) this.room.factions.soldierKilled(this, e, this.room.players.get(by));
+    if (e.raidBoss !== undefined) raidKill(this, e);
     if (def.boss || e.affix) for (const p of this.players()) this.room.stable.roll(p, def.boss ? 'boss' : 'elite');
     if (this.region) for (const p of this.players()) this.room.factions.killRep(p, this);
     for (const p of this.players()) {

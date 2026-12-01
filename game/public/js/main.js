@@ -1,4 +1,6 @@
 // Emberfall client entry: renderer, post-processing, zones, networking glue, cinematics, music, game loop.
+import { setupCoop, coopFrame, reviveTargets } from './coopui.js';
+import { RaidZone } from './zones/raid.js';
 import { renderStable, renderRaceBoard, raceHud } from './petui.js';
 import { PETS, fmtRace } from '../shared/pets.js';
 import { PetFollower, applySteed } from './pets.js';
@@ -58,7 +60,7 @@ import { TrainingZone } from './zones/training.js';
 import { RaceZone } from './zones/race.js';
 import { HouseZone } from './zones/house.js';
 import { DECOR, TROPHIES, trophyKey, decorDef, canPlace, snap as hsnap, HOUSE } from '../shared/housing.js';
-let training = null, house = null, raceZone = null;
+let training = null, house = null, raceZone = null, raidZone = null;
 // ---- housing: decorating mode (B inside your own home) ----
 const decorDock = document.createElement('div'); decorDock.id = 'decorDock'; decorDock.hidden = true; document.getElementById('hud')?.appendChild(decorDock);
 let decor = { on: false, list: [], i: 0, r: 0 };
@@ -256,6 +258,7 @@ async function switchZone(m) {
   if (m.type === 'town') zone = town;
   else if (m.type === 'dark') zone = dark ||= new DarkZone(renderer);
   else if (m.type === 'training') zone = training ||= new TrainingZone(renderer);
+  else if (m.type === 'raid') { raidZone?.dispose?.(); zone = raidZone = new RaidZone(renderer, m.raid?.stage || 0); G.raidStage = m.raid?.stage || 0; }
   else if (m.type === 'race') { zone = raceZone ||= new RaceZone(renderer); G.raceBoard = m.board || []; }
   else if (m.type === 'house') { zone = house ||= new HouseZone(renderer); house.setHouse(m.house); }
   else if (m.type === 'region') { zone = regions[m.zone] ||= new RegionZone(renderer, m.zone); applySettings(); }
@@ -284,7 +287,7 @@ async function switchZone(m) {
   player.ry = Math.atan2(face.x, face.z);
   camRig.yaw = Math.atan2(-face.x, -face.z);
   camRig.snap(player);
-  const banners = { house: [(m.house?.name || 'Your').toUpperCase() + (m.house ? "'S HOME" : ' HOME'), m.house?.owner === G.social?.tag ? 'Press B to decorate' : 'Visiting a friend'], training: ['TRAINING GROUNDS', 'Test your build against the dummies'], race: ['THE RACE TRACK', 'Two laps, twelve gates — ride for the record'], town: ['EMBERHOLD', G.defense.phase === 'day' ? 'The Last City' : 'The night is upon us'], dark: ['THE DARK WORLD', 'Where gold buys power'], dungeon: [`DEPTH ${m.level}`, zone.name || 'The Depths'], region: [REGIONS[m.zone]?.name.toUpperCase() || '', REGIONS[m.zone]?.sub || ''], rift: [`EMBER RIFT ${m.rift?.k}`, (m.rift?.mods || []).map((k) => RIFT_MODS[k].name).join(' · ')] };
+  const banners = { house: [(m.house?.name || 'Your').toUpperCase() + (m.house ? "'S HOME" : ' HOME'), m.house?.owner === G.social?.tag ? 'Press B to decorate' : 'Visiting a friend'], training: ['TRAINING GROUNDS', 'Test your build against the dummies'], raid: ['THE CINDER VAULT', 'An 8-hero raid · three bosses · group mechanics'], race: ['THE RACE TRACK', 'Two laps, twelve gates — ride for the record'], town: ['EMBERHOLD', G.defense.phase === 'day' ? 'The Last City' : 'The night is upon us'], dark: ['THE DARK WORLD', 'Where gold buys power'], dungeon: [`DEPTH ${m.level}`, zone.name || 'The Depths'], region: [REGIONS[m.zone]?.name.toUpperCase() || '', REGIONS[m.zone]?.sub || ''], rift: [`EMBER RIFT ${m.rift?.k}`, (m.rift?.mods || []).map((k) => RIFT_MODS[k].name).join(' · ')] };
   if (prevKey || !settings.intro) ui.zoneBanner(...banners[m.type]);
   if (prevKey) sfx.portal();
   if (m.type === 'rift') setTimeout(() => ui.toast('Slay enemies to fill the rift — then face its Guardian', '#c77dff', `Beat ${Math.round(RIFT_TIME / 60)} minutes to raise your keystone`), 1200);
@@ -356,7 +359,7 @@ G.actions = {
   openChest(ch) { if (!ch.open) net.send({ t: 'chest', id: ch.id }); },
   applySettings, playIntro: () => { if (player) playIntro(); },
   respawn() {
-    player.dead = false; player.hp = player.stats.maxHp; player.invuln = 2; player.deadAnim = 0;
+    player.dead = false; player.downed = false; player.hp = player.stats.maxHp; player.invuln = 2; player.deadAnim = 0;
     player.teleport(G.zone.spawn.x, G.zone.spawn.z, G.zone);
     camRig.snap(player);
     ui.showDeath(false);
@@ -667,6 +670,7 @@ net.on('sector', (m) => { ui.toast(`${m.to ? FACTIONS[m.to].name : 'The wilds'} 
 net.on('war', (m) => { G.war = { ...m, end: performance.now() + m.dur * 1000 }; const [a, b] = m.sides; ui.toast(`Faction war! ${FACTIONS[a].name} vs ${FACTIONS[b].name}`, '#ff6a3a', 'Cut down one warband to hand the sector to the other — marked on your minimap'); sfx.horn(); });
 net.on('warLeft', (m) => { if (G.war) G.war.left = m.left; });
 net.on('warDone', (m) => { G.war = null; ui.bigBanner(`${FACTIONS[m.winner].name.toUpperCase()} PREVAIL`, m.flip ? 'The border moves on your map' : `${FACTIONS[m.loser].name} fall back`, 3500); });
+setupCoop({ net, ui, sfx, fx, getPlayer: () => player, travel: (k) => G.actions.travel(k) });
 // ---- pets + races ----
 net.on('petFound', (m) => { const P = PETS[m.k]; ui.bigBanner('NEW PET!', `${P.name} — ${P.desc}. Summon it at the Stables`, 4000); sfx.victory(); });
 net.on('raceGo', (m) => {
@@ -776,6 +780,7 @@ function handleInput() {
   if (input.actHit('help')) ui.togglePanel('help');
   if (input.actHit('quests')) ui.togglePanel('quests');
   if (input.actHit('social')) ui.togglePanel('social');
+  if (input.actHit('party')) ui.togglePanel('partyP');
   if (input.actHit('factions')) { ui.factionVendor = null; ui.togglePanel('factions'); }
   if (input.hit('Escape') || input.pad.pressed.has('menu')) {
     if (G.emoteWheel) ui.closeWheel();
@@ -815,6 +820,7 @@ function showOwnEmote(k) { ownBubble.textContent = EMOTES[k]; ownBubble.style.di
 function interactables() {
   const list = [...(G.zone.interactables || [])];
   for (const r of G.remotes.values()) if (!r.p.dead) list.push({ x: r.pos.x, z: r.pos.z, r: 3, label: () => `Trade with ${r.p.name}`, action: () => net.send({ t: 'tradeReq', to: r.id }) });
+  if (player && !player.dead) list.unshift(...reviveTargets());
   if (G.zone === town && player && !fishing.active && nearLake(player.pos.x, player.pos.z)) list.push({ x: player.pos.x, z: player.pos.z, r: 1, label: () => (G.defense.phase === 'day' ? 'Fish in the lake' : null), action: () => fishing.start(player) });
   return list;
 }
@@ -944,7 +950,7 @@ function frame(now) {
     for (const s of G.structures.values()) s.update(dt, camera);
     for (const h of G.hazardViews.values()) h.update(dt);
     updateLoot(dt);
-    zone.update(dt, G.time, player.pos); raceHud();
+    zone.update(dt, G.time, player.pos); raceHud(); coopFrame(dt, player);
     G.laneThreat = laneThreat();
     for (const [id, t] of killed) if (G.time - t > 10) killed.delete(id);
     if (ownBubble.style.display !== 'none') { const p = player.pos.clone(); p.y += 3.3; const v = p.project(camera); ownBubble.style.left = (v.x * 0.5 + 0.5) * innerWidth + 'px'; ownBubble.style.top = (-v.y * 0.5 + 0.5) * innerHeight + 'px'; }

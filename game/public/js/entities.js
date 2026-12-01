@@ -39,7 +39,7 @@ class HpBar {
   set(frac, camera) { this.fill.scale.x = Math.max(0.001, frac); this.g.quaternion.copy(camera.quaternion); }
 }
 
-const HEIGHT = { emberlord: 5.8, warden: 5, kingreborn: 5.6, sigil: 2.6, herald: 4.6, boss: 5.2, brute: 3, imp: 1.3, ogre: 4.8, matriarch: 3.6, spiderling: 1, goblin: 1.5, drake: 5, hollowking: 5.4, burrower: 1.3, bomber: 1.4, shieldbearer: 2.3 };
+const HEIGHT = { gatekeeper: 5.4, furnace: 5.8, matron: 5.2, emberlord: 5.8, warden: 5, kingreborn: 5.6, sigil: 2.6, herald: 4.6, boss: 5.2, brute: 3, imp: 1.3, ogre: 4.8, matriarch: 3.6, spiderling: 1, goblin: 1.5, drake: 5, hollowking: 5.4, burrower: 1.3, bomber: 1.4, shieldbearer: 2.3 };
 
 export class EnemyView {
   constructor(a) {

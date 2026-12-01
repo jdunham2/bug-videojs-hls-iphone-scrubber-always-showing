@@ -1,4 +1,6 @@
 // DOM user interface: HUD, minimap, inventory/shop/stash/trade, talents, emote wheel, settings, dialogs.
+import { ROLES } from '../shared/raid.js';
+import { renderPartyPanel } from './coopui.js';
 import { renderStable, renderRaceBoard } from './petui.js';
 import { FACTIONS, TERR_N, TERR_SPAN, cellLive, ownerOf, contested } from '../shared/factions.js';
 import { renderFactions } from './factionui.js';
@@ -134,7 +136,7 @@ class UI {
     const v = $('vignette'); v.style.boxShadow = 'inset 0 0 180px rgba(255,0,0,0.65)';
     clearTimeout(this._hf); this._hf = setTimeout(() => (v.style.boxShadow = 'inset 0 0 160px rgba(255,0,0,0)'), 120);
   }
-  showDeath(on) { $('death').classList.toggle('hidden', !on); }
+  showDeath(on, downed) { $('death').classList.toggle('hidden', !on); $('deathTitle').textContent = downed ? 'DOWNED' : 'YOU HAVE FALLEN'; $('deathRelease').classList.toggle('hidden', !downed); $('deathSub').textContent = downed ? `An ally can revive you · ${G.revivePool?.left ?? 0} party revives left` : ''; }
   perfect(text = 'PERFECT DODGE') {
     const el = $('perfect'); el.textContent = text; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
@@ -180,7 +182,7 @@ class UI {
       $('sk' + (i + 1)).classList.toggle('active', (s.hold && p.blocking) || (s.id === 'whirl' && p.kit.whirlT > 0));
     });
     cd('skDodge', p.rollCd, ROLL_CD); cd('skPot', Math.max(p.potCd, c.potions ? 0 : 1), 1);
-    if (p.dead) $('deathSub').textContent = `Rising again in ${Math.ceil(p.deadT)}…`;
+    if (p.dead) $('deathSub').textContent = p.downed ? `An ally can revive you · ${G.revivePool?.left ?? 0} party revives left · releasing in ${Math.ceil(p.deadT)}…` : `Rising again in ${Math.ceil(p.deadT)}…`;
     const tp = talentPoints(c.level) - spentPoints(c.talents);
     $('talentPip').textContent = tp > 0 ? `${tp} talent point${tp > 1 ? 's' : ''} — press ${keyName(G.input.bindings.talents)}` : '';
     // buffs
@@ -195,7 +197,8 @@ class UI {
     $('comboNum').textContent = p.comboCount > 1 ? `${p.comboCount} HIT COMBO` : '';
     // party
     const all = [{ name: pr.name, color: pr.color, hp: p.hp, maxHp: S.maxHp, level: c.level, zone: G.zoneKey, dead: p.dead, me: true, cls: p.cls }, ...G.party.values()];
-    const html = all.map((m) => `<div class="pf ${m.dead ? 'dead' : ''}" style="--c:${m.color}"><div class="n">${CLASSES[m.cls]?.skills ? `<i class="ci">${{ warden: '🛡️', emberblade: '🔥', hexcaller: '🔮', ranger: '🏹' }[m.cls]}</i>` : ''}${escapeHtml(m.name)}${m.me ? ' (you)' : ''}<span>Lv${m.level} · ${zoneName(m.zone)}</span></div><div class="t"><i style="width:${Math.max(0, (m.hp / m.maxHp) * 100)}%"></i></div></div>`).join('');
+    const roleIc = (m) => ROLES[G.roles?.[m.me ? G.myId : m.id]], lead = (m) => G.party.size && G.partyLeader === (m.me ? G.myId : m.id);
+    const html = all.map((m) => `<div class="pf ${m.dead ? 'dead' : ''}" style="--c:${m.color}"><div class="n"><i class="ci" title="${roleIc(m) && G.party.size ? roleIc(m).name : ''}">${roleIc(m) && G.party.size ? roleIc(m).icon : { warden: '🛡️', emberblade: '🔥', hexcaller: '🔮', ranger: '🏹' }[m.cls] || ''}</i>${lead(m) ? '♛' : ''}${escapeHtml(m.name)}${m.me ? ' (you)' : ''}<span>Lv${m.level} · ${zoneName(m.zone)}</span></div><div class="t"><i style="width:${Math.max(0, (m.hp / m.maxHp) * 100)}%"></i></div></div>`).join('');
     if (html !== this._party) { $('party').innerHTML = html; this._party = html; }
     // boss bar
     let boss = null;
@@ -315,7 +318,7 @@ class UI {
   }
 
   // ---------- panels ----------
-  get anyPanel() { return ['inventory', 'shop', 'help', 'talents', 'stash', 'trade', 'settings', 'smith', 'riftPanel', 'board', 'research', 'waypoint', 'quests', 'wardrobe', 'social', 'forge', 'factions', 'stable', 'raceBoardP'].some((id) => !$(id).classList.contains('hidden')); }
+  get anyPanel() { return ['inventory', 'shop', 'help', 'talents', 'stash', 'trade', 'settings', 'smith', 'riftPanel', 'board', 'research', 'waypoint', 'quests', 'wardrobe', 'social', 'forge', 'factions', 'stable', 'raceBoardP', 'partyP'].some((id) => !$(id).classList.contains('hidden')); }
   togglePanel(id) { if ($(id).classList.contains('hidden')) this.openPanel(id); else this.closePanel(id); }
   openPanel(id) {
     $(id).classList.remove('hidden'); setTimeout(() => translateDOM($(id)), 0);
@@ -330,6 +333,7 @@ class UI {
     if (id === 'riftPanel') { this.renderRiftPanel(); renderTrial(this, null); G.net.send({ t: 'trialBoard' }); }
     if (id === 'forge') renderForge(this);
     if (id === 'stable') renderStable(this);
+    if (id === 'partyP') renderPartyPanel();
     if (id === 'raceBoardP') { renderRaceBoard(G.raceBoard || []); G.net.send({ t: 'raceBoard' }); }
     if (id === 'factions') { renderFactions(this); G.net.send({ t: 'factions' }); }
     if (id === 'research') this.renderResearch();

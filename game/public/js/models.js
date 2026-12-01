@@ -384,6 +384,12 @@ export function buildEnemy(type) {
       rig.baseEmissive = rig.mats.map((x) => x.emissive.clone());
       return rig;
     }
+    case 'gatekeeper': { const r = buildHumanoid({ scale: 2.4, bulk: 1.7, skin: '#2a1a14', cloth: '#1a0a06', armor: '#6a3a1a', eyes: '#ffb030', horns: true, hornColor: '#ff8a2a', weapon: 'hammer', offhand: 'towershield', chestPlate: true, noHair: true, pauldrons: true, cape: '#5a1004' }); r.P.helm.visible = true; return r; }
+    case 'furnace': { const r = buildHumanoid({ scale: 2.6, bulk: 1.9, skin: '#3a2a24', cloth: '#2a1a14', armor: '#8a6a4a', eyes: '#ff5a10', weapon: 'club', chestPlate: true, noHair: true, pauldrons: true });
+      const core = std('#ffd36a', { emissive: '#ff6a10', ei: 3 }); r.mats.push(core); const orb = mesh(sphere(0.32, 14, 10), core, 0, 0.35, 0.3, r.P.spine); r.P.core = orb;
+      for (const s of [-1, 1]) mesh(cyl(0.12, 0.16, 0.9, 8), std('#4a3a30', { metal: 0.6 }), 0.32 * s, 1.1, -0.2, r.P.spine); r.baseEmissive = r.mats.map((x) => x.emissive.clone()); return r; }
+    case 'matron': { const r = buildHumanoid({ scale: 2.3, bulk: 1.1, legs: 'robe', head: 'hood', skin: '#4a2a2a', cloth: '#3a0a14', armor: '#6a1a2a', eyes: '#ff3a6a', crown: true, weapon: 'staff', cape: '#2a0410', pauldrons: true });
+      const ash = std('#ffb0c0', { emissive: '#ff2a4a', ei: 2.2 }); r.mats.push(ash); for (let i = 0; i < 5; i++) mesh(sphere(0.07, 8, 6), ash, Math.cos(i * 1.25) * 0.45, 1.25, Math.sin(i * 1.25) * 0.45, r.P.spine); r.baseEmissive = r.mats.map((x) => x.emissive.clone()); return r; }
     case 'emberlord': {
       const rig = buildHumanoid({ scale: 2.5, bulk: 1.4, skin: '#3a1a10', cloth: '#2a0804', armor: '#5a2a1a', eyes: '#ffd34d', crown: true, weapon: 'sword', offhand: 'towershield', cape: '#8a1a04', chestPlate: true, pauldrons: true, horns: true, hornColor: '#1a0a06', noHair: true });
       const lava = std('#ffb03a', { emissive: '#ff5a10', ei: 2.6 }); rig.mats.push(lava);
