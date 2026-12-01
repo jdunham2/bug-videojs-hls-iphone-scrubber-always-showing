@@ -15,6 +15,7 @@ import { createFactions } from './factions.js';
 import { createStable } from './stable.js';
 import { createParty } from './party.js';
 import { createCreator } from './creator.js';
+import { createAchievements } from './achieve.js';
 import { MAX_PARTY, LOOT_RULES, RAID_LEVEL } from '../public/shared/raid.js';
 import { PET_PICKUP, STABLE, RACE_START, CHECKPOINTS, PETS } from '../public/shared/pets.js';
 const await_pets = () => PETS;
@@ -52,6 +53,7 @@ const factions = createFactions({ db, send, online, P });
 const stable = createStable({ db, send });
 const party = createParty({ send, P });
 const creator = createCreator({ db });
+const ach = createAchievements({ db, send });
 const social = createSocial({ db, online, send, P, where, onBounty: (p, kind) => factions.bountyRep(p, kind) });
 const reports = [], clientErrors = [];
 const acLog = []; const started = Date.now();
@@ -78,6 +80,8 @@ class Room {
   get stable() { return stable; }
   get party() { return party; }
   get creator() { return creator; }
+  get ach() { return ach; }
+  stat(p, key, n = 1) { ach.stat(p, key, n); }
   enterCustom(p, code) {
     const d = creator.get(code); if (!d) { send(p.ws, { t: 'notice', text: 'No dungeon has that code.', color: '#ff9a7a' }); return; }
     let zone = this.currentCustom && this.zones.get(this.currentCustom);
@@ -90,12 +94,12 @@ class Room {
   reward(p, gold, xp, x, z, big = false) {
     const st = P.statsOf(p);
     const g = Math.max(1, Math.round(gold * (1 + st.goldFind) * (1 + 0.1 * Math.min(4, p.style || 0))));
-    p.prof.gold += g;
+    p.prof.gold += g; ach.stat(p, 'goldEarned', g);
     send(p.ws, { t: 'reward', gold: g, xp: Math.round(xp), x: r2(x), z: r2(z), big });
     P.addXp(p, Math.round(xp), (m) => { send(p.ws, m); this.broadcast({ t: 'plevel', id: p.id, level: p.char.level }); });
     p.dirty = true;
   }
-  giveLoot(p, level, opts, x, z) { this.dropFor(p, P.generateLoot(p, level, opts), x, z); }
+  giveLoot(p, level, opts, x, z) { const it = P.generateLoot(p, level, opts); if (it.rarity >= 4) ach.stat(p, 'legendaries'); this.dropFor(p, it, x, z); }
   dropFor(p, item, x, z, zoneKey = p.zone) {
     p.loot.set(item.id, { item, x, z, zone: zoneKey });
     if (p.loot.size > 60) p.loot.delete(p.loot.keys().next().value);
@@ -180,7 +184,7 @@ class Room {
       for (let i = 0; i < 2; i++) this.giveLoot(p, zone.level, { minRarity: 3, luck: 3 }, guardian.x + i * 1.5, guardian.z);
       if (Math.random() < 0.5 + zone.k * 0.03) this.giveLoot(p, zone.level, { rarity: 4 }, guardian.x - 1.5, guardian.z);
       p.prof.riftMax = Math.max(p.prof.riftMax || 1, zone.k + bump);
-      this.questEvent(p, 'rift'); this.bounty(p, 'rift', 1, { k: zone.k }); this.marks(p, 6 * zone.k);
+      this.questEvent(p, 'rift'); this.bounty(p, 'rift', 1, { k: zone.k }); this.marks(p, 6 * zone.k); ach.stat(p, 'rifts');
       if (ok) social.guildRift(p, zone.k, Math.round(time * 10) / 10);
       if (ok) {
         const list = (S[p.cls] ||= []);
@@ -269,6 +273,7 @@ class Room {
   tick() {
     this.tickN++;
     party.tickRevives(this); party.tickRolls(this); if (this.tickN % 20 === 0) party.tickAuras(this);
+    if (this.tickN % 100 === 0) for (const p of this.players.values()) ach.check(p);
     this.defense.tick(DT);
     if (this.ready) { this.ready.t -= DT; if (this.ready.t <= 0) { this.ready = null; this.broadcast({ t: 'readyCancel', text: 'Ready check timed out.' }); } }
     for (const [key, z] of this.zones) {
@@ -383,11 +388,13 @@ function attach(ws) {
     if (SOCIAL_T.has(m.t)) { const r = social.handle(p, m, { atStash: p.zone === 'town' && near(p, TOWN.stash, 6), atBoard: p.zone === 'town' && near(p, TOWN.board, 7), level: room.level }); if (typeof r === 'string') notice(r); return; }
     switch (m.t) {
       case 'factions': send(p.ws, factions.view(p)); break;
-      case 'dgSave': { const r = creator.save(p, m.layout); send(p.ws, r.error ? { t: 'dgError', text: r.error, errors: r.errors } : { t: 'dgSaved', code: r.code, updated: !!r.updated }); break; }
+      case 'achievements': ach.check(p); send(p.ws, ach.view(p)); break;
+      case 'tutorialDone': if (!p.prof.tutorialDone) { p.prof.tutorialDone = Date.now(); p.dirty = true; ach.check(p); } break;
+      case 'dgSave': { const r = creator.save(p, m.layout); if (r.code && !r.updated) ach.stat(p, 'dgPublished'); send(p.ws, r.error ? { t: 'dgError', text: r.error, errors: r.errors } : { t: 'dgSaved', code: r.code, updated: !!r.updated }); break; }
       case 'dgList': send(p.ws, { t: 'dgList', sort: m.sort, list: creator.list(m.sort, p) }); break;
       case 'dgGet': { const d = creator.get(m.code); send(p.ws, d ? { t: 'dgLayout', code: d.code, layout: d.layout, info: creator.summary(d), mine: d.token === p.token, myRating: d.ratings[p.token] || 0 } : { t: 'dgError', text: 'No dungeon has that code.' }); break; }
       case 'dgPlay': if (p.zone === 'town' || p.zone.startsWith('custom:')) room.enterCustom(p, m.code); else notice('Start custom dungeons from Emberhold.'); break;
-      case 'dgRate': { const err = creator.rate(p, m.code, m.stars); if (err) notice(err); else send(p.ws, { t: 'notice', text: 'Thanks for rating!', color: '#ffd34d' }); break; }
+      case 'dgRate': { const err = creator.rate(p, m.code, m.stars); if (err) notice(err); else { ach.stat(p, 'dgRated'); send(p.ws, { t: 'notice', text: 'Thanks for rating!', color: '#ffd34d' }); } break; }
       case 'role': { const err = party.setRole(room, p, m.role); if (err) notice(err); break; }
       case 'lootRule': { const err = party.setLootRule(room, p, m.rule); if (err) notice(err); break; }
       case 'lootVote': party.vote(room, p, m.id, m.v); break;
@@ -533,7 +540,7 @@ function attach(ws) {
         if (since < MIN_REEL || since > 40 || !nearLake(p.x, p.z)) { send(ws, { t: 'fishLost', text: 'The line snapped!' }); break; }
         const F = FISH[f.k], pf = (p.prof.fish ||= {});
         pf[f.k] = (pf[f.k] || 0) + 1;
-        room.reward(p, F.gold, 10 + F.gold * 0.5, p.x, p.z, true); room.bounty(p, 'fish'); stable.roll(p, 'fish');
+        room.reward(p, F.gold, 10 + F.gold * 0.5, p.x, p.z, true); room.bounty(p, 'fish'); stable.roll(p, 'fish'); ach.stat(p, 'fish');
         let gem = null; if (F.gem) gem = P.dropGem(p, room.level + 4);
         send(ws, { t: 'fishCaught', k: f.k, n: pf[f.k], gem });
         p.dirty = true;

@@ -56,6 +56,7 @@ export function createStable({ db, send, now = () => Date.now() }) {
     const best = !prev || ms < prev.ms;
     if (best) { if (prev) B.splice(B.indexOf(prev), 1); B.push({ name, cls: p.cls, ms, at: now() }); B.sort((a, b) => a.ms - b.ms); B.length = Math.min(B.length, 20); db.touch(); }
     const rank = B.findIndex((r) => r.name === name) + 1;
+    zone.room.stat?.(p, 'races'); zone.room.ach?.best(p, 'raceBest', ms);
     zone.broadcast({ t: 'raceDone', id: p.id, name, ms, time: fmtRace(ms), best, rank });
     send(p.ws, { t: 'raceBoard', board: B.slice(0, 10) });
     return ms;

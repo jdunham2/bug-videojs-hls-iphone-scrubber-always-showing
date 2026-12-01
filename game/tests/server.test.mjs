@@ -798,3 +798,28 @@ test('creator tools: validated custom dungeons (solvable + fair), share codes, f
   b.send({ t: 'dgList', sort: 'top' }); await wait(30); const row = b.last.dgList.list.find((r) => r.code === code);
   assert.equal(row.rating, 4); assert.equal(row.plays, 1); assert.equal(row.clears, 1);
 });
+
+test('achievements: 40+ goals, only server-side events advance them, rewards paid once', { timeout: 30000 }, async () => {
+  const { ACH_KEYS, ACH_REWARD } = await import('../public/shared/achievements.js');
+  assert.ok(ACH_KEYS.length >= 40, `${ACH_KEYS.length} achievements`);
+  const game = G(), c = client(game); await wait(20);
+  const room = game.rooms.get(c.room), p = [...room.players.values()][0];
+  // clients cannot claim progress: unknown message types are ignored
+  c.send({ t: 'achievement', id: 'raider' }); c.send({ t: 'stat', key: 'raids', n: 99 }); await wait(30);
+  assert.ok(!p.prof.achievements?.raider && !(p.prof.stats?.raids));
+  const gold0 = p.prof.gold;
+  c.send({ t: 'zone', to: 'marsh' }); await wait(60);
+  const z = room.zones.get('marsh'); z.eventT = 1e9; z.warT = 1e9;
+  const e = z.spawn('skeleton', 1, 1); z.damageEnemy(e, 1e6, p.id, false); await wait(40);
+  assert.equal(c.last.achievement.id, 'first_blood'); assert.ok(p.prof.gold >= gold0 + ACH_REWARD.gold);
+  const n1 = c.count('achievement');
+  const e2 = z.spawn('skeleton', 1, 1); z.damageEnemy(e2, 1e6, p.id, false); await wait(40);
+  assert.equal(c.msgs.filter((m) => m.t === 'achievement' && m.id === 'first_blood').length, 1, 'awarded once');
+  // derived goals are picked up by the periodic check
+  p.char.level = 10; room.ach.check(p); await wait(20); assert.ok(p.prof.achievements.level10);
+  c.send({ t: 'tutorialDone' }); await wait(30); assert.ok(p.prof.achievements.first_steps);
+  // the boss kill counter also feeds Boss Breaker progress
+  for (let i = 0; i < 10; i++) { const b = z.spawn('colossus', 2, 2); b.introT = 0; b.introDone = true; z.damageEnemy(b, 1e9, p.id, false); }
+  await wait(40); assert.ok(p.prof.achievements.boss_breaker); assert.equal(p.prof.stats.bosses, 10);
+  c.send({ t: 'achievements' }); await wait(30); assert.ok(Object.keys(c.last.achievements.done).length >= 4 && c.count('achievement') > n1);
+});

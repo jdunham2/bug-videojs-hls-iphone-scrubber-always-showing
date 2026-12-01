@@ -47,7 +47,7 @@ export function createParty({ send, P, now = () => Date.now() }) {
       const pl = pool(room); if (pl.left <= 0) { reviveCancel(room, p, 'pool'); continue; }
       pl.left--; p.reviving = null;
       tgt.dead = false; tgt.mvGrace = now() + 1500;
-      send(tgt.ws, { t: 'revived', by: p.prof.name, hp: 0.4 });
+      send(tgt.ws, { t: 'revived', by: p.prof.name, hp: 0.4 }); room.stat?.(p, 'revives');
       room.broadcast({ t: 'reviveDone', by: p.id, id: tgt.id, name: tgt.prof.name, byName: p.prof.name });
       room.broadcast({ t: 'revivePool', ...pl });
     }

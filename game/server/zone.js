@@ -905,6 +905,7 @@ export class Zone {
     if (e.raidBoss !== undefined) raidKill(this, e);
     if (def.boss || e.affix) for (const p of this.players()) this.room.stable.roll(p, def.boss ? 'boss' : 'elite');
     if (this.region) for (const p of this.players()) this.room.factions.killRep(p, this);
+    for (const p of this.players()) { const st = this.room.stat.bind(this.room); st(p, 'kills'); if (e.affix) st(p, 'elites'); if (def.boss) { st(p, 'bosses'); if (this.diff) st(p, 'nightmareBosses'); } if (def.flee) st(p, 'goblins'); }
     for (const p of this.players()) {
       this.room.bounty(p, 'kill', 1, { zone: bz });
       if (e.affix) this.room.bounty(p, 'elite');
@@ -933,10 +934,10 @@ export class Zone {
       if (e.type === 'emberlord') { for (let k = 0; k < 3; k++) this.room.giveLoot(p, e.level + 3, { rarity: 4 }, e.x + (k - 1) * 1.5, e.z); }
     }
     if (e.type === 'emberlord') this.broadcast({ t: 'actComplete', act: 4, x: r2(e.x), z: r2(e.z) });
-    if (def.boss && this.custom && !this.cleared) { this.cleared = true; for (const p of this.players()) this.room.creator.cleared(p, this.customCode); this.broadcast({ t: 'customCleared', code: this.customCode, author: this.room.creator.get(this.customCode)?.author, x: r2(e.x), z: r2(e.z) }); return; }
-    if (def.boss && this.heart && !this.cleared) { this.cleared = true; this.broadcast({ t: 'heartCleared', x: r2(e.x), z: r2(e.z) }); return; }
+    if (def.boss && this.custom && !this.cleared) { this.cleared = true; for (const p of this.players()) { this.room.creator.cleared(p, this.customCode); this.room.stat(p, 'customClears'); } this.broadcast({ t: 'customCleared', code: this.customCode, author: this.room.creator.get(this.customCode)?.author, x: r2(e.x), z: r2(e.z) }); return; }
+    if (def.boss && this.heart && !this.cleared) { this.cleared = true; for (const p of this.players()) this.room.stat(p, 'hearts'); this.broadcast({ t: 'heartCleared', x: r2(e.x), z: r2(e.z) }); return; }
     if (def.boss && this.type === 'dungeon' && !this.cleared) {
-      this.cleared = true;
+      this.cleared = true; for (const p of this.players()) this.room.stat(p, 'dungeons');
       for (const o of [...this.enemies.values()]) this.remove(o);
       this.room.level = Math.max(this.room.level, this.level + 1);
       this.room.currentDungeon = null;
@@ -995,7 +996,7 @@ export class Zone {
     for (const p of this.players()) if (dist(p, ev) < 60) {
       this.room.reward(p, 80 * this.lvl, 150 * this.lvl, ev.x, ev.z, true);
       this.room.giveLoot(p, this.lvl, { minRarity: 2, luck: 2 }, ev.x + rng.range(-2, 2), ev.z + rng.range(-2, 2));
-      this.room.questEvent(p, 'event'); this.room.bounty(p, 'event');
+      this.room.questEvent(p, 'event'); this.room.bounty(p, 'event'); this.room.stat(p, 'events');
     }
   }
   summonColossus(p) {

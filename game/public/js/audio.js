@@ -14,6 +14,18 @@ class Sequencer {
   constructor(audio, theme, bus) {
     this.a = audio; this.T = THEMES[theme]; this.name = theme; this.bus = bus;
     this.step = 0; this.next = audio.ctx.currentTime + 0.1; this.alive = true;
+    // stems: every layer plays into one of three gains that follow combat intensity
+    this.stems = {};
+    for (const k of ['base', 'perc', 'lead']) { const g = audio.ctx.createGain(); g.gain.value = k === 'base' ? 1 : 0; g.connect(bus); this.stems[k] = g; }
+    this.mix(audio.intensity || 0, true);
+  }
+  /** intensity 0 (exploring) .. 1 (boss fight): percussion swells in first, then the lead (brass + ostinato) */
+  mix(v, now = false) {
+    const t = this.a.ctx.currentTime, tc = now ? 0.01 : 0.9, own = this.T.layers;
+    const percBase = own.kick || own.snare || own.heart ? 0.55 : 0, leadBase = own.brass || own.ostinato ? 0.5 : 0;
+    this.stems.base.gain.setTargetAtTime(1 - v * 0.25, t, tc);
+    this.stems.perc.gain.setTargetAtTime(Math.min(1, percBase + v * 0.9), t, tc);
+    this.stems.lead.gain.setTargetAtTime(Math.min(1, leadBase + Math.max(0, (v - 0.35) / 0.65)), t, tc);
   }
   chordAt(bar) {
     const T = this.T, deg = T.prog[bar % T.prog.length];
@@ -23,21 +35,23 @@ class Sequencer {
     const T = this.T, spb = 60 / T.bpm / 4; // 16th note
     while (this.next < until) {
       const s = this.step, t = this.next, bar = Math.floor(s / 16), b = s % 16, L = T.layers, ch = this.chordAt(bar);
-      const A = this.a, out = this.bus;
+      const A = this.a, out = this.stems.base, perc = this.stems.perc, lead = this.stems.lead;
+      // combat stems for calm themes: drums + a driving ostinato that only sound when the mix brings them up
+      const cK = L.kick || 0.24, cH = L.hat || 0.035, cO = L.ostinato || 0.05;
       if (L.pad && b === 0) A.pad(ch.map((n) => NOTE(n + 12)), spb * 16, L.pad, t, out);
       if (L.choir && b === 0) A.choir(ch.map((n) => NOTE(n + 12)), spb * 16, L.choir, t, out);
       if (L.drone && b === 0 && bar % 2 === 0) A.drone(NOTE(T.root - 12), spb * 32, L.drone, t, out);
       if (L.bass && (b === 0 || b === 10)) A.bass(NOTE(ch[0] - 12), spb * (b === 0 ? 8 : 4), L.bass, t, out);
-      if (L.ostinato && b % 2 === 0) A.bass(NOTE(ch[(b / 2) % 4 === 3 ? 2 : 0] - 12 + (b % 8 === 4 ? 12 : 0)), spb * 1.6, L.ostinato, t, out, 1400);
+      if (b % 2 === 0 && (L.ostinato || A.intensity > 0.3)) A.bass(NOTE(ch[(b / 2) % 4 === 3 ? 2 : 0] - 12 + (b % 8 === 4 ? 12 : 0)), spb * 1.6, cO, t, lead, 1400);
       if (L.arp && b % 2 === 0) { const deg = T.arp[(b / 2) % T.arp.length] + T.prog[bar % T.prog.length]; A.pluck(NOTE(T.root + 24 + T.scale[deg % 7] + 12 * Math.floor(deg / 7)), spb * 3, L.arp, t, out); }
       if (L.pluck && Math.random() < (b % 4 === 0 ? 0.45 : 0.08)) A.pluck(NOTE(ch[Math.floor(Math.random() * 3)] + 24), spb * 6, L.pluck, t, out);
       if (L.bell && b === 8 && Math.random() < 0.6) A.bell(NOTE(ch[2] + 24), 2.5, L.bell, t, out);
-      if (L.brass && (b === 0 || (b === 6 && bar % 2 === 1))) A.brass(ch.map((n) => NOTE(n)), spb * 3, L.brass, t, out);
-      if (L.kick && (b === 0 || b === 8 || (T.bpm > 100 && b === 11))) A.kick(L.kick, t, out);
-      if (L.snare && (b === 4 || b === 12)) A.snare(L.snare, t, out);
-      if (L.hat && b % 2 === 1) A.hat(L.hat, t, out);
-      if (L.tom && (b === 14 || b === 15 || (bar % 4 === 3 && b >= 12))) A.tom(L.tom, t, out, b);
-      if (L.heart && (b === 0 || b === 3)) A.kick(L.heart * (b === 0 ? 1 : 0.6), t, out, 70);
+      if ((L.brass || A.intensity > 0.6) && (b === 0 || (b === 6 && bar % 2 === 1))) A.brass(ch.map((n) => NOTE(n)), spb * 3, L.brass || 0.05, t, lead);
+      if ((L.kick || A.intensity > 0.15) && (b === 0 || b === 8 || ((T.bpm > 100 || A.intensity > 0.7) && b === 11))) A.kick(cK, t, perc);
+      if ((L.snare || A.intensity > 0.45) && (b === 4 || b === 12)) A.snare(L.snare || 0.12, t, perc);
+      if ((L.hat || A.intensity > 0.25) && b % 2 === 1) A.hat(cH, t, perc);
+      if ((L.tom || A.intensity > 0.8) && (b === 14 || b === 15 || (bar % 4 === 3 && b >= 12))) A.tom(L.tom || 0.18, t, perc, b);
+      if (L.heart && (b === 0 || b === 3)) A.kick(L.heart * (b === 0 ? 1 : 0.6), t, perc, 70);
       this.step++; this.next += spb;
     }
   }
@@ -74,6 +88,8 @@ class Sfx {
   }
 
   // ---- music ----
+  /** combat intensity 0..1 drives the stem mix of whatever theme is playing */
+  setIntensity(v) { v = Math.max(0, Math.min(1, v)); if (Math.abs(v - (this.intensity || 0)) < 0.04) return; this.intensity = v; for (const s of this.seqs || []) s.mix(v); }
   music(theme) {
     if (!this.ok || this.curTheme === theme) return;
     this.curTheme = theme;

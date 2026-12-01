@@ -1,4 +1,5 @@
 // Emberfall client entry: renderer, post-processing, zones, networking glue, cinematics, music, game loop.
+import { Tutorial, renderAchievements } from './onboarding.js';
 import { Architect, ratePrompt } from './editor.js';
 import { setupCoop, coopFrame, reviveTargets } from './coopui.js';
 import { RaidZone } from './zones/raid.js';
@@ -238,6 +239,16 @@ function clearEntities() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let zoneQueue = Promise.resolve();
 
+/** 0 exploring … 1 boss fight: nearby aggressive enemies, recent hits and bosses push the music's combat stems up */
+let intensityS = 0;
+function combatIntensity() {
+  if (!player || !G.zone) return 0;
+  let n = 0, boss = false;
+  for (const e of G.enemies.values()) { if (e.dead) continue; const d = e.pos.distanceTo(player.pos); if (d < 22) { n += e.affix ? 2 : 1; if (e.boss) boss = true; } }
+  const raw = boss ? 1 : Math.min(0.85, n * 0.09 + (player.combatT < 3 ? 0.25 : 0) + (player.hp < player.stats.maxHp * 0.35 ? 0.15 : 0));
+  intensityS += (raw - intensityS) * (raw > intensityS ? 0.6 : 0.15);
+  return intensityS;
+}
 function musicFor() {
   if (!G.zone) return 'town';
   if (G.rift && !G.rift.done) return G.rift.guardian ? 'boss' : 'night';
@@ -674,6 +685,15 @@ net.on('war', (m) => { G.war = { ...m, end: performance.now() + m.dur * 1000 }; 
 net.on('warLeft', (m) => { if (G.war) G.war.left = m.left; });
 net.on('warDone', (m) => { G.war = null; ui.bigBanner(`${FACTIONS[m.winner].name.toUpperCase()} PREVAIL`, m.flip ? 'The border moves on your map' : `${FACTIONS[m.loser].name} fall back`, 3500); });
 setupCoop({ net, ui, sfx, fx, getPlayer: () => player, travel: (k) => G.actions.travel(k) });
+// ---- 1.0: installable PWA (service worker + install prompt); skipped for the static Artifact build ----
+if ('serviceWorker' in navigator && !window.EMBERFALL_OFFLINE && location.protocol !== 'file:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; document.getElementById('installBtn')?.classList.remove('hidden'); });
+document.getElementById('installBtn')?.addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => null); installEvt = null; document.getElementById('installBtn').classList.add('hidden'); });
+// ---- 1.0: tutorial + achievements ----
+const tutorial = new Tutorial();
+net.on('achievement', (m) => { ui.toast(`${m.icon} Achievement unlocked: ${m.name}`, '#ffd34d', m.desc); sfx.victory?.(); if (!document.getElementById('achP').classList.contains('hidden')) setTimeout(renderAchievements, 50); });
+net.on('achievements', (m) => { if (G.prof) { G.prof.achievements = m.done; G.prof.stats = m.stats; } if (!document.getElementById('achP').classList.contains('hidden')) renderAchievements(); });
 // ---- creator tools ----
 const architect = new Architect(ui);
 net.on('dgSaved', (m) => architect.onSaved(m));
@@ -770,7 +790,11 @@ document.getElementById('playBtn').onclick = async () => {
   ui.lobbyMsg('Connecting…');
   document.getElementById('playBtn').disabled = true;
   try {
-    await net.connect();
+    try { await net.connect(); } catch (e) {
+      // no server (offline, installed app, or the host is down): fall back to solo play with the in-page simulation
+      ui.lobbyMsg('No connection — starting offline solo play…');
+      await net.connectLocal();
+    }
     net.send({ t: 'hello', token: getToken(), name: v.name, color: v.color, room: v.room, cls: v.cls, public: document.getElementById('publicParty').checked });
   } catch (e) {
     ui.lobbyMsg(e.message + ' Start it with: npm start');
@@ -791,6 +815,7 @@ function handleInput() {
   if (input.actHit('quests')) ui.togglePanel('quests');
   if (input.actHit('social')) ui.togglePanel('social');
   if (input.actHit('party')) ui.togglePanel('partyP');
+  if (input.actHit('achievements')) ui.togglePanel('achP');
   if (input.actHit('factions')) { ui.factionVendor = null; ui.togglePanel('factions'); }
   if (input.hit('Escape') || input.pad.pressed.has('menu')) {
     if (G.emoteWheel) ui.closeWheel();
@@ -961,6 +986,7 @@ function frame(now) {
     for (const h of G.hazardViews.values()) h.update(dt);
     updateLoot(dt);
     zone.update(dt, G.time, player.pos); raceHud(); coopFrame(dt, player);
+    if (G.inGame && G.prof) { tutorial.maybeStart(); tutorial.update(dt, player); }
     G.laneThreat = laneThreat();
     for (const [id, t] of killed) if (G.time - t > 10) killed.delete(id);
     if (ownBubble.style.display !== 'none') { const p = player.pos.clone(); p.y += 3.3; const v = p.project(camera); ownBubble.style.left = (v.x * 0.5 + 0.5) * innerWidth + 'px'; ownBubble.style.top = (-v.y * 0.5 + 0.5) * innerHeight + 'px'; }
@@ -971,7 +997,7 @@ function frame(now) {
       net.send({ t: 'state', seq, mount: !!player.mounted, x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), ry: +(player.ry + (player.kit.whirlT > 0 ? 0 : 0)).toFixed(2), anim: player.anim, hp: Math.ceil(player.hp), maxHp: player.stats.maxHp, dead: player.dead, gear: gearOf(player.char), style: player.rank, spirit: player.kit.spirits.length, emote: player.emote, block: player.blocking });
     }
     musicT -= realDt;
-    if (musicT <= 0) { musicT = 0.5; sfx.music(musicFor()); }
+    if (musicT <= 0) { musicT = 0.5; sfx.music(musicFor()); sfx.setIntensity?.(combatIntensity()); }
     ui.updateHUD();
     ui.updateMarks(camera);
     ui.drawMinimap(zone, player, camRig.yaw);

@@ -98,7 +98,7 @@ export function createFactions({ db, send, online, P }) {
     for (const p of zone.players()) {
       if (Math.hypot(p.x - war.x, p.z - war.z) > 60) continue;
       const helped = (war.helped?.[p.id]) || null; // the side whose enemies this hero cut down
-      if (helped === winner) { rep(p, winner, REP.war); rep(p, loser, -REP.war / 3); zone.room.reward(p, 120 * zone.lvl, 220 * zone.lvl, war.x, war.z, true); zone.room.giveLoot(p, zone.lvl, { minRarity: 2, luck: 2 }, war.x, war.z); }
+      if (helped === winner) { zone.room.stat?.(p, 'wars'); rep(p, winner, REP.war); rep(p, loser, -REP.war / 3); zone.room.reward(p, 120 * zone.lvl, 220 * zone.lvl, war.x, war.z, true); zone.room.giveLoot(p, zone.lvl, { minRarity: 2, luck: 2 }, war.x, war.z); }
       else if (helped) rep(p, helped, REP.war / 4);
     }
   }

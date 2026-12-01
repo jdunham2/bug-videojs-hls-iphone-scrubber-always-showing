@@ -85,7 +85,7 @@ export function raidKill(zone, e) {
   if (R.stage >= RAID_BOSSES.length) {
     R.done = true;
     zone.broadcast({ t: 'raidCleared', x: r2(e.x), z: r2(e.z) });
-    for (const p of zone.players()) { zone.room.reward(p, 1500 * zone.lvl / 10, 4000, e.x, e.z, true); zone.room.marks(p, 25); p.prof.raids = (p.prof.raids || 0) + 1; p.dirty = true; }
+    for (const p of zone.players()) { zone.room.reward(p, 1500 * zone.lvl / 10, 4000, e.x, e.z, true); zone.room.marks(p, 25); p.prof.raids = (p.prof.raids || 0) + 1; p.dirty = true; zone.room.stat(p, 'raids'); }
     return;
   }
   setTimeout(() => { if (zone.raidState === R && zone.room.zones.get(zone.key) === zone) spawnBoss(zone, R.stage); }, 3000);

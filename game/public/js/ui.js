@@ -1,4 +1,5 @@
 // DOM user interface: HUD, minimap, inventory/shop/stash/trade, talents, emote wheel, settings, dialogs.
+import { renderAchievements } from './onboarding.js';
 import { ROLES } from '../shared/raid.js';
 import { renderPartyPanel } from './coopui.js';
 import { renderStable, renderRaceBoard } from './petui.js';
@@ -318,7 +319,7 @@ class UI {
   }
 
   // ---------- panels ----------
-  get anyPanel() { return ['inventory', 'shop', 'help', 'talents', 'stash', 'trade', 'settings', 'smith', 'riftPanel', 'board', 'research', 'waypoint', 'quests', 'wardrobe', 'social', 'forge', 'factions', 'stable', 'raceBoardP', 'partyP', 'architect'].some((id) => !$(id).classList.contains('hidden')); }
+  get anyPanel() { return ['inventory', 'shop', 'help', 'talents', 'stash', 'trade', 'settings', 'smith', 'riftPanel', 'board', 'research', 'waypoint', 'quests', 'wardrobe', 'social', 'forge', 'factions', 'stable', 'raceBoardP', 'partyP', 'architect', 'achP'].some((id) => !$(id).classList.contains('hidden')); }
   togglePanel(id) { if ($(id).classList.contains('hidden')) this.openPanel(id); else this.closePanel(id); }
   openPanel(id) {
     $(id).classList.remove('hidden'); setTimeout(() => translateDOM($(id)), 0);
@@ -334,6 +335,7 @@ class UI {
     if (id === 'forge') renderForge(this);
     if (id === 'stable') renderStable(this);
     if (id === 'partyP') renderPartyPanel();
+    if (id === 'achP') { renderAchievements(); G.net.send({ t: 'achievements' }); }
     if (id === 'raceBoardP') { renderRaceBoard(G.raceBoard || []); G.net.send({ t: 'raceBoard' }); }
     if (id === 'factions') { renderFactions(this); G.net.send({ t: 'factions' }); }
     if (id === 'research') this.renderResearch();

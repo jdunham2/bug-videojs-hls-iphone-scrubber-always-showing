@@ -14,7 +14,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, 'public');
 const THREE_DIR = path.join(__dirname, 'node_modules', 'three');
 const PORT = process.env.PORT || 3000;
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const VERSION = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url))).version + '-' + Math.floor(Date.now() / 1000);
+const BROWSER_SERVER = new Set(['game.js', 'zone.js', 'defense.js', 'profile.js', 'social.js', 'crowd.js', 'saves.js', 'factions.js', 'stable.js', 'party.js', 'raid.js', 'creator.js', 'achieve.js']);
+const MIME = { '.webmanifest': 'application/manifest+json', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const db = process.env.EMBERFALL_SQLITE ? new SqliteDB(process.env.EMBERFALL_SQLITE === '1' ? path.join(__dirname, 'data', 'emberfall.db') : process.env.EMBERFALL_SQLITE) : new DB(process.env.EMBERFALL_DB || path.join(__dirname, 'data', 'profiles.json'));
 let game;
 const PUBLIC_URL = () => process.env.EMBERFALL_PUBLIC_URL || `http://localhost:${PORT}`;
@@ -69,6 +71,22 @@ const server = http.createServer((req, res) => {
     const prof = TOKEN_RE.test(token) ? db.get(token) : null;
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify(prof ? { name: prof.name, color: prof.color, gold: prof.gold, chars: Object.fromEntries(Object.entries(prof.chars).map(([k, c]) => [k, { level: c.level }])) } : null));
+  }
+  // the PWA's precache list: the whole app shell, the browser-safe simulation and the Three.js files the game imports
+  if (url === '/precache.json') {
+    const walk = (d, pre) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (e.name === 'admin' ? [] : walk(path.join(d, e.name), pre + e.name + '/')) : [pre + e.name]);
+    const list = ['/', ...walk(PUBLIC, '/').filter((f) => !f.endsWith('index.html') || f === '/index.html'), ...[...BROWSER_SERVER].map((f) => '/server/' + f),
+      '/lib/three/build/three.module.js', '/lib/three/build/three.core.js', '/lib/three/build/three.webgpu.js', '/lib/three/examples/jsm/geometries/RoundedBoxGeometry.js', '/lib/three/examples/jsm/utils/BufferGeometryUtils.js', '/lib/three/examples/jsm/tsl/display/BloomNode.js']
+      .filter((f) => !f.startsWith('/lib/three/') || fs.existsSync(path.join(THREE_DIR, f.slice('/lib/three'.length))));
+    return json(res, 200, { version: VERSION, files: list });
+  }
+  // the browser-safe simulation modules, so the in-page server can run offline (PWA / solo fallback)
+  if (url.startsWith('/server/') && BROWSER_SERVER.has(url.slice(8))) {
+    return fs.readFile(path.join(__dirname, 'server', url.slice(8)), 'utf8', (err, src) => {
+      if (err) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(src.replaceAll("'../public/shared/", "'../shared/"));
+    });
   }
   let base = PUBLIC, rel = url;
   if (url.startsWith('/lib/three/')) { base = THREE_DIR; rel = url.slice('/lib/three'.length); }
