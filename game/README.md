@@ -1,4 +1,4 @@
-# Emberfall — vertical slice
+# Emberfall 1.0
 
 A co-op online 3D action RPG that runs in the browser. You and your friends delve into procedurally generated dungeons, collect gear, spend gold in the Dark World, and defend the city of Emberhold at night.
 
@@ -22,7 +22,7 @@ Open http://localhost:3000. Pick a name and banner colour, then click **Enter Em
    - Over the internet: deploy `game/` to any Node host (Render, Railway, Fly.io, a VPS). It uses `PORT` from the environment and serves both the game and the WebSocket on one port.
    - Or use a quick tunnel such as `cloudflared tunnel --url http://localhost:3000`.
 
-Up to 4 players per party.
+Up to 8 players per party (the Cinder Vault raid is built for 8). For a public server use the Docker Compose stack in **[DEPLOY.md](DEPLOY.md)**. The game also installs as a **PWA** that plays offline solo, and as a **desktop app** (`tools/make-desktop.sh`).
 
 ## What's in the game
 
@@ -75,11 +75,21 @@ Up to 4 players per party.
 | **Launch readiness** | Optional **email login by magic link** (hashed emails, rate limits). A **directory service** (`node server/directory.js`) for a **server/region browser** with ping and **friends shown across servers**. **Chat moderation**: profanity filter, cleaned names, **mute** and **report** (click a name in chat). **Signed, rate-limited admin actions** from the dashboard (kick, ban, unban, grant, roll back to a daily backup), plus live reports and client errors. **Save versioning with ordered migrations**. Client error reporting. A **performance budget** step in CI. |
 | **Polish** | **SVG iconography**, panel transitions, **controller-navigable menus**. Accessibility tab: **reduced motion** (follows the OS setting), **high contrast**, **subtitle sizes**, **sound captions**, **gamepad remapping**. **English and Spanish** string tables with a language picker. A **90-second attract-mode trailer** on the title screen. |
 
+### Act IV, systemic world, co-op depth, creator tools and 1.0 (milestone 6)
+| Pillar | What you can do |
+|---|---|
+| **Act IV: The Ember Throne** | Six quests inside the **Ember Heart**, a volcanic labyrinth that re-rolls every visit (enter from the Heart in Emberhold's plaza). **Echoes** of the Bog Colossus, Storm Herald and Hollow King Reborn guard it. The final boss, **the Emberlord**, has four phases that mirror the classes: Warden (frontal block, slam and pull), Emberblade (blinks behind you with a parryable strike, fire rings), Hexcaller (meteors on every hero, orb fans) and Ranger (seven-bolt fans, web snares). Then an **epilogue** and **New Game+**: you keep gear and Paragon, acts are scaled (+60% enemy health, +35% damage per tier) and modifiers are remixed (swift, frenzied or volatile zones, extra elites). |
+| **Systemic world** | Three factions (**the Watch**, **Marsh Witches**, **Stormspire Clans**) with reputation from Neutral to Exalted, earned from world events, bounties, kills in their land and wars. **Territory is server-wide**: each region is a 6×6 grid of sectors, and won or failed events push the borders, which show on the minimap. **Contested sectors** erupt into **faction wars**: two warbands duel, and whichever you cut down hands the sector to the other side. **Quartermasters** at Emberhold's market stalls (Y opens the panel) sell reputation-gated gear, titles, an aura and steeds. Pledge to a faction to choose whose banner your victories raise. |
+| **Pets and mounts 2.0** | Eight **battle pets** (fox, wisp, golem, toad, moth and crab shapes), found as rare boss and elite drops or while fishing. Each **follows you, fetches loot** within 9 m and grants a small stat bonus. The **Stables** sell **dyes**, three **barding** tiers (+5/10/15% mount speed, visible armour) and a **mounted dash**. The **race track** beyond the walls has 12 numbered gates over 2 laps, timed and validated by the server (false starts, skipped gates, impossible times), with a **racing leaderboard**. |
+| **Co-op depth** | Parties of up to **8**. **Roles** with auras within 15 m: Tank (Bulwark, −10% damage taken), Damage (Battle Fury, +8% damage), Support (Mending Wind, 1% health/s). Each distinct role in range strengthens all of them (×1.25, ×1.5). **Downed state**: allies channel a 3 s **revive** that draws on a **shared party pool**, refilled when a boss falls. The leader sets **loot rules**: personal, **round robin**, or **need/greed** with item tooltips and 15 s votes. The **Cinder Vault** raid has three bosses: **Ignis** (soak circles), **the Twin Furnace** (two far-apart plates held at once to vent its shield) and **the Cinder Matron** (spread brands that hurt everyone near the branded hero). Party panel: P. |
+| **Creator tools** | The **Dungeon Architect** (drafting table in Emberhold) lets you paint rooms, floor, lava, ice and spike traps, then place the start, a boss, monsters (with elites) and shrines. **Live validation, identical on client and server**: the layout must be solvable (BFS reachability around lava and walls) and fair (a trap-free route to the boss, a safe start zone, threat and elite budgets, a minimum path length). Publish to get a **share code**. A **browser** lists Featured, Top rated, Newest and Mine, with play counts, clears and **star ratings** from heroes who played. You can remix other players' dungeons. |
+| **1.0** | **45 achievements** (L), validated on the server from server-side counters. A **tutorial** for first-time heroes that advances as you act. An **installable PWA**: manifest, generated icons, and a service worker that precaches the app shell and the browser-safe simulation, so it starts offline into solo play. **Music stems** (base, percussion, lead) that react to combat intensity. **Docker Compose** deploy: game, directory, SQLite volume, rolling backups, optional Caddy TLS ([DEPLOY.md](DEPLOY.md)). An **Electron desktop shell**. **Art pass**: normal-mapped procedural town textures, faces with eyes, irises, brows, noses and ears, and five hair styles with a strand normal map. |
+
 ### Static solo build
 `npm run build:artifact` writes `dist-artifact/`, a static solo build. It runs the server simulation inside the page and saves to localStorage. This is the version published as a claude.ai Artifact.
 
 ### Tests
-`npm test` runs the server-simulation suite (19 tests, including Act III, endgame, combat combos, housing and launch features, plus the earlier 14: combat, anti-cheat, levers, economy, trading, rifts, quests, rate limits, gems, Act II and the Herald, clock, weather and fishing, social, delta snapshots and movement validation).
+`npm test` runs the server-simulation suite: 25 tests. Milestone 6 added six: Act IV and New Game+; factions, territory and wars; pets, stables and races; co-op roles, revives, loot rules and the raid; the Dungeon Architect's validation and sharing; and achievements. They come on top of the earlier tests for Act III, endgame, combos, housing, launch features, combat, anti-cheat, levers, economy, trading, rifts, quests, rate limits, gems, Act II, clock, weather, fishing, social, delta snapshots and movement validation.
 
 `npm run load` defends Emberhold with 4 players against a 150-enemy wave in three configurations:
 
@@ -95,9 +105,9 @@ The tick budget is 50 ms (20 Hz). At this size the worker gives no measurable wi
 `EMBERFALL_PUBLIC_URL` (links in login emails), `EMBERFALL_MAIL_WEBHOOK` (POST {to, subject, text} to your mail provider), `EMBERFALL_DIRECTORY` + `EMBERFALL_SERVER_NAME` + `EMBERFALL_REGION` (directory heartbeat), `PORT`, `EMBERFALL_DB` (JSON file), `EMBERFALL_SQLITE=1` (SQLite store), `EMBERFALL_DEV=1` (dev chat commands, movement checks off), `EMBERFALL_WORKERS=1` (crowd worker thread), `EMBERFALL_ADMIN_KEY=<secret>` (enables `/api/admin` and the `/admin/` dashboard).
 
 ### Dev mode
-Start with `EMBERFALL_DEV=1` to enable `/depth N`, `/gold N`, `/xp N`, `/wave N`, `/loot N`, `/gems N`, `/quest N`, `/hour N` and `/weather clear|rain|snow|ash` in chat.
+Start with `EMBERFALL_DEV=1` to enable `/depth N`, `/gold N`, `/xp N`, `/wave N`, `/loot N`, `/gems N`, `/quest N`, `/hour N`, `/weather clear|rain|snow|ash`, `/war` (start a faction war ahead), `/rep N`, `/pets`, `/bosskill` and `/raidinfo` in chat.
 ## Controls
-WASD move (keep running out of combat to sprint) · Mouse look (click to lock) · LMB basic attack · 1–4 (and RMB) class skills · Shift dodge roll · Space jump · R potion · E interact / trade / fish · V or MMB lock-on · hold T emote wheel · M mount · I inventory · K talents · J quest log · O social · B build (U upgrade, R repair) · F finisher · Enter chat (`/w name`, `/g`, `/mute name`, `/report name reason`) · Esc settings · H help. Every key can be rebound in Settings.
+WASD move (keep running out of combat to sprint) · Mouse look (click to lock) · LMB basic attack · 1–4 (and RMB) class skills · Shift dodge roll · Space jump · R potion · E interact / trade / fish · V or MMB lock-on · hold T emote wheel · M mount · I inventory · K talents · J quest log · O social · P party · Y factions · L achievements · B build (U upgrade, R repair) · F finisher · Enter chat (`/w name`, `/g`, `/mute name`, `/report name reason`) · Esc settings · H help. Every key can be rebound in Settings.
 
 Gamepad: left stick move · right stick camera · A jump · B dodge · X attack · Y interact · LB/RB/LT/RT skills 1–4 · R3 lock-on · L3 emotes · D-pad ↑ potion · Start settings · Back inventory.
 
@@ -132,6 +142,13 @@ game/
   public/shared/life.js  world clock, weather, fish; social.js bounties/seasons; snapshot.js delta applier
   public/js/audio.js     synthesized SFX + procedural adaptive music sequencer (WebAudio)
   public/js/input.js     rebindable actions, pointer lock, gamepad
+  server/factions.js     reputation, server-wide territory, faction wars, quartermasters (public/js/factionui.js)
+  server/stable.js       pets, stables, server-timed races (public/shared/pets.js, public/js/pets.js, petui.js, zones/race.js)
+  server/party.js        roles + auras, revive pool, loot rules; server/raid.js the Cinder Vault (public/js/coopui.js, zones/raid.js)
+  server/creator.js      player dungeons: storage, codes, browser, ratings (public/shared/custom.js validation, public/js/editor.js)
+  server/achieve.js      server-validated achievements (public/shared/achievements.js, public/js/onboarding.js + tutorial)
+  public/sw.js           PWA service worker; manifest.webmanifest; tools/make-icons.py
+  Dockerfile, docker-compose.yml, DEPLOY.md, tools/backup.mjs, desktop/ (Electron), tools/make-desktop.sh
 ```
 
 Networking model: the server owns enemies, the companion, loot rolls, waves, structures, weather, the clock and every economy and social action. Clients predict their own movement (the server validates speed and sends corrections) and own their HP. They send hit events that the server checks against range and a per-hit/per-second damage budget derived from the hero's real stats.

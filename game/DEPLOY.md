@@ -32,7 +32,7 @@ docker compose up -d --build
 docker compose logs -f game
 ```
 
-Players open `http://<host>:3000/`. The admin dashboard is at `/admin/?key=<EMBERFALL_ADMIN_KEY>`. The health check polls `/precache.json`.
+Players open `http://<host>:3000/`. The admin dashboard is at `/admin/?key=<EMBERFALL_ADMIN_KEY>`. The health check polls `/healthz`.
 
 ### HTTPS and WebSockets (Caddy)
 
