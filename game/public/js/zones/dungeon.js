@@ -1,4 +1,5 @@
 // Procedurally generated dungeon: torch-lit halls, fog of war, boss arena.
+import { customDungeon } from '../../shared/custom.js';
 import * as THREE from 'three';
 import { generateDungeon, dungeonCollide, isFloor, TILE, BIOME_INFO, SHRINES, LEVER_NAMES } from '../../shared/dungeon.js';
 import { G } from '../state.js';
@@ -16,14 +17,14 @@ export class DungeonZone {
   constructor(renderer, seed, level, cleared, rift, gen) {
     this.type = 'dungeon';
     this.rift = rift || null; this.gen = gen || null;
-    this.d = generateDungeon(seed, level, gen || {});
+    this.d = gen?.custom ? customDungeon(gen.custom, level) : generateDungeon(seed, level, gen || {});
     if (rift) { this.d.gateOpen = true; this.d.levers = []; this.d.leverOrder = []; }
     this.level = level;
     this.scene = new THREE.Scene();
     this.spawn = { x: this.d.start.x, z: this.d.start.z };
     this.spawnYaw = 0;
     this.biome = this.d.biome; this.B = BIOME[this.biome];
-    this.name = this.rift ? `Ember Rift · Level ${this.rift.k}` : gen ? 'The Ember Heart · Shifting Labyrinth' : BIOME_INFO[this.biome].name;
+    this.name = this.rift ? `Ember Rift · Level ${this.rift.k}` : gen?.custom ? `${gen.custom.name} · a player-made dungeon (${gen.code})` : gen ? 'The Ember Heart · Shifting Labyrinth' : BIOME_INFO[this.biome].name;
     this.bloom = { strength: 0.7, radius: 0.5, threshold: 0.65 };
     this.exposure = 1.25;
     this.build();
@@ -252,6 +253,7 @@ export class DungeonZone {
   }
 
   findPortalSpot(room) {
+    if (this.d.portalSpot && room === this.d.rooms[0]) return this.d.portalSpot;
     const cx = (room.cx + 0.5) * TILE, cz = (room.cy + 0.5) * TILE;
     const z = (room.y + 1) * TILE;
     return { x: cx, z: Math.min(cz - 4, z + 1) };

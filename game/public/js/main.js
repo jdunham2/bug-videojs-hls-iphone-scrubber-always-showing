@@ -1,4 +1,5 @@
 // Emberfall client entry: renderer, post-processing, zones, networking glue, cinematics, music, game loop.
+import { Architect, ratePrompt } from './editor.js';
 import { setupCoop, coopFrame, reviveTargets } from './coopui.js';
 import { RaidZone } from './zones/raid.js';
 import { renderStable, renderRaceBoard, raceHud } from './petui.js';
@@ -291,7 +292,8 @@ async function switchZone(m) {
   if (prevKey || !settings.intro) ui.zoneBanner(...banners[m.type]);
   if (prevKey) sfx.portal();
   if (m.type === 'rift') setTimeout(() => ui.toast('Slay enemies to fill the rift — then face its Guardian', '#c77dff', `Beat ${Math.round(RIFT_TIME / 60)} minutes to raise your keystone`), 1200);
-  if (m.type === 'dungeon' && !m.cleared && m.gen?.biome === 'heart') setTimeout(() => ui.toast('The labyrinth shifts with every visit. Find the throne and face what waits there', '#ff7a3a', 'Echoes of fallen bosses guard the Ember Heart'), 1500);
+  if (m.type === 'dungeon' && !m.cleared && m.gen?.custom) setTimeout(() => ui.toast(`${m.gen.custom.name} — a dungeon built by another hero`, '#ffd34d', `Share code ${m.gen.code} · rate it when you beat the boss`), 1500);
+  else if (m.type === 'dungeon' && !m.cleared && m.gen?.biome === 'heart') setTimeout(() => ui.toast('The labyrinth shifts with every visit. Find the throne and face what waits there', '#ff7a3a', 'Echoes of fallen bosses guard the Ember Heart'), 1500);
   else if (m.type === 'dungeon' && !m.cleared) setTimeout(() => ui.toast(`Pull the levers in the order shown on the gate, then slay ${zone.d.bossType === 'matriarch' ? 'the Ash Matriarch' : 'the Bone Tyrant'}`, '#ff9a7a', 'Clearing the dungeon raises the depth for the whole party'), 1500);
   traveling = false;
   ui.fade(false);
@@ -354,6 +356,7 @@ G.actions = {
   relic(i) { net.send({ t: 'relic', i }); },
   openRift() { ui.openPanel('riftPanel'); },
   openStable() { ui.openPanel('stable'); },
+  openArchitect(tab) { architect.open(tab); },
   openFaction(k) { ui.factionVendor = k || null; ui.openPanel('factions'); },
   openBoard() { ui.openPanel('board'); net.send({ t: 'leaderboard' }); },
   openChest(ch) { if (!ch.open) net.send({ t: 'chest', id: ch.id }); },
@@ -671,6 +674,13 @@ net.on('war', (m) => { G.war = { ...m, end: performance.now() + m.dur * 1000 }; 
 net.on('warLeft', (m) => { if (G.war) G.war.left = m.left; });
 net.on('warDone', (m) => { G.war = null; ui.bigBanner(`${FACTIONS[m.winner].name.toUpperCase()} PREVAIL`, m.flip ? 'The border moves on your map' : `${FACTIONS[m.loser].name} fall back`, 3500); });
 setupCoop({ net, ui, sfx, fx, getPlayer: () => player, travel: (k) => G.actions.travel(k) });
+// ---- creator tools ----
+const architect = new Architect(ui);
+net.on('dgSaved', (m) => architect.onSaved(m));
+net.on('dgError', (m) => architect.onError(m));
+net.on('dgList', (m) => architect.onList(m));
+net.on('dgLayout', (m) => architect.onLayout(m));
+net.on('customCleared', (m) => { if (dungeon && G.zone === dungeon) { dungeon.exitPortal.position.set(m.x, 0, m.z); dungeon.interactables[1].x = m.x; dungeon.interactables[1].z = m.z; dungeon.setCleared(); } ui.bigBanner('DUNGEON CONQUERED', 'A portal home opens where the boss fell', 3500); sfx.victory(); if (m.author !== G.prof?.name) setTimeout(() => ratePrompt(m.code), 3800); });
 // ---- pets + races ----
 net.on('petFound', (m) => { const P = PETS[m.k]; ui.bigBanner('NEW PET!', `${P.name} — ${P.desc}. Summon it at the Stables`, 4000); sfx.victory(); });
 net.on('raceGo', (m) => {

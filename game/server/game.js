@@ -14,6 +14,7 @@ import { createSocial } from './social.js';
 import { createFactions } from './factions.js';
 import { createStable } from './stable.js';
 import { createParty } from './party.js';
+import { createCreator } from './creator.js';
 import { MAX_PARTY, LOOT_RULES, RAID_LEVEL } from '../public/shared/raid.js';
 import { PET_PICKUP, STABLE, RACE_START, CHECKPOINTS, PETS } from '../public/shared/pets.js';
 const await_pets = () => PETS;
@@ -50,6 +51,7 @@ const CHESTS = new Map(townLayout().chests.map((c) => [c.id, c]));
 const factions = createFactions({ db, send, online, P });
 const stable = createStable({ db, send });
 const party = createParty({ send, P });
+const creator = createCreator({ db });
 const social = createSocial({ db, online, send, P, where, onBounty: (p, kind) => factions.bountyRep(p, kind) });
 const reports = [], clientErrors = [];
 const acLog = []; const started = Date.now();
@@ -75,6 +77,14 @@ class Room {
   get factions() { return factions; }
   get stable() { return stable; }
   get party() { return party; }
+  get creator() { return creator; }
+  enterCustom(p, code) {
+    const d = creator.get(code); if (!d) { send(p.ws, { t: 'notice', text: 'No dungeon has that code.', color: '#ff9a7a' }); return; }
+    let zone = this.currentCustom && this.zones.get(this.currentCustom);
+    if (!zone || zone.customCode !== d.code || zone.cleared || !zone.players().length) { const key = 'custom:' + this.nextId++; zone = new Zone(this, key, 'dungeon', Math.max(1, this.level), { custom: d.layout, code: d.code }); this.zones.set(key, zone); this.currentCustom = key; }
+    creator.played(p, d.code);
+    this.joinZone(p, zone);
+  }
   get clock() { return (Date.now() - this.clock0) / 1000 + (this.clockOffset || 0); }
 
   reward(p, gold, xp, x, z, big = false) {
@@ -191,7 +201,7 @@ class Room {
     p.zone = zone.key;
     p.loot.clear();
     const msg = { t: 'enterZone', diff: zone.diff || 0, trial: !!zone.trial, zone: zone.key, type: zone.type, level: zone.dungeon ? zone.level : this.level, clock: Math.round(this.clock * 10) / 10, weather: zone.weather };
-    if (zone.dungeon) { msg.seed = zone.seed; msg.cleared = zone.cleared; msg.gen = zone.gen; msg.ng = this.ng || 0; }
+    if (zone.dungeon) { msg.seed = zone.seed; msg.cleared = zone.cleared; msg.gen = zone.custom ? { custom: zone.custom, code: zone.customCode } : zone.gen; msg.ng = this.ng || 0; }
     if (zone.rift) msg.rift = zone.riftState();
     if (zone.type === 'region') { msg.territory = factions.pack(zone.key); if (zone.war) msg.war = { id: zone.war.id, x: Math.round(zone.war.x), z: Math.round(zone.war.z), sides: zone.war.sides, dur: Math.round(zone.war.t) }; }
     if (zone.type === 'town') { msg.structs = this.defense.list(); msg.defense = this.defense.view(); }
@@ -267,7 +277,7 @@ class Room {
       if (z.type === 'raid') { z.emptyT = n ? 0 : (z.emptyT || 0) + DT; if (z.emptyT > 120) this.zones.delete(key); }
       if (z.type === 'dungeon' || z.type === 'rift') {
         z.emptyT = n ? 0 : z.emptyT + DT;
-        if (z.emptyT > 120 || (z.emptyT > 3 && key !== this.currentDungeon && key !== this.currentRift && key !== this.currentHeart)) this.zones.delete(key);
+        if (z.emptyT > 120 || (z.emptyT > 3 && key !== this.currentDungeon && key !== this.currentRift && key !== this.currentHeart && key !== this.currentCustom)) this.zones.delete(key);
       }
     }
     for (const p of this.players.values()) { if (p.dirty) { p.dirty = false; send(p.ws, P.profileView(p)); db.touch(); } if (p.socialDirty && this.tickN % 10 === 0) { p.socialDirty = false; social.push(p); } }
@@ -373,6 +383,11 @@ function attach(ws) {
     if (SOCIAL_T.has(m.t)) { const r = social.handle(p, m, { atStash: p.zone === 'town' && near(p, TOWN.stash, 6), atBoard: p.zone === 'town' && near(p, TOWN.board, 7), level: room.level }); if (typeof r === 'string') notice(r); return; }
     switch (m.t) {
       case 'factions': send(p.ws, factions.view(p)); break;
+      case 'dgSave': { const r = creator.save(p, m.layout); send(p.ws, r.error ? { t: 'dgError', text: r.error, errors: r.errors } : { t: 'dgSaved', code: r.code, updated: !!r.updated }); break; }
+      case 'dgList': send(p.ws, { t: 'dgList', sort: m.sort, list: creator.list(m.sort, p) }); break;
+      case 'dgGet': { const d = creator.get(m.code); send(p.ws, d ? { t: 'dgLayout', code: d.code, layout: d.layout, info: creator.summary(d), mine: d.token === p.token, myRating: d.ratings[p.token] || 0 } : { t: 'dgError', text: 'No dungeon has that code.' }); break; }
+      case 'dgPlay': if (p.zone === 'town' || p.zone.startsWith('custom:')) room.enterCustom(p, m.code); else notice('Start custom dungeons from Emberhold.'); break;
+      case 'dgRate': { const err = creator.rate(p, m.code, m.stars); if (err) notice(err); else send(p.ws, { t: 'notice', text: 'Thanks for rating!', color: '#ffd34d' }); break; }
       case 'role': { const err = party.setRole(room, p, m.role); if (err) notice(err); break; }
       case 'lootRule': { const err = party.setLootRule(room, p, m.rule); if (err) notice(err); break; }
       case 'lootVote': party.vote(room, p, m.id, m.v); break;
@@ -675,7 +690,7 @@ function attach(ws) {
 }
 
   const timer = setInterval(() => { for (const r of rooms.values()) r.tick(); }, DT * 1000);
-  const parties = () => [...rooms.values()].filter((r) => r.public && r.players.size < 4).map((r) => ({ code: r.code, depth: r.level, players: [...r.players.values()].map((p) => ({ name: p.prof.name, cls: p.cls, level: p.char.level })) }));
+  const parties = () => [...rooms.values()].filter((r) => r.public && r.players.size < MAX_PARTY).map((r) => ({ code: r.code, depth: r.level, players: [...r.players.values()].map((p) => ({ name: p.prof.name, cls: p.cls, level: p.char.level })) }));
   // live-ops snapshot for the admin dashboard
   const admin = () => ({
     now: Date.now(), uptime: Math.round((Date.now() - started) / 1000), online: online.size,

@@ -1,5 +1,6 @@
 // A simulated zone (town / dark world / a dungeon instance): enemy AI, bosses, hazards, events.
 const FK_IDX = { watch: 0, witches: 1, clans: 2 };
+import { customDungeon } from '../public/shared/custom.js';
 import { raidInit, tickRaid, raidKill } from './raid.js';
 import { raidCollide } from '../public/shared/raid.js';
 import { generateDungeon, dungeonCollide, dungeonLOS } from '../public/shared/dungeon.js';
@@ -39,8 +40,8 @@ export class Zone {
         const mods = this.trial ? this.trial.mods.slice() : RIFT_MOD_KEYS.slice().sort(() => Math.random() - 0.5).slice(0, 2);
         this.rift = { mods, progress: 0, need: 0, start: Date.now(), guardian: false, done: false };
       }
-      this.gen = opts.gen || null; this.heart = !!opts.gen;
-      this.dungeon = generateDungeon(this.seed, this.level, this.gen || {});
+      this.gen = opts.gen || null; this.heart = !!opts.gen; this.custom = opts.custom || null; this.customCode = opts.code || null;
+      this.dungeon = this.custom ? customDungeon(this.custom, this.level) : generateDungeon(this.seed, this.level, this.gen || {});
       this.pulled = []; this.shrinesUsed = [];
       if (this.rift) {
         this.dungeon.gateOpen = true;
@@ -932,6 +933,7 @@ export class Zone {
       if (e.type === 'emberlord') { for (let k = 0; k < 3; k++) this.room.giveLoot(p, e.level + 3, { rarity: 4 }, e.x + (k - 1) * 1.5, e.z); }
     }
     if (e.type === 'emberlord') this.broadcast({ t: 'actComplete', act: 4, x: r2(e.x), z: r2(e.z) });
+    if (def.boss && this.custom && !this.cleared) { this.cleared = true; for (const p of this.players()) this.room.creator.cleared(p, this.customCode); this.broadcast({ t: 'customCleared', code: this.customCode, author: this.room.creator.get(this.customCode)?.author, x: r2(e.x), z: r2(e.z) }); return; }
     if (def.boss && this.heart && !this.cleared) { this.cleared = true; this.broadcast({ t: 'heartCleared', x: r2(e.x), z: r2(e.z) }); return; }
     if (def.boss && this.type === 'dungeon' && !this.cleared) {
       this.cleared = true;

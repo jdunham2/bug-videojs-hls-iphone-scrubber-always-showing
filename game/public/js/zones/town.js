@@ -388,6 +388,14 @@ export class TownZone {
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
       const ban = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.7), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide })); ban.position.y = 3.0; arch.add(ban); s.add(arch);
     }
+    // the Dungeon Architect's drafting table (creator tools)
+    { const A = { x: -18, z: 0 }, y = townHeight(A.x, A.z), g = new THREE.Group(); g.position.set(A.x, y, A.z); g.rotation.y = Math.PI / 2;
+      const wood = new THREE.MeshStandardMaterial({ color: '#6a4a2a', roughness: 0.9 });
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 1.6), wood); top.position.y = 1.05; top.rotation.x = -0.25; top.castShadow = true; g.add(top);
+      for (const [x, z] of [[-1.1, -0.6], [1.1, -0.6], [-1.1, 0.6], [1.1, 0.6]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1, 0.12), wood); l.position.set(x, 0.5, z); g.add(l); }
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 160; const cx = cv.getContext('2d'); cx.fillStyle = '#d8c8a0'; cx.fillRect(0, 0, 256, 160); cx.strokeStyle = '#3a5a8a'; cx.lineWidth = 2;
+      for (let i = 0; i < 18; i++) { cx.strokeRect(10 + (i * 37) % 220, 10 + ((i * 53) % 120), 14 + (i % 4) * 10, 10 + (i % 3) * 10); }
+      const plan = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.45), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(cv) })); plan.material.map.colorSpace = THREE.SRGBColorSpace; plan.position.set(0, 1.12, 0); plan.rotation.x = -Math.PI / 2 - 0.25; g.add(plan); s.add(g); }
     // the Cinder Vault raid portal, north of the Ember Heart
     { const R = RAID_PORTAL; this.raidPortal = buildPortal('#ff5a3a', '#7a0a04'); this.raidPortal.position.set(R.x, townHeight(R.x, R.z), R.z); this.raidPortal.scale.setScalar(0.9); s.add(this.raidPortal); }
     // war table (defense research)
@@ -421,6 +429,7 @@ export class TownZone {
       { x: TOWN.wartable.x, z: TOWN.wartable.z, r: 3, mark: 'WAR TABLE', label: () => 'Plan defenses at the War Table (research)', action: () => G.actions.openResearch() },
       { x: TOWN_WAYPOINT.x, z: TOWN_WAYPOINT.z, r: 3, mark: 'WAYPOINT', label: () => 'Use the waypoint (travel to regions)', action: () => G.actions.openWaypoint() },
       { x: 0, z: 3.4, r: 3, label: () => { const qi = G.prof?.char?.quest?.i || 0; return qi === QUESTS.findIndex((q) => q.kind === 'talk4') ? 'Speak with Captain Bryn about the Heart' : qi > QUESTS.findIndex((q) => q.kind === 'talk4') ? 'Enter the Ember Heart (Act IV labyrinth)' : null; }, action: () => { const qi = G.prof?.char?.quest?.i || 0; if (qi === QUESTS.findIndex((q) => q.kind === 'talk4')) G.actions.talk(); else G.net.send({ t: 'heart' }); } },
+      { x: -18, z: 0, r: 3, mark: 'ARCHITECT', label: () => 'Open the Dungeon Architect (build, share and play dungeons)', action: () => G.actions.openArchitect() },
       { x: RAID_PORTAL.x, z: RAID_PORTAL.z, r: 3.4, mark: 'CINDER VAULT', label: () => ((G.prof?.char?.level || 1) >= RAID_LEVEL ? 'Enter the Cinder Vault (8-hero raid)' : `The Cinder Vault — sealed below level ${RAID_LEVEL}`), action: () => G.actions.travel('raid') },
       { x: STABLE.x, z: STABLE.z, r: 2.6, mark: 'STABLES', label: () => 'Visit the Stables (pets, dyes, barding)', action: () => G.actions.openStable() },
       { x: STABLE.x + 3.5, z: STABLE.z + 0.5, r: 2.2, mark: 'RACE TRACK', label: () => 'Ride out to the race track', action: () => G.actions.travel('race') },
@@ -474,6 +483,7 @@ export class TownZone {
       ...Object.entries(VENDORS).map(([k, V]) => ({ x: V.x, z: V.z, color: FACTIONS[k].color, icon: 'npc' })),
       { x: STABLE.x, z: STABLE.z, color: '#ffd34d', icon: 'npc' },
       { x: RAID_PORTAL.x, z: RAID_PORTAL.z, color: '#ff5a3a', icon: 'portal' },
+      { x: -18, z: 0, color: '#5ab0ff', icon: 'npc' },
     ];
   }
 

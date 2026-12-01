@@ -763,3 +763,38 @@ test('co-op depth: role auras + synergy, channelled revives from a shared pool, 
   mtr.introT = 0; mtr.introDone = true; rz.damageEnemy(mtr, 1e8, pa.id, false); await wait(60);
   assert.ok(a.last.raidCleared); assert.equal(pa.prof.raids, 1);
 });
+
+test('creator tools: validated custom dungeons (solvable + fair), share codes, featured browser, play + clear + ratings', { timeout: 30000 }, async () => {
+  const { blankLayout, validateLayout, customDungeon } = await import('../public/shared/custom.js');
+  // build a layout: a start room in the south-west, a corridor, a boss room in the north-east
+  const make = () => { const L = blankLayout(28, 28), t = L.tiles.split(''); const paint = (x0, y0, x1, y1, c = '1') => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) t[y * 28 + x] = c; };
+    paint(3, 18, 9, 24); paint(6, 6, 7, 18); paint(6, 5, 22, 6); paint(16, 2, 24, 10); L.tiles = t.join(''); L.start = [6, 21]; L.boss = { x: 20, y: 6, type: 'boss' }; L.spawns = [[7, 10, 'skeleton', 0], [18, 4, 'imp', 0], [22, 8, 'brute', 1]]; L.name = 'The Test Run'; return L; };
+  const L = make(), V = validateLayout(L); assert.ok(V.ok, V.errors.join('; ')); assert.ok(V.stats.path >= 8);
+  // unsolvable: wall off the corridor
+  const bad = make(); { const t = bad.tiles.split(''); t[12 * 28 + 6] = t[12 * 28 + 7] = '0'; bad.tiles = t.join(''); } assert.match(validateLayout(bad).errors.join(), /cannot be reached/);
+  // lava blocks too
+  const lava = make(); { const t = lava.tiles.split(''); t[12 * 28 + 6] = t[12 * 28 + 7] = '3'; lava.tiles = t.join(''); } assert.match(validateLayout(lava).errors.join(), /cannot be reached/);
+  // unfair: traps across the only route, monsters camping the start, too much threat
+  const trap = make(); { const t = trap.tiles.split(''); t[12 * 28 + 6] = t[12 * 28 + 7] = '5'; trap.tiles = t.join(''); } assert.match(validateLayout(trap).errors.join(), /spike traps/);
+  const camp = make(); camp.spawns.push([6, 20, 'brute', 0]); assert.match(validateLayout(camp).errors.join(), /too close to the start/);
+  const swarm = make(); for (let i = 0; i < 30; i++) swarm.spawns.push([16 + (i % 9), 2 + Math.floor(i / 9), 'brute', 0]); assert.match(validateLayout(swarm).errors.join(), /Too dangerous/);
+  const d = customDungeon(L, 3); assert.equal(d.spawns[0].type, 'boss'); assert.equal(d.w, 28); assert.ok(d.portalSpot);
+  // server: save → code, list, get, play, clear, rate
+  const game = G(), a = client(game, { name: 'Architect' }); await wait(30);
+  a.send({ t: 'dgSave', layout: bad }); await wait(30); assert.match(a.last.dgError.text, /cannot be reached/);
+  a.send({ t: 'dgSave', layout: L }); await wait(30); const code = a.last.dgSaved.code; assert.match(code, /^[A-Z0-9]{6}$/);
+  a.send({ t: 'dgList', sort: 'featured' }); await wait(30); assert.equal(a.last.dgList.list[0].code, code); assert.equal(a.last.dgList.list[0].author, 'Architect');
+  a.send({ t: 'dgRate', code, stars: 5 }); await wait(30); assert.match(a.last.notice.text, /own dungeon/);
+  const b = client(game, { name: 'Player' }); await wait(40);
+  b.send({ t: 'dgRate', code, stars: 4 }); await wait(30); assert.match(b.last.notice.text, /Play a dungeon/);
+  b.send({ t: 'dgGet', code }); await wait(30); assert.equal(b.last.dgLayout.layout.name, 'The Test Run');
+  b.send({ t: 'dgPlay', code }); await wait(60);
+  assert.equal(b.zone.type, 'dungeon'); assert.equal(b.zone.gen.code, code); assert.equal(b.zone.gen.custom.tiles, L.tiles);
+  const room = game.rooms.get(b.room), z = room.zones.get(room.currentCustom), boss = [...z.enemies.values()].find((e) => e.type === 'boss');
+  assert.equal(z.enemies.size, 4, 'boss + three placed monsters'); assert.ok([...z.enemies.values()].some((e) => e.affix), 'elite placed');
+  const lvl = room.level; boss.introT = 0; boss.introDone = true; z.damageEnemy(boss, 1e9, [...room.players.values()][0].id, false); await wait(40);
+  assert.equal(b.last.customCleared.code, code); assert.equal(room.level, lvl, 'custom clears do not raise the depth');
+  b.send({ t: 'dgRate', code, stars: 4 }); await wait(30); assert.match(b.last.notice.text, /Thanks/);
+  b.send({ t: 'dgList', sort: 'top' }); await wait(30); const row = b.last.dgList.list.find((r) => r.code === code);
+  assert.equal(row.rating, 4); assert.equal(row.plays, 1); assert.equal(row.clears, 1);
+});
