@@ -1015,5 +1015,43 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - Casting, three rehearsals and performing the play.
   - The report card with honour roll, the yearbook, the weekend timetable, the map button and migration.
 
-## Possible next prompt (Slice 52, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 52: The Valley Railway**. 1) An old steam engine rusting in a siding that Moss restores part by part (boiler, wheels, whistle, carriages). 2) Driving the train along the valley line between little stations: a throttle, brake and timing game with signals and timetables. 3) Passenger and cargo jobs, plus a dining-car mystery on the night train. 4) A model railway you build in your cabin. 5) Online friends can ride along as passengers or take turns as the driver. Keep everything working, save format v52 with migration, and test in a headless browser.
+## Done — Slice 52: The Valley Railway
+- **🚂 The Bramble Belle**, an old steam engine rusting in a siding beside the new **Pinewick Halt** (south of Pinewick Station). **Engineer Hattie** helps you restore it part by part, each with its own mini-game:
+  - 🔥 **Boiler**: rivet the plates.
+  - ⚙️ **Wheels & rods**: stop each spinning wheel with its crank at 12 o'clock.
+  - 📯 **Whistle**: slide the pitch into the gold band and hold it.
+  - 🎨 **Cab & paint**: 5 liveries.
+  - 🚃 **Passenger carriage** and 🚚 **cargo wagon**: brake so the buffers just kiss.
+  - Failing costs nothing; just try again.
+- **The Valley Line** has 5 halts, each with a platform, canopy, lamp, bench and track (trees cleared around each one): **Hollowpine** (north edge of the campground), **Pinewick Halt**, **Meadow Halt** (by the school and the big top), **Whispering Woods** and **Big City** (by Central Station). The engine stays wherever you last drove it.
+- **Driving** is a side-view mini-game, one leg at a time between neighbouring halts:
+  - Controls: regulator notches (▲▼), brake (hold Space), firebox coal (E) to keep up boiler pressure (too much makes the safety valve blow), and a whistle (W) for level crossings.
+  - Each leg has speed-limit zones, signals (wait at reds until they clear), tunnels and a timetable.
+  - Stop at the yellow flag. You're scored on punctuality, stopping accuracy, signals and limits, and passenger comfort, then given stars and pay.
+  - Smoke puffs, rods turn, and it gets dark on night runs.
+- **📋 Jobs board** at each halt with 3 daily jobs:
+  - 🧳 **Passengers**: comfort matters, so don't spill their tea.
+  - 📦 **Cargo**: heavier loads accelerate more slowly.
+  - ✉️ **Express mail**: punctuality matters.
+  - Pay depends on how well you drive.
+- **🌙 The night train** (Pinewick Halt, 8 pm–1 am, once you have the passenger carriage) is a dining-car mystery with 3 cases: the vanishing pocket watch, the missing cake and the silent violin.
+  - Question 4 suspects, examine clues, then accuse someone.
+  - Solving a case pays 500 coins. Unsolved cases come back on later nights.
+- **🚂 Model railway kit** (500 coins) adds a table to your cabin, with a little animated train on it.
+  - Build on an 8×6 board with straights, curves, a station, trees and houses.
+  - Press ▶ Run to watch a train go round any closed loop.
+- **Online:**
+  - Friends at the same halt get a "🚃 Ride" prompt during the 12-second "All aboard!" countdown. They watch the run live, synced to the driver.
+  - Afterwards the passenger can take a turn driving back, borrowing the engine.
+  - Drivers earn +50 coins per friend aboard.
+- A "🚂 Valley Line" map button with guide arrows, Gazette headlines, 8 new badges, and save format **v52** (`S.rr52`) with migration.
+- Headless test `s58` covers:
+  - Every restoration mini-game played for real, plus livery, and both carriages coupled by braking.
+  - A mail job and a return run driven by an autopilot (5★ each, signals and whistles).
+  - Buying and building the model railway (a 10-piece loop with a station).
+  - Solving a night-train case.
+  - Riding a friend's train, then taking a turn to drive back, and hosting a friend aboard for the bonus.
+  - The map button and migration.
+
+## Possible next prompt (Slice 53, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 53: Moss's invention workshop**. 1) A tinkerer's shed where Moss crafts gadgets from blueprints and scrap parts found around the valley. 2) Gadgets that change how you play: a long grabber arm, a decoy noise-maker, springy boots, a snack radar and a camera drone. 3) A little robot helper that follows you and fetches things, with upgrades. 4) The Pinewick Science Fair, where townsfolk judge your inventions. 5) Online friends can trade gadgets or co-pilot the drone. Keep everything working, save format v53 with migration, and test in a headless browser.
