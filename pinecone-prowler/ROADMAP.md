@@ -929,5 +929,50 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - A "🎬 Movies & jobs" map button with guide arrows, 6 new badges, and save format **v49** (`S.mov49`, `S.job49`) with migration.
 - Headless test `s55` covers buying the studio, making an action and a horror movie (every scene mini-game played for real), premieres, box office over days, the lot, the awards, screening at the cinema, joining a friend's online screening, all 5 jobs and migration.
 
-## Possible next prompt (Slice 50, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 50: The big anniversary celebration**. 1) A valley-wide anniversary festival that brings back favourite characters from every slice for one big party. 2) A "best of" quest line revisiting each region with new twists. 3) A photo-mosaic memory book built from the player's own adventures (stats, photos, firsts). 4) A fireworks finale show the player designs. 5) New Game+ with harder raids, remixed rewards and a golden Moss skin. Keep everything working, save format v50 with migration, and test in a headless browser.
+## Done — Slice 50: The big anniversary celebration
+- **🎪 The Big Anniversary grounds** in the open meadow north of the Long Road (by Valley Motors):
+  - A striped big top with balloons and a "HAPPY ANNIVERSARY, MOSS!" banner.
+  - Bunting, a light-up dance floor, a three-tier cake, a photo wall, a fireworks launch pad and a memory book stand.
+  - At night the grounds are lit up. The Gazette runs the story, and a "🎉 Anniversary" map button gives guide arrows.
+- **19 returning guests** from across the slices, each with a nostalgic memory line. Greeting them pays coins and adds friendship hearts, and greeting all 19 earns a bonus. The guests are:
+  - Pip, Dot, Walt, Iris, Rosa, Dr. Holm, Ranger Hollis
+  - Gideon Grube (grudgingly), Mayor Rook, Captain Pell, Yuki, Professor Bones, Chief Mako
+  - Detective Lin, Astronomer Stella, Admiral Kestrel, Baker Bea, Gus Jr., the twins
+- **Party activities:**
+  - 🎂 **Cake cutting** (once a day): the cake spins; cut 8 equal slices on the guide lines. Accuracy earns cake slices (a new food) and tips.
+  - 💃 **Dance party**: a rhythm game, with coins once a day.
+  - 📸 **Group photo**: everyone you've greeted squeezes in around Moss, and the photo goes into your photo book.
+  - 🥂 **Grand toast**: unlocks after greeting 10 guests.
+- **⭐ Memory Lane**, a "best of" quest that Pip starts: 8 golden memory stars around the valley, each with a twist:
+  - Campground: no disguise, like Day 1.
+  - Diner: bring pancakes for Dot.
+  - Lake dock: carry a fish.
+  - Museum: after donating a find.
+  - Racing oval: arrive in a vehicle.
+  - Frostpine: at sunrise.
+  - Desert oasis: bring a soda.
+  - Big City: after 8 pm.
+  - Each star pays 150 coins and has a memory scene; all 8 pay a 1,000-coin bonus. The tent lists the stars with 🧭 guide arrows.
+- **📖 Memory book** with three pages:
+  - A **photo mosaic of Moss's face** built from your own photos.
+  - **Moss by the numbers**: 14 lifetime stats and a title.
+  - **Firsts & favourite moments** from your journal, plus past New Game+ runs.
+  - Save any page to the photo book, or download it as a picture.
+- **🎆 Fireworks designer**:
+  - 8 rocket slots, each with a shape (burst, ring, willow, heart, star, spiral, Moss face, crackle), a colour (including rainbow) and a height.
+  - A predicted crowd rating, a preview, and **night launches** over the big top with a 4-rocket finale and booms.
+  - **Online friends nearby see your show too.**
+  - The first show after the toast is the **grand finale**.
+- **🌟 New Game+ (anniversary edition)**, unlocked by the finale (levels 1–5):
+  - Restarts from Day 1, keeping a quarter of your coins, outfits, badges and photos.
+  - **Tougher raids**: people notice you 20% faster per level.
+  - **Remixed rewards**: a coin bonus on every raid, fancier food in coolers, and surprise golden snacks.
+  - A shimmering **golden Moss skin** (toggle it in the big top) and an "NG+" tag on the clock.
+- 6 new badges, and save format **v50** (`S.an50`) with migration.
+- Headless test `s56` covers:
+  - Greeting all guests, the toast, cake cutting, the dance, the group photo, designing, previewing and launching fireworks (with the finale), and watching an online friend's show.
+  - All 8 memory stars, all three memory book pages and the map button.
+  - Migration from v49, and starting New Game+ (reload, carry-over, golden fur, raid bonus).
+
+## Possible next prompt (Slice 51, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 51: Pinewick school & sports day**. 1) A little valley school where Moss sneaks in as the world's tallest student, with timetabled classes as mini-games (science experiments, art, music, nature studies) and a report card. 2) Homework, gold stars and a class pet you take turns looking after. 3) A seasonal sports day (sack race, egg-and-spoon, tug-of-war, relay) that online friends can join. 4) A school play you cast, rehearse and perform for the town. 5) A yearbook page for each season. Keep everything working, save format v51 with migration, and test in a headless browser.
