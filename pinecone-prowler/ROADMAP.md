@@ -866,5 +866,38 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - `s52` covers building, upgrades, paint, a flight to Big City (buying silk), a pirate fight with a pinecone recovered, Pinewick (selling at a profit), all 4 islands with real puzzle solving, the fortress win, being sunk and migration.
   - `s53` uses a fake online room for riding together: the hop-in prompt, following the driver, hopping out, being dropped off when the driver parks, passengers in your car, passengers in other players' cars, and the passenger setting.
 
-## Possible next prompt (Slice 48, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 48: Online party games**. 1) Multiplayer mini-games for players who are online together: tag, hide-and-seek, a cooler-raid race and a kart race on the league tracks. 2) A lobby with ready-up and a countdown. 3) Shared co-op goals (build a giant snowman, fill the community cooler) with rewards for everyone. 4) Friend list, gifts by mail and trading items between players. 5) An online leaderboard board in Pinewick. Keep everything working, save format v48 with migration, and test in a headless browser.
+## Done — Slice 48: Online party games (+ more to do)
+- **Pinewick Green** (the golf lawn) is now the social hub, with a 🎉 party board, a 📋 leaderboard, a 🏗 town-projects board and a 🎯 pinecone-toss stall. There are also buttons in the 🌐 online panel and a "🎉 Party & town" map button.
+- **🎉 Party lobby**:
+  - Host a game, and friends in the same place see it on the board or panel with a Join button.
+  - Everyone readies up and the host starts a synced **3-2-1 countdown**.
+  - Results screens, coins for winners and party-win stats. The host leaving ends the party.
+- **Party games**:
+  - **🧺 Cooler-raid race**: 12 golden coolers spawn around the host (from a shared seed). Raided coolers disappear for everyone, and whoever raids the most in 75 s wins. It also works solo as practice.
+  - **🏁 Online kart race**: the league racing engine with other players' real cars synced live (position, laps, finish times) on any league track.
+  - **🏃 Tag** and **🙈 Hide & seek** start from the lobby too, using the existing online games.
+- **🏗 Shared town projects** (weekly, shared by everyone through the artifact database):
+  - **Town pantry**: donate food.
+  - **Replant the forest**: saplings at 15 coins each.
+  - **Giant snowman** (a giant sandcastle out of season): a tap mini-game to roll blocks, which grows on the board as it fills.
+  - Each player's contribution is stored separately so nothing overwrites. Finish a project and every helper claims 500 coins plus a bonus. Solo play has smaller personal goals.
+- **👫 Friends, mail and trading**:
+  - Add friends from the online list.
+  - **Mail gifts** (food, or 50/100/250 coins) that arrive even if they're offline, with a "📬 gift from…" toast.
+  - **Face-to-face trades**: offer an item, they pick one back, and the swap confirms on both sides.
+- **📋 Pinewick leaderboard** (artifact database): richest, badges, race wins, stunt score, museum exhibits, party wins and pinecone toss. Your entry updates automatically.
+- **🎯 Pinecone toss** (more to do, solo):
+  - A 30-second gallery: bonk Grube cut-outs (+10) and golden squirrels (+30), but not the friendly townsfolk (−15).
+  - Your best score goes on the leaderboard.
+- 6 new badges. Save format **v48** (`S.party`) with migration.
+- Headless test `s54` (fake online room, database and user) covers:
+  - the solo raid race
+  - an online kart race against a remote player's car
+  - tag started from the lobby
+  - pantry, sapling and giant-block contributions written to the database, and claiming a finished project
+  - adding a friend, mailing a gift and receiving one
+  - trades in both directions
+  - the leaderboard, the toss gallery and migration
+
+## Possible next prompt (Slice 49, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 49: Moss's movie studio**. 1) Buy an old film studio in Big City and make movies: pick a genre, cast townsfolk, choose sets and props. 2) Film scenes as quick mini-games (stunts, chases, dialogue timing). 3) A premiere night where critics rate your movie and it earns box-office money over days. 4) Unlock new sets, costumes and a red-carpet award show. 5) A cinema in Pinewick that shows your films (and lets online friends watch together). Keep everything working, save format v49 with migration, and test in a headless browser.
