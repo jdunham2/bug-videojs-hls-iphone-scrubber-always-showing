@@ -46,6 +46,15 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 - **Smarter AI**: battle AI focuses fire on the wounded and engaged, guards its archers, uses hills and trees, pulls back badly hurt soldiers, and retreats when beaten. Factions send relief forces to threatened towns, and strong armies press on to the next town after a capture.
 - **Polish**: settings for battle speed (normal, fast, instant), text size, a colour-blind faction palette and key rebinding; an in-game encyclopedia; performance mode now caps rendering at 30 fps and trims distant animation.
 
+## Phase 6
+- **Battle depth**: multi-level maps on hills and mountains (cliffs block movement, stairs connect levels, height adds range and +10 to hit per level and blocks line of sight); destructible cover (crates, carts, fences: -20 to hit through, smash them to rubble); fire arrows and fire that spreads through forest and grass, burns units and leaves ash; night battles where you only see enemies near your soldiers or torches; rain (-10 to ranged, no fire spread) and fog (bows reach 4 tiles, short sight).
+- **Rival archetypes**: bandit rivals can be a Poisoner (poison for three rounds), Duellist (always ripostes, hard to hit), Beast-Tamer (brings direwolves), Engineer (fire pots) or Hedge-Witch (hexes your soldiers, heals her own).
+- **Content**: 20 new camp events tied to notables, fame, infamy, your towns and keep, the weather and the crisis; two three-stage quest chains ("Broken oath": a dead comrade, a turncoat's band, then hang him or take him in for the bounty; "The drowned map": a ruined tomb, coastal wreckers, then the hoard).
+- **Economy**: town industries (watermill, sawmill, smelter, brewery, salt pans) change what a town makes, built by you in your towns and by AI lords where prices are high; your own caravans buy here and sell there, travel the roads on their own and can be plundered; 30-day price sparklines in every market.
+- **Faction personality** (shown in the World tab): Valcrest calls lancer-heavy knightly vassals, the Compact buys mercenary companies with gold, Blackmaw builds blood fury with every victory (up to +25% strength, broken by beating them), the Red Tide lands raiding parties on coastal towns, and the Pale Flame spreads faith along the roads until towns convert without a siege.
+- **Presentation**: a camera fly-over of both armies to open every 3D battle; portraits rendered from the 3D models; a banner editor (colour and sigil shown on the map, your towns, your keep, your battle standard and tabards); photo mode for the map and battles.
+- **Robustness**: `tests.html` runs three world simulations, six auto-played battles and the save checks in the browser and reports pass or fail. Saves are validated and repaired on load, every save keeps the previous one as a backup, and a damaged slot is restored from its backup.
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
@@ -65,6 +74,11 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 | `battle-ui.js` | Battle rendering and input |
 | `overworld.js` | Map rendering, camera, input |
 | `events.js` | Camp event cards |
+| `content.js` | Phase 6 camp events and three-stage quest chains |
+| `economy.js` | Town industries, player caravans, price history and sparklines |
+| `factions.js` | Unique faction mechanics (vassals, mercenaries, fury, sea raids, conversion) |
+| `presentation.js` | Banner editor and sigils, 3D portraits, photo mode |
+| `robust.js` | Save validation and repair, backup rotation |
 | `ui.js` | HUD, panels, town screens, sheets, aftermath |
 | `sprites.js` | Paper-doll figures (swappable helmet/armour/weapon/shield) |
 | `main.js` | Boot, save slots, migration, clock, battle aftermath, tutorial |

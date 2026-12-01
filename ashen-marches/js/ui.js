@@ -184,6 +184,7 @@ const UI = {
       const rep = G.rep[f];
       h += `<div class="fac" style="--c:${F.color}"><div class="row sb"><b>${F.name}</b><span class="dim sm">${towns.length} towns · ~${Math.round(troops)} troops</span></div>
         <div class="leader">${U.esc(leaderOf(f).name)} <span class="dim">· ${LEADER_TRAITS[leaderOf(f).trait].name}: ${LEADER_TRAITS[leaderOf(f).trait].desc}</span></div>
+        ${factionMechLine(f)}
         <div class="rels">${rels}</div>
         ${G.indep && !G.factions[f].dead ? this.pdiploRow(f) : ''}
         <div class="kv sm"><span>Your standing</span><b class="${rep <= -40 ? 'neg' : rep >= 30 ? 'pos' : ''}">${rep <= -40 ? 'Enemy' : rep < -10 ? 'Distrusted' : rep < 30 ? 'Neutral' : rep < 60 ? 'Trusted' : 'Honoured'} (${rep})</b></div>
@@ -193,7 +194,7 @@ const UI = {
     if (rv.length) {
       h += '<div class="ph"><h3>Rivals</h3></div>';
       for (const r of rv) h += `<div class="rival">${portraitImg(Object.assign({}, r.look, { weapon: 'sword', armor: r.level >= 4 ? 'scale' : r.level >= 2 ? 'mail' : 'gambeson', helmet: r.level >= 5 ? 'greathelm' : r.level >= 3 ? 'kettle' : 'cap', shield: null, tabard: '#3a2f28' }), 40)}
-        <span><b>${U.esc(r.name)}</b><span class="dim sm">${r.alive ? `${rivalTitle(r)}, level ${r.level} · escaped you ${r.escapes}×${r.wins ? ', beat you ' + r.wins + '×' : ''}` : U.esc(r.fate)}</span>${r.scars.length ? `<span class="dim sm">${U.esc(r.scars.join(', '))}</span>` : ''}</span></div>`;
+        <span><b>${U.esc(r.name)}</b><span class="dim sm">${r.alive ? `${rivalTitle(r)}, level ${r.level} · escaped you ${r.escapes}×${r.wins ? ', beat you ' + r.wins + '×' : ''}` : U.esc(r.fate)}</span>${r.arch && r.alive ? `<span class="sm" style="color:var(--gold)">${ARCHETYPES[r.arch].title}: ${ARCHETYPES[r.arch].desc}</span>` : ''}${r.scars.length ? `<span class="dim sm">${U.esc(r.scars.join(', '))}</span>` : ''}</span></div>`;
     }
     h += '<div class="ph"><h3>Towns</h3></div><div class="towns">';
     for (const t of G.towns) {
@@ -331,6 +332,7 @@ const UI = {
     this.open(c => {
       let desc;
       if (r) desc = r.met ? `${r.name} again. ${r.escapes ? 'They wear the scars you gave them' + (r.scars.length ? ' (' + r.scars[r.scars.length - 1].toLowerCase() + ')' : '') + '.' : ''} ${rivalTitle(r)} now, with a bigger band and better steel.` : `The band is led by ${r.name}, a ${rivalTitle(r).toLowerCase()} with a reputation along these roads.`;
+      if (r && r.arch) desc += ` They call ${r.name.split(' ')[0]} ${ARCHETYPES[r.arch].title}: ${ARCHETYPES[r.arch].desc.toLowerCase()}`;
       else if (p.kind === 'camp') desc = 'A palisade of sharpened stakes, smoke from cookfires, and lookouts already shouting.';
       else if (p.kind === 'den') desc = 'Bones litter the mouth of a cave. Yellow eyes in the dark.';
       else if (p.kind === 'wolves') desc = 'The pack spreads out through the grass, circling.';
@@ -496,7 +498,15 @@ const UI = {
     h += `<div class="pbox"><b>Castellan</b><p class="dim sm">A mercenary who stays behind to hold the town. Loyal and pious castellans calm the people, greedy ones skim more tax, brave ones keep a bigger garrison, bloodthirsty ones crush revolts and are hated for it. They leave the fighting line while they serve.</p>
       <div class="acts">${cands.map(m => `<button class="btn tiny${c === m ? ' on' : ''}" data-cast="${m.id}">${U.esc(m.name)} <span class="dim">L${m.level} ${m.traits.map(x => TRAITS[x].name).join('/')}</span></button>`).join('')}${c ? '<button class="btn tiny ghost" data-cast="0">Recall</button>' : ''}</div></div>`;
     h += '<div class="items">' + Object.keys(TOWN_BUILDS).map(k => { const b = TOWN_BUILDS[k]; return `<div class="item"><b>${b.name}${t.builds[k] ? ' <span class="pos">· built</span>' : ''}</b><span class="dim sm">${b.desc}</span>${t.builds[k] ? '<span></span>' : `<button class="btn tiny" data-tb="${k}" ${G.crowns >= b.cost ? '' : 'disabled'}>Build ${b.cost}</button>`}</div>`; }).join('') + '</div>';
+    h += this.industryBox(t, true);
     return h;
+  },
+  industryBox(t, own) {
+    const have = industriesOf(t);
+    let h = `<div class="pbox"><b>Industry</b> <span class="dim sm">${have.length ? have.map(k => INDUSTRIES[k].name).join(', ') : 'none yet'} · up to ${MAX_INDUSTRIES} per town</span>
+      <p class="dim sm">Works change what the town makes. Cheaper goods here mean bigger caravan profits, and a busy town grows richer.</p>`;
+    if (own) h += '<div class="items">' + Object.keys(INDUSTRIES).map(k => { const I = INDUSTRIES[k]; const ok = canBuildIndustry(t, k); return `<div class="item"><b>${I.name}${have.includes(k) ? ' <span class="pos">· working</span>' : ''}</b><span class="dim sm">${I.desc}</span>${have.includes(k) ? '<span></span>' : `<button class="btn tiny" data-ind="${k}" ${ok && G.crowns >= I.cost ? '' : 'disabled'}>Build ${I.cost}</button>`}</div>`; }).join('') + '</div>';
+    return h + '</div>';
   },
   town_keep(t) {
     const K = t.keep || {};
@@ -515,20 +525,42 @@ const UI = {
   },
   town_market(t) {
     let h = `<div class="row sb"><span class="dim">Cargo ${cargoUsed()}/${cargoCap()} · Crowns <b class="gold">${fmt(G.crowns)}</b></span><span class="dim sm">Prices move with supply. Arrows compare to the region.</span></div>
-      <div class="scroll"><table class="mkt"><thead><tr><th>Good</th><th>Stock</th><th>Buy</th><th>Sell</th><th>Have</th><th></th></tr></thead><tbody>`;
+      <div class="scroll"><table class="mkt"><thead><tr><th>Good</th><th>Stock</th><th>Buy</th><th class="hidephone">30 days</th><th>Sell</th><th>Have</th><th></th></tr></thead><tbody>`;
     for (const g of GOOD_KEYS) {
       const p = priceOf(t, g), s = sellPriceOf(t, g), avg = avgPrice(g);
       const tr = p > avg * 1.15 ? '<span class="neg">▲</span>' : p < avg * 0.85 ? '<span class="pos">▼</span>' : '';
-      h += `<tr><td><b>${GOODS[g].name}</b></td><td>${Math.round(t.stock[g])}</td><td>${p} ${tr}</td><td>${s}</td><td>${G.cargo[g]}</td>
+      h += `<tr><td><b>${GOODS[g].name}</b></td><td>${Math.round(t.stock[g])}</td><td>${p} ${tr}</td><td class="hidephone">${sparkline(priceHistory(t, g))}</td><td>${s}</td><td>${G.cargo[g]}</td>
         <td class="acts"><button class="btn tiny" data-buy="${g}:1">+1</button><button class="btn tiny" data-buy="${g}:5">+5</button><button class="btn tiny" data-sell="${g}:1" ${G.cargo[g] ? '' : 'disabled'}>−1</button><button class="btn tiny" data-sell="${g}:99" ${G.cargo[g] ? '' : 'disabled'}>Sell all</button></td></tr>`;
     }
     const fp = foodPrice(t), ms = alive().length;
     h += `</tbody></table></div><div class="pbox row sb wrap"><span><b>Provisions</b> <span class="dim">${fp} crowns each · you have ${G.food} (${ms ? Math.floor(G.food / ms) : 0} days)</span></span>
       <span class="acts"><button class="btn tiny" data-food="5">+5</button><button class="btn tiny" data-food="10">+10</button><button class="btn tiny" data-food="25">+25</button></span></div>
       ${this.contraRow(t)}
+      ${this.caravanBox(t)}
+      ${t.owner === 'player' ? '' : this.industryBox(t, false)}
       <div class="pbox row sb wrap"><span><b>Wagons</b> <span class="dim">${G.wagons || 1} owned · each adds 15 cargo space and costs 6 crowns a week</span></span>
       <button class="btn tiny" id="tWagon" ${G.crowns >= WAGON_COST && (G.wagons || 1) < 5 ? '' : 'disabled'}>Buy a wagon (${WAGON_COST})</button></div>`;
     return h;
+  },
+  caravanBox(t) {
+    if (t.owner !== 'player' && hostile(t.owner, 'player')) return '';
+    const mine = myCaravans();
+    if (!this.carSel || this.carSel.town !== t.id) { // start on the most profitable good from this town
+      let best = { g: GOOD_KEYS[0], p: -1e9 };
+      for (const g of GOOD_KEYS) for (const o of G.towns) if (o !== t && o.kind !== 'keep' && !hostile(o.owner, 'player') && t.stock[g] >= 12) { const p = caravanQuote(t, o, g, 10).profit; if (p > best.p) best = { g, p }; }
+      this.carSel = { g: best.g, qty: 10, to: null, town: t.id };
+    }
+    const sel = this.carSel;
+    const dests = G.towns.filter(o => o !== t && o.kind !== 'keep' && !hostile(o.owner, 'player')).map(o => ({ o, q: caravanQuote(t, o, sel.g, sel.qty) })).sort((a, b) => b.q.profit - a.q.profit).slice(0, 5);
+    if (!sel.to || !dests.some(d => d.o.id === sel.to)) sel.to = dests[0] && dests[0].o.id;
+    const pick = dests.find(d => d.o.id === sel.to);
+    const log = (G.caravanLog || []).slice(-3).reverse().map(l => `<span class="${l.net >= 0 ? 'pos' : 'neg'}">day ${l.day}: ${l.to === 'lost' ? 'plundered' : l.to} ${l.net >= 0 ? '+' : ''}${l.net}</span>`).join(' · ');
+    return `<div class="pbox"><div class="row sb wrap"><b>Send a caravan</b><span class="dim sm">${mine.length}/${MAX_PCARAVANS} on the road${mine.length ? ': ' + mine.map(p => '→ ' + U.esc(townById(p.dest).name)).join(', ') : ''}</span></div>
+      <p class="dim sm">Hire drivers and guards, buy goods here and sell them in another town. Caravans travel the roads on their own and brigands or your enemies can take them.</p>
+      <div class="acts">${GOOD_KEYS.map(g => `<button class="btn tiny${sel.g === g ? ' on' : ''}" data-cg="${g}">${GOODS[g].name}</button>`).join('')}<span class="dim sm" style="margin:0 4px">loads</span>${[10, 20, 30].map(n => `<button class="btn tiny${sel.qty === n ? ' on' : ''}" data-cq="${n}">${n}</button>`).join('')}</div>
+      <div class="acts" style="margin-top:6px">${dests.map(d => `<button class="btn tiny${sel.to === d.o.id ? ' on' : ''}" data-cto="${d.o.id}">${U.esc(d.o.name)} <span class="${d.q.profit >= 0 ? 'pos' : 'neg'}">${d.q.profit >= 0 ? '+' : ''}${d.q.profit}</span></button>`).join('')}</div>
+      ${pick ? `<div class="row sb wrap" style="margin-top:6px"><span class="dim sm">Goods ${pick.q.cost} + hire ${pick.q.hire} · sells for about ${pick.q.sell} · ${pick.q.days} days on the road</span><button class="btn tiny primary" id="tCaravan" ${mine.length < MAX_PCARAVANS && G.crowns >= pick.q.cost + pick.q.hire && t.stock[sel.g] >= sel.qty + 2 ? '' : 'disabled'}>Send (${pick.q.cost + pick.q.hire})</button></div>` : ''}
+      ${log ? `<div class="sm" style="margin-top:4px">${log}</div>` : ''}</div>`;
   },
   contraRow(t) {
     if (sellsContra(t)) return `<div class="pbox row sb wrap"><span><b>${CONTRA.name}</b> <span class="dim">contraband, ${contraBuyPrice(t)} a load · you carry ${G.contra || 0}. Sells for far more elsewhere, but patrols search wagons.</span></span><span class="acts"><button class="btn tiny" data-cbuy="1">+1</button><button class="btn tiny" data-cbuy="5">+5</button></span></div>`;
@@ -596,6 +628,11 @@ const UI = {
     q('[data-tax]').forEach(b => b.onclick = () => { t.tax = b.dataset.tax; this.rerender(); });
     q('[data-cast]').forEach(b => b.onclick = () => { const id = +b.dataset.cast; setCastellan(t, id ? mercById(id) : null); this.rerender(); this.side(); });
     q('[data-tb]').forEach(b => b.onclick = () => { if (buildTownWork(t, b.dataset.tb)) Sfx.play('coin'); this.rerender(); });
+    q('[data-ind]').forEach(b => b.onclick = () => { if (buildIndustry(t, b.dataset.ind)) Sfx.play('coin'); this.rerender(); this.side(); });
+    q('[data-cg]').forEach(b => b.onclick = () => { this.carSel.g = b.dataset.cg; this.rerender(); });
+    q('[data-cq]').forEach(b => b.onclick = () => { this.carSel.qty = +b.dataset.cq; this.rerender(); });
+    q('[data-cto]').forEach(b => b.onclick = () => { this.carSel.to = +b.dataset.cto; this.rerender(); });
+    const cv = c.querySelector('#tCaravan'); if (cv) cv.onclick = () => { const r = sendCaravan(t, townById(this.carSel.to), this.carSel.g, this.carSel.qty); if (typeof r === 'string') this.toast(r); else { Sfx.play('coin'); this.toast('The caravan sets out.', 'trade'); } this.rerender(); this.side(); };
     const hc = c.querySelector('#tHireCo'); if (hc) hc.onclick = () => { if (hireCompany()) Sfx.play('coin'); this.rerender(); };
     q('[data-craft]').forEach(b => b.onclick = () => { const it = craft(b.dataset.craft); if (it) { Sfx.play('coin'); this.toast(`Forged: ${itemName(it)}.`, 'company'); } this.rerender(); });
     q('[data-up]').forEach(b => b.onclick = () => { if (buildKeepUpgrade(b.dataset.up)) Sfx.play('coin'); this.rerender(); });
@@ -708,8 +745,8 @@ const UI = {
     let h = '<div class="slots">';
     for (let n = 1; n <= SLOTS; n++) {
       const inf = Game.slotInfo(n), cur = G && Game.slot === n;
-      h += `<div class="slotrow"><span><b>Slot ${n}</b> ${inf ? `${U.esc(inf.company)} <span class="dim sm">day ${inf.day} · ${inf.size} swords · ${fmt(inf.crowns)} crowns</span>` : '<span class="dim">Empty</span>'}${cur ? ' <em class="badge">Playing</em>' : ''}</span>
-        <span class="acts">${inf && !cur ? `<button class="btn tiny" data-load="${n}">Load</button>` : ''}${!fromIntro && G && !cur ? `<button class="btn tiny" data-saveto="${n}">Save here</button>` : ''}${inf && !cur ? `<button class="btn tiny ghost" data-del="${n}">Delete</button>` : ''}</span></div>`;
+      h += `<div class="slotrow"><span><b>Slot ${n}</b> ${inf ? (inf.damaged && !inf.day ? `<span class="neg">Damaged save</span> <span class="dim sm">${U.esc(inf.why || '')} · no backup</span>` : `${U.esc(inf.company)} <span class="dim sm">day ${inf.day} · ${inf.size} swords · ${fmt(inf.crowns)} crowns</span>${inf.damaged ? ' <span class="neg sm">damaged, backup available</span>' : ''}`) : '<span class="dim">Empty</span>'}${cur ? ' <em class="badge">Playing</em>' : ''}</span>
+        <span class="acts">${inf && !cur && inf.day ? `<button class="btn tiny" data-load="${n}">${inf.damaged ? 'Recover' : 'Load'}</button>` : ''}${!fromIntro && G && !cur ? `<button class="btn tiny" data-saveto="${n}">Save here</button>` : ''}${inf && !cur ? `<button class="btn tiny ghost" data-del="${n}">Delete</button>` : ''}</span></div>`;
     }
     return h + '</div>';
   },
@@ -722,7 +759,7 @@ const UI = {
     this.open(c => {
       c.innerHTML = `<h2>Camp</h2><p class="dim">The game saves on its own to slot ${Game.slot} whenever you leave a town or finish a battle.</p>
         ${this.slotList(false)}
-        <div class="row wrap" style="margin-top:10px">${DIFFICULTY[G.diff || 'standard'].ironman ? '<span class="dim sm">Iron-man: one save, written automatically.</span>' : '<button class="btn" id="mSave">Save now</button><button class="btn" id="mIO">Export / import</button>'}<button class="btn" id="mHelp">How to play</button><button class="btn" id="mHall">Hall of legends</button><button class="btn" id="mSet">Settings</button><button class="btn" id="mEnc">Encyclopedia</button><button class="btn" id="mWars">Chronicle of wars</button></div>
+        <div class="row wrap" style="margin-top:10px">${DIFFICULTY[G.diff || 'standard'].ironman ? '<span class="dim sm">Iron-man: one save, written automatically.</span>' : '<button class="btn" id="mSave">Save now</button><button class="btn" id="mIO">Export / import</button>'}<button class="btn" id="mHelp">How to play</button><button class="btn" id="mHall">Hall of legends</button><button class="btn" id="mSet">Settings</button><button class="btn" id="mEnc">Encyclopedia</button><button class="btn" id="mWars">Chronicle of wars</button><button class="btn" id="mBanner">Banner</button><button class="btn" id="mPhoto">Photo mode</button></div>
         <div class="row wrap" style="margin-top:8px"><button class="btn" id="m3d">Graphics: ${Prefs.three ? '3D' : '2D'}</button><button class="btn" id="mSnd">Sound: ${Prefs.sound ? 'on' : 'off'}</button><button class="btn" id="mPerf">Performance mode: ${Prefs.perf ? 'on' : 'off'}</button><button class="btn" id="mMus">Music: ${Prefs.music ? 'on' : 'off'}</button><button class="btn danger ghost" id="mNew">Abandon this company</button></div>
         <div class="row end"><button class="btn primary" id="mBack">Back to the road</button></div>`;
       if (!DIFFICULTY[G.diff || 'standard'].ironman) this.bindSlots(c);
@@ -730,6 +767,8 @@ const UI = {
       e$('mSet').onclick = () => { this.back(); Settings.open(); };
       e$('mEnc').onclick = () => { this.back(); Encyclopedia.open(); };
       e$('mWars').onclick = () => { this.back(); Timeline.open(); };
+      e$('mBanner').onclick = () => { this.back(); Banner.open(); };
+      e$('mPhoto').onclick = () => PhotoMode.enter();
       e$('mMus').onclick = () => { Prefs.music = !Prefs.music; Prefs.save(); if (Prefs.music) Music.start(); else Music.stop(); this.rerender(); };
       if (e$('mSave')) e$('mSave').onclick = () => { Game.save(); this.toast('Saved.'); this.back(); };
       e$('mHelp').onclick = () => this.replace(cc => { cc.innerHTML = HELP_HTML + '<div class="row end"><button class="btn primary" id="hOk">Got it</button></div>'; e$('hOk').onclick = () => this.back(); });

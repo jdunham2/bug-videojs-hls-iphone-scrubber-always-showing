@@ -21,7 +21,7 @@ const BT3 = {
     this.scene.background = new THREE.Color('#1c1712');
     this.scene.fog = new THREE.Fog('#1c1712', 22, 46);
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
-    this.scene.add(new THREE.HemisphereLight(0xfff2dc, 0x3a3020, 0.75));
+    this.hemi = new THREE.HemisphereLight(0xfff2dc, 0x3a3020, 0.75); this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffe6c2, 0.85);
     sun.position.set(-6, 14, 8); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -86,13 +86,14 @@ const BT3 = {
     });
   },
 
-  th(x, y) { const t = tileAt(Math.round(x), Math.round(y)); return t ? (t.t === 'wall' ? 0.22 : BT[t.t].h) : 0.2; },
+  tileH(t) { return (t.t === 'wall' ? 0.22 : t.t === 'hill' ? 0.32 : BT[t.t].h) + (t.lv || 0) * 0.5; },
+  th(x, y) { const t = tileAt(Math.round(x), Math.round(y)); return t ? this.tileH(t) : 0.2; },
 
   build(B) {
     const W = this.world;
     while (W.children.length) W.remove(W.children[0]);
     this.units.clear(); this.hud.innerHTML = ''; this.floats.clear(); this.doors = {}; this.bubbles = new Map(); this.sparks = []; this.corpseIds = new Set();
-    this.tileMeshes = [];
+    this.tileMeshes = []; this.deco = {}; this.tileByKey = {}; this.flames = []; this.torchLights = [];
     const cx = B.w / 2, cz = B.h / 2;
     this.center = new THREE.Vector3(cx, 0, cz);
     this.sun.target.position.copy(this.center); this.sun.position.set(cx - 6, 14, cz + 8);
@@ -101,6 +102,8 @@ const BT3 = {
     if (B.terrain === 'coast') { const sea = new THREE.Mesh(new THREE.PlaneGeometry(80, 30), M3.mat('#2f6a8a', { basic: true, opacity: 0.85 })); sea.rotation.x = -Math.PI / 2; sea.position.set(cx, 0.09, B.h + 14.5); W.add(sea); }
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), M3.mat(groundCol));
     ground.rotation.x = -Math.PI / 2; ground.position.set(cx, 0.02, cz); ground.receiveShadow = true; W.add(ground);
+    // your company's standard planted behind the deployment line
+    const std = M3.banner(PLAYER_COLOR, false, 2.6); std.position.set(-0.9, 0, cz); std.scale.setScalar(1.3); W.add(std); this.standard = std.userData.flag;
     // backdrop trees and rocks outside the field
     const rng = mulberry32((B.w * 131 + B.h * 7 + (Battle._uid || 1)) | 0);
     for (let i = 0; i < 70; i++) {
@@ -115,33 +118,35 @@ const BT3 = {
     base.position.set(cx, 0.06, cz); base.receiveShadow = true; W.add(base);
     const TCOL = { rampart: '#9a9283', sand: '#cdb47e', rubble: '#7f786b', ruin: '#8b8476', grass: '#5f7d3b', road: '#9a8357', forest: '#4a6a32', hill: '#8f8d55', mud: '#5f4f36', rock: '#5f7d3b', water: '#3b6a87', wall: '#857d70', gate: '#6d5434' };
     for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
-      const t = B.tiles[y][x], h = t.t === 'wall' ? 0.22 : BT[t.t].h;
+      const t = B.tiles[y][x], h = this.tileH(t);
+      const TG = new THREE.Group(); TG.add(TG); this.deco[x + ',' + y] = TG;
       const col = new THREE.Color(TCOL[t.t]).offsetHSL(0, 0, (t.v - 0.5) * 0.05);
       const m = new THREE.Mesh(M3.box(0.96, h, 0.96), M3.mat('#' + col.getHexString()));
       m.position.set(x + 0.5, h / 2 + 0.06, y + 0.5);
       m.receiveShadow = true; m.userData.tile = { x, y };
-      W.add(m); this.tileMeshes.push(m);
+      W.add(m); this.tileMeshes.push(m); this.tileByKey[x + ',' + y] = m;
+      this.decorate(TG, t, x, y, h + 0.06, rng);
       const X = x + 0.5, Z = y + 0.5, top = h + 0.06;
-      if (t.t === 'forest') { W.add(this.tree(X - 0.2 + (t.v - 0.5) * 0.2, top, Z - 0.15, 0.55 + t.v * 0.2, rng)); W.add(this.tree(X + 0.22, top, Z + 0.2 - t.v * 0.2, 0.45 + t.v * 0.2, rng)); }
-      if (t.t === 'rock') W.add(this.rock(X, top, Z, 0.32 + t.v * 0.1));
-      if (t.t === 'rampart') { W.add(M3.mesh(M3.box(0.26, 0.28, 0.3), M3.mat('#a8a092'), X - 0.36, top + 0.14, Z - 0.25)); W.add(M3.mesh(M3.box(0.26, 0.28, 0.3), M3.mat('#a8a092'), X - 0.36, top + 0.14, Z + 0.25)); }
-      if (t.t === 'ruin') { const hh = 0.5 + t.v * 0.7; const rw = M3.mesh(M3.box(0.9, hh, 0.5 + t.v * 0.4), M3.mat('#9a9283'), X, top + hh / 2, Z); rw.rotation.y = t.v * 0.5; rw.userData.tile = { x, y }; rw.receiveShadow = true; W.add(rw); this.tileMeshes.push(rw); if (t.v > 0.5) W.add(M3.mesh(M3.box(0.3, 0.2, 0.3), M3.mat('#8a8275'), X + 0.3, top + 0.1, Z + 0.3)); }
-      if (t.t === 'rubble') for (let k = 0; k < 3; k++) W.add(this.rock(X + (k - 1) * 0.28, top, Z + (t.v - 0.5) * 0.4 * (k % 2 ? 1 : -1), 0.12 + t.v * 0.06));
-      if (t.t === 'sand' && t.v > 0.75) W.add(M3.mesh(M3.cone(0.04, 0.18, 4), M3.mat('#8a9a50'), X, top + 0.09, Z, false));
-      if (t.t === 'water') { const wm = new THREE.Mesh(M3.box(0.96, 0.02, 0.96), M3.mat('#5b8fb0', { basic: true, opacity: 0.55 })); wm.position.set(X, top + 0.02, Z); W.add(wm); }
-      if (t.t === 'grass' && t.v > 0.7) { const tuft = M3.mesh(M3.cone(0.05, 0.12, 4), M3.mat('#7fa04a'), X + (t.v - 0.85) * 2, top + 0.06, Z - (t.v - 0.7), false); W.add(tuft); }
+      if (t.t === 'forest') { TG.add(this.tree(X - 0.2 + (t.v - 0.5) * 0.2, top, Z - 0.15, 0.55 + t.v * 0.2, rng)); TG.add(this.tree(X + 0.22, top, Z + 0.2 - t.v * 0.2, 0.45 + t.v * 0.2, rng)); }
+      if (t.t === 'rock') TG.add(this.rock(X, top, Z, 0.32 + t.v * 0.1));
+      if (t.t === 'rampart') { TG.add(M3.mesh(M3.box(0.26, 0.28, 0.3), M3.mat('#a8a092'), X - 0.36, top + 0.14, Z - 0.25)); TG.add(M3.mesh(M3.box(0.26, 0.28, 0.3), M3.mat('#a8a092'), X - 0.36, top + 0.14, Z + 0.25)); }
+      if (t.t === 'ruin') { const hh = 0.5 + t.v * 0.7; const rw = M3.mesh(M3.box(0.9, hh, 0.5 + t.v * 0.4), M3.mat('#9a9283'), X, top + hh / 2, Z); rw.rotation.y = t.v * 0.5; rw.userData.tile = { x, y }; rw.receiveShadow = true; TG.add(rw); this.tileMeshes.push(rw); if (t.v > 0.5) TG.add(M3.mesh(M3.box(0.3, 0.2, 0.3), M3.mat('#8a8275'), X + 0.3, top + 0.1, Z + 0.3)); }
+      if (t.t === 'rubble') for (let k = 0; k < 3; k++) TG.add(this.rock(X + (k - 1) * 0.28, top, Z + (t.v - 0.5) * 0.4 * (k % 2 ? 1 : -1), 0.12 + t.v * 0.06));
+      if (t.t === 'sand' && t.v > 0.75) TG.add(M3.mesh(M3.cone(0.04, 0.18, 4), M3.mat('#8a9a50'), X, top + 0.09, Z, false));
+      if (t.t === 'water') { const wm = new THREE.Mesh(M3.box(0.96, 0.02, 0.96), M3.mat('#5b8fb0', { basic: true, opacity: 0.55 })); wm.position.set(X, top + 0.02, Z); TG.add(wm); }
+      if (t.t === 'grass' && t.v > 0.7) { const tuft = M3.mesh(M3.cone(0.05, 0.12, 4), M3.mat('#7fa04a'), X + (t.v - 0.85) * 2, top + 0.06, Z - (t.v - 0.7), false); TG.add(tuft); }
       if (t.t === 'wall') {
-        const wl = M3.mesh(M3.box(0.98, 1.4, 0.98), M3.mat('#8a8275'), X, top + 0.7, Z); wl.receiveShadow = true; wl.userData.tile = { x, y }; W.add(wl); this.tileMeshes.push(wl);
-        for (const dz of [-0.33, 0.33]) W.add(M3.mesh(M3.box(0.98, 0.22, 0.26), M3.mat('#9b9385'), X, top + 1.5, Z + dz));
+        const wl = M3.mesh(M3.box(0.98, 1.4, 0.98), M3.mat('#8a8275'), X, top + 0.7, Z); wl.receiveShadow = true; wl.userData.tile = { x, y }; TG.add(wl); this.tileMeshes.push(wl);
+        for (const dz of [-0.33, 0.33]) TG.add(M3.mesh(M3.box(0.98, 0.22, 0.26), M3.mat('#9b9385'), X, top + 1.5, Z + dz));
       }
       if (t.t === 'gate' || t.t === 'gatec') {
-        for (const dz of [-0.44, 0.44]) W.add(M3.mesh(M3.box(0.98, 1.4, 0.12), M3.mat('#8a8275'), X, top + 0.7, Z + dz));
-        W.add(M3.mesh(M3.box(0.98, 0.25, 1), M3.mat('#8a8275'), X, top + 1.4, Z));
+        for (const dz of [-0.44, 0.44]) TG.add(M3.mesh(M3.box(0.98, 1.4, 0.12), M3.mat('#8a8275'), X, top + 0.7, Z + dz));
+        TG.add(M3.mesh(M3.box(0.98, 0.25, 1), M3.mat('#8a8275'), X, top + 1.4, Z));
         if (t.t === 'gatec') {
-          const door = M3.mesh(M3.box(0.16, 1.2, 0.8), M3.mat('#5a3d22'), X, top + 0.6, Z); door.userData.tile = { x, y }; W.add(door); this.tileMeshes.push(door);
-          for (const dy of [0.3, 0.9]) W.add(M3.mesh(M3.box(0.18, 0.06, 0.82), M3.mat('#3a3f45', { metal: true }), X, top + dy, Z));
+          const door = M3.mesh(M3.box(0.16, 1.2, 0.8), M3.mat('#5a3d22'), X, top + 0.6, Z); door.userData.tile = { x, y }; TG.add(door); this.tileMeshes.push(door);
+          for (const dy of [0.3, 0.9]) TG.add(M3.mesh(M3.box(0.18, 0.06, 0.82), M3.mat('#3a3f45', { metal: true }), X, top + dy, Z));
           (this.doors = this.doors || {})[x + ',' + y] = door;
-        } else W.add(M3.mesh(M3.box(0.1, 0.9, 0.7), M3.mat('#5a3d22'), X + 0.42, top + 0.45, Z));
+        } else TG.add(M3.mesh(M3.box(0.1, 0.9, 0.7), M3.mat('#5a3d22'), X + 0.42, top + 0.45, Z));
       }
     }
     // deploy / reach overlays (pooled planes)
@@ -149,7 +154,40 @@ const BT3 = {
     this.ovPool = [];
     this.selRing = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.45, 24), M3.mat('#f2c94c', { basic: true, opacity: 0.95 }));
     this.selRing.rotation.x = -Math.PI / 2; W.add(this.selRing);
+    // night and weather
+    this.hemi.intensity = B.night ? 0.22 : 0.75; this.sun.intensity = B.night ? 0.12 : 0.85;
+    this.scene.background = new THREE.Color(B.night ? '#090c16' : B.weather === 'fog' ? '#4a4c48' : '#1c1712');
+    this.scene.fog = new THREE.Fog(this.scene.background, B.weather === 'fog' ? 5 : B.night ? 12 : 22, B.weather === 'fog' ? 19 : B.night ? 30 : 46);
+    if (this.rainL) { this.scene.remove(this.rainL); this.rainL = null; }
+    if (B.weather === 'rain') {
+      const N = Prefs.perf ? 300 : 900, pos = new Float32Array(N * 6);
+      for (let i = 0; i < N; i++) { const x = Math.random() * 22 - 4, y = Math.random() * 12, z = Math.random() * 16 - 3; pos.set([x, y, z, x - 0.05, y - 0.5, z], i * 6); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.rainL = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#9fb4c8', transparent: true, opacity: 0.4 })); this.rainL.frustumCulled = false; this.scene.add(this.rainL);
+    }
     this.fitCamera();
+    this.intro = { t0: performance.now(), dur: Prefs.battleSpeed === 'instant' ? 0 : 2600 };
+  },
+  decorate(TG, t, x, y, top, rng) {
+    const X = x + 0.5, Z = y + 0.5;
+    if (t.stairs) for (let i = 0; i < 3; i++) TG.add(M3.mesh(M3.box(0.5, 0.08, 0.16), M3.mat('#a89a7a'), X, top + 0.04, Z - 0.25 + i * 0.25));
+    if (t.t === 'cover') {
+      const wood = M3.mat('#7a5530'), dk = M3.mat('#4a3420');
+      if (t.kind === 'crates') { TG.add(M3.mesh(M3.box(0.42, 0.42, 0.42), wood, X - 0.15, top + 0.21, Z)); TG.add(M3.mesh(M3.box(0.34, 0.34, 0.34), dk, X + 0.2, top + 0.17, Z + 0.12)); TG.add(M3.mesh(M3.box(0.3, 0.3, 0.3), wood, X - 0.1, top + 0.57, Z - 0.02)); }
+      else if (t.kind === 'cart') { TG.add(M3.mesh(M3.box(0.7, 0.3, 0.45), wood, X, top + 0.3, Z)); for (const dz of [-0.25, 0.25]) { const w = M3.mesh(M3.cyl(0.16, 0.16, 0.05, 10), dk, X - 0.15, top + 0.16, Z + dz); w.rotation.x = Math.PI / 2; TG.add(w); } }
+      else { for (const dz of [-0.35, 0, 0.35]) TG.add(M3.mesh(M3.box(0.08, 0.55, 0.08), dk, X, top + 0.27, Z + dz)); for (const dy of [0.2, 0.42]) TG.add(M3.mesh(M3.box(0.06, 0.06, 0.85), wood, X, top + dy, Z)); }
+    }
+    if (t.t === 'rubble') for (let k = 0; k < 3; k++) TG.add(this.rock(X + (k - 1) * 0.28, top, Z + ((t.v || 0.5) - 0.5) * 0.4 * (k % 2 ? 1 : -1), 0.12 + (t.v || 0.5) * 0.06));
+  },
+  tileChanged(x, y) {
+    const B = Battle.B, t = tileAt(x, y), TG = this.deco && this.deco[x + ',' + y], m = this.tileByKey && this.tileByKey[x + ',' + y];
+    if (!TG || !m) return;
+    if (t.t === 'ash' || t.t === 'rubble') {
+      while (TG.children.length) TG.remove(TG.children[0]);
+      m.material = M3.mat(t.t === 'ash' ? '#3d3833' : '#7f786b');
+      this.decorate(TG, t, x, y, this.tileH(t) + 0.06, Math.random);
+    }
+    void B;
   },
   tree(x, y, z, s, rng) {
     const g = new THREE.Group(); g.position.set(x, y, z);
@@ -252,6 +290,7 @@ const BT3 = {
   render() {
     const B = Battle.B; if (!B || !this.on) return;
     const now = performance.now();
+    if (this.standard) M3.waveFlag(this.standard, now / 1000, 7);
     // camera
     this.cam.yaw += (this.cam.tyaw - this.cam.yaw) * 0.12;
     const d = this.cam.dist / this.cam.zoom;
@@ -267,11 +306,33 @@ const BT3 = {
     const cx = c.x + this.off.x, cz = c.z + this.off.z;
     this.camera.position.set(cx + Math.sin(this.cam.yaw) * Math.cos(this.cam.pitch) * d + sx, Math.sin(this.cam.pitch) * d + sy, cz + Math.cos(this.cam.yaw) * Math.cos(this.cam.pitch) * d);
     this.camera.lookAt(cx, 0.2, cz + 0.4);
+    // battle intro: sweep low over the enemy line, then pull back to the player's view
+    if (this.intro && now - this.intro.t0 < this.intro.dur) {
+      const k = (now - this.intro.t0) / this.intro.dur, e = k * k * (3 - 2 * k);
+      const ex = B.defend ? 1.5 : B.w - 1.5;
+      const start = new THREE.Vector3(ex + 3, 2.2, c.z + 5.5), look0 = new THREE.Vector3(ex, 0.6, c.z);
+      this.camera.position.lerpVectors(start, this.camera.position.clone(), e);
+      const look = look0.clone().lerp(new THREE.Vector3(cx, 0.2, cz + 0.4), e);
+      this.camera.lookAt(look);
+    }
+    if (this.rainL) { const a = this.rainL.geometry.attributes.position; for (let i = 0; i < a.count; i += 2) { let y = a.getY(i) - 0.35; if (y < 0) y += 12; a.setY(i, y); a.setY(i + 1, y - 0.5); } a.needsUpdate = true; }
+    // fire on the field
+    let fi = 0;
+    for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
+      const t = B.tiles[y][x]; if (!t.fire) continue;
+      let f = this.flames[fi];
+      if (!f) { f = new THREE.Group(); for (let k = 0; k < 3; k++) f.add(M3.mesh(M3.cone(0.16, 0.5, 5), M3.mat(k % 2 ? '#ffb347' : '#ff5a1f', { basic: true }), (k - 1) * 0.22, 0.25, (k % 2 ? 0.15 : -0.12), false)); this.world.add(f); this.flames[fi] = f; }
+      f.visible = true; f.position.set(x + 0.5, this.th(x, y) + 0.06, y + 0.5);
+      f.children.forEach((c, k) => { c.scale.y = 0.7 + Math.abs(Math.sin(now / 90 + k + x)) * 0.8; });
+      fi++;
+    }
+    for (; fi < this.flames.length; fi++) this.flames[fi].visible = false;
     // units
     const seen = new Set();
     for (const u of B.units) {
       if (u.gone) continue;
       seen.add(u.id);
+      const vis = !B.night && B.weather !== 'fog' || playerSees(u);
       const e = this.unitEntry(u);
       const y = this.th(u.px, u.py) + 0.06;
       e.g.position.set(u.px + 0.5, y, u.py + 0.5);
@@ -287,7 +348,13 @@ const BT3 = {
       // hud
       const p = this.project(new THREE.Vector3(u.px + 0.5, y + (u.doll.big ? 1.35 : 1.18), u.py + 0.5));
       e.el.style.transform = `translate(${p.x | 0}px,${p.y | 0}px)`;
-      e.el.style.display = p.vis ? '' : 'none';
+      e.el.style.display = p.vis && vis ? '' : 'none';
+      e.g.visible = vis;
+      // torches at night: a flame on everyone, real light on a few of yours
+      if (B.night && !e.torch && !u.noncombat) {
+        e.torch = M3.mesh(M3.cone(0.05, 0.14, 5), M3.mat('#ffb347', { basic: true }), 0.05, 1.05, -0.22, false); e.fig.add(e.torch);
+        if (u.team !== 'E' && this.torchLights.length < (Prefs.perf ? 2 : 6)) { const L = new THREE.PointLight(0xffa04a, 1.1, 4.5, 2); L.position.set(0, 1.1, 0); e.g.add(L); this.torchLights.push(L); }
+      }
       const r = U.clamp(u.hp / u.mhp, 0, 1);
       e.hp.style.width = (r * 100) + '%'; e.hp.style.background = r > 0.5 ? '#7fc35a' : r > 0.25 ? '#e2b04a' : '#e0554a';
       if (e.fat) e.fat.style.width = (100 * u.fat / u.mfat) + '%';
@@ -341,7 +408,7 @@ const BT3 = {
     if (sel && B.phase === 'P' && !B.busy && !sel.acted) {
       const primary = sel.abil.find(a => ABILITIES[a].target === 'enemy' && !ABILITIES[a].needStill);
       const abil = B.abil && ABILITIES[B.abil].target === 'enemy' ? B.abil : primary;
-      if (abil) for (const f of foesOf(sel)) {
+      if (abil) for (const f of foesOf(sel).filter(playerSees)) {
         const e = this.units.get(f.id); if (!e) continue;
         let hc = null, dim = false;
         if (canTarget(sel, f, abil)) hc = hitChance(sel, f, abil).v;
@@ -421,3 +488,4 @@ BattleHooks.onShoot = () => Sfx.play('bow');
 BattleHooks.onDown = u => { if (BT3.on) { BT3.burst(u, '#8a1a10', 30); BT3.shake = 0.3; } Sfx.play(u.team === 'P' ? 'fall' : 'kill'); };
 BattleHooks.onStance = () => Sfx.play('stance');
 BattleHooks.onEnd = v => Sfx.play(v ? 'win' : 'lose');
+BattleHooks.onTile = (x, y) => { if (BT3.on) BT3.tileChanged(x, y); };

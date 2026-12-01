@@ -482,7 +482,7 @@ const OW3 = {
     // towns
     for (const tw of G.towns) {
       const o = this.towns[tw.id]; if (!o) continue;
-      if (o.owner !== tw.owner) { o.ban.userData.flag.material = M3.mat(FACTIONS[tw.owner].color, { double: true }); o.owner = tw.owner; }
+      if (o.owner !== tw.owner) { o.ban.userData.flag.material = Banner.flagMat(FACTIONS[tw.owner].color); o.owner = tw.owner; }
       M3.waveFlag(o.ban.userData.flag, t, tw.id);
       o.fire.visible = !!tw.siege;
       if (tw.siege) o.fire.children.forEach((f, i) => { f.scale.y = 0.7 + Math.abs(Math.sin(t * 8 + i)) * 0.6; });

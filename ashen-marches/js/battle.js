@@ -6,7 +6,7 @@
 const BT = {
   grass: { cost: 1, col: '#5d7a3a', h: 0.22 }, road: { cost: 1, col: '#9a8357', h: 0.2 }, forest: { cost: 2, col: '#3f5e2c', h: 0.24 },
   hill: { cost: 2, col: '#8a8a52', h: 0.62 }, mud: { cost: 2, col: '#5f4f36', h: 0.16 }, rock: { cost: 99, col: '#5d7a3a', h: 0.22 },
-  water: { cost: 99, col: '#3b6077', h: 0.06 }, sand: { cost: 2, col: '#cdb47e', h: 0.16 }, rubble: { cost: 2, col: '#7f786b', h: 0.3 }, ruin: { cost: 99, col: '#8b8476', h: 0.24 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 }, gatec: { cost: 99, col: '#5a3d22', h: 0.24 }, rampart: { cost: 2, col: '#8a8275', h: 1.1 },
+  water: { cost: 99, col: '#3b6077', h: 0.06 }, sand: { cost: 2, col: '#cdb47e', h: 0.16 }, rubble: { cost: 2, col: '#7f786b', h: 0.3 }, ruin: { cost: 99, col: '#8b8476', h: 0.24 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 }, gatec: { cost: 99, col: '#5a3d22', h: 0.24 }, rampart: { cost: 2, col: '#8a8275', h: 1.1 }, cover: { cost: 99, col: '#5f7d3b', h: 0.22 }, ash: { cost: 1, col: '#3d3833', h: 0.2 },
 };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -69,6 +69,7 @@ function genBattleMap(terrain, w, h) {
     }
     default: blob('forest', 4, 5); blob('hill', 2, 6); scatter('rock', 3);
   }
+  if (['plains', 'road', 'ruins', 'coast', 'forest'].includes(terrain)) for (let i = 0, n = U.ri(2, 4); i < n; i++) { const x = U.ri(3, w - 4), y = U.ri(0, h - 1); if (tiles[y][x].t === 'grass' || tiles[y][x].t === 'road' || tiles[y][x].t === 'sand') { tiles[y][x].t = 'cover'; tiles[y][x].hp = 60; tiles[y][x].kind = U.pick(['crates', 'fence', 'cart']); } }
   // keep deployment zones clear and the field connected
   for (let y = 0; y < h; y++) for (const x of [0, 1, 2, w - 2, w - 1]) if (BT[tiles[y][x].t].cost > 2 && tiles[y][x].t !== 'wall') tiles[y][x].t = 'grass';
   for (let guard = 0; guard < 80 && !connected(tiles, w, h); guard++) {
@@ -76,7 +77,25 @@ function genBattleMap(terrain, w, h) {
     if (!blocked.length) break;
     const [bx, by] = U.pick(blocked); tiles[by][bx].t = 'grass';
   }
+  addElevation(tiles, terrain, w, h);
   return tiles;
+}
+/* Hills are one level up. Hill country and crags also get a plateau two levels up:
+   its edge is a cliff except where stairs (a goat path) lead up. */
+function addElevation(tiles, terrain, w, h) {
+  for (const row of tiles) for (const t of row) t.lv = t.t === 'hill' ? 1 : 0;
+  if (!['hills', 'mountain'].includes(terrain) && !U.chance(0.3)) return;
+  const cx = U.ri(4, w - 5), cy = U.ri(2, h - 3), r = U.ri(1, 2);
+  const edge = [];
+  for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+    if (!tiles[y] || !tiles[y][x]) continue;
+    const t = tiles[y][x]; if (BT[t.t].cost > 50) t.t = 'hill';
+    t.t = t.t === 'forest' ? 'forest' : 'hill'; t.lv = 2;
+    if (Math.abs(x - cx) === r || Math.abs(y - cy) === r) edge.push(t);
+  }
+  U.shuffle(edge).slice(0, 2).forEach(t => { t.stairs = true; });
+  // a ring of slope around part of the plateau
+  for (let y = cy - r - 1; y <= cy + r + 1; y++) for (let x = cx - r - 1; x <= cx + r + 1; x++) { const t = tiles[y] && tiles[y][x]; if (t && t.lv === 0 && BT[t.t].cost < 50 && U.chance(0.35)) { t.t = 'hill'; t.lv = 1; } }
 }
 function connected(tiles, w, h) {
   const seen = new Set(['0,' + (h >> 1)]), q = [[0, h >> 1]];
@@ -95,6 +114,7 @@ function connected(tiles, w, h) {
 /* ---------- Units ---------- */
 function abilitiesFor(weapon, shield, perks) {
   const a = ITEMS[weapon].abil.slice();
+  if (ITEMS[weapon].range) a.push('firearrow');
   if (shield) a.push('shieldwall');
   for (const p of perks || []) if (PERKS[p] && PERKS[p].abil && !(PERKS[p].abil === 'shieldbash' && !shield)) a.push(PERKS[p].abil);
   return a;
@@ -151,6 +171,7 @@ function unitFromRival(r) {
     mfat: 110 - gearWeight(weapon, armor, helmet, shield), abil: abilitiesFor(weapon, shield, L >= 3 ? ['rally'] : []),
   });
   u.doll = Object.assign({}, r.look, { weapon, armor, helmet, shield, kind: r.look.kind || 'human', look: r.faction ? TROOPS[tmpl].look : 'bandit', tabard: r.faction ? FACTIONS[r.faction].color : '#3a2f28' });
+  applyArchetype(u, r);
   u.hp = u.mhp;
   return u;
 }
@@ -159,13 +180,14 @@ function enemyUnitsFor(p) {
   let comp;
   if (p.kind === 'wolves' || p.kind === 'den') comp = [['wolf', 1]];
   else if (p.kind === 'caravan') comp = [['caravan_hand', 4], [p.faction === 'valcrest' ? 'valcrest_xbow' : 'guild_xbow', 1], [p.faction === 'valcrest' ? 'valcrest_footman' : 'guild_guard', 2]];
-  else comp = FACTIONS[p.faction].troops;
+  else comp = p.comp || FACTIONS[p.faction].troops;
   const units = [];
   const r = p.rivalId && rivalById(p.rivalId);
   if (r && r.alive) {
     units.push(unitFromRival(r));
     // seasoned captains keep a lieutenant at their side
     if (r.level >= 3) { const lt = unitFromTroop('bandit_raider', 'E', 'bandits'); lt.name = 'Lieutenant'; lt.full = `${r.name.split(' ')[0]}'s lieutenant`; lt.mhp = lt.hp = 60 + r.level * 3; lt.melee += 4; units.push(lt); }
+    if (r.arch === 'tamer') for (let i = 0; i < 2; i++) { const wf = unitFromTroop('wolf', 'E', 'beasts'); wf.full = `${r.name.split(' ')[0]}'s direwolf`; units.push(wf); }
   }
   let ranged = 0;
   while (units.length < n) {
@@ -197,6 +219,7 @@ Battle.start = function (opts) {
       rivals: [], downed: [], allyName: null, siege: null, opts, deployMax: 2, deployMin: 0, corpses: [],
     };
     if (defend) { B.defend = siegeTown.name; B.deployMin = 5; B.deployMax = w - 1; }
+    B.night = daylight() < 0.35; B.weather = G.weather ? G.weather.t : 'clear';
     // player
     const squad = alive().filter(m => !m.reserve).slice(0, 8);
     const tact = squad.some(m => m.perks.includes('tactician'));
@@ -247,6 +270,9 @@ Battle.start = function (opts) {
     B.sel = live('P')[0] || null;
     BattleUI.banner('Deploy your company, then begin');
     if (B.obj) blog('Objective: ' + B.obj.text);
+    if (B.night) blog('Night battle: you only see enemies near your soldiers, and arrows fly blind (-10).');
+    if (B.weather === 'rain') blog('Rain: arrows -10 to hit, and fire will not spread.');
+    if (B.weather === 'fog') blog('Fog: bows reach only 4 tiles, and you only see enemies close by.');
     BattleUI.refresh();
   });
 };
@@ -281,7 +307,7 @@ function tileCost(u, x, y) {
   if (c > 50) return 99;
   if (t === 'rampart' && u.team === 'E') return tile.ladder ? 2 : 99; // attackers need ladders
   if (u.mounted && (t === 'forest' || t === 'mud' || t === 'rubble')) return 3; // horses hate trees and mud
-  return u.perks.includes('pathfinder') ? 1 : c;
+  return (u.perks.includes('pathfinder') ? 1 : c) + (tile.fire ? 2 : 0);
 }
 function abilCost(u, a) {
   let c = ABILITIES[a].fat ?? 12;
@@ -308,7 +334,7 @@ function reachable(u) {
     for (const [dx, dy] of DIRS) {
       const nx = cur.x + dx, ny = cur.y + dy;
       if (nx < 0 || ny < 0 || nx >= B.w || ny >= B.h) continue;
-      const c = tileCost(u, nx, ny); if (c > 50) continue;
+      const c = tileCost(u, nx, ny) + stepExtra(cur.x, cur.y, nx, ny); if (c > 50) continue;
       const occ = unitAt(nx, ny);
       if (occ && isFoe(u, occ)) continue;
       const nc = cur.cost + c;
@@ -335,8 +361,9 @@ function lineBlocked(a, b) {
   while (!(x0 === x1 && y0 === y1)) {
     const e2 = 2 * err; if (e2 > -dy) { err -= dy; x0 += sx; } if (e2 < dx) { err += dx; y0 += sy; }
     if (x0 === x1 && y0 === y1) break;
-    const t = tileAt(x0, y0).t;
+    const tl = tileAt(x0, y0), t = tl.t;
     if (t === 'rock' || t === 'wall' || t === 'ruin') return true;
+    if ((tl.lv || 0) > Math.max(lvAt(a), lvAt(b))) return true; // a ridge in between
   }
   return false;
 }
@@ -350,7 +377,9 @@ function canTarget(att, def, abil, from) {
   if (A.ranged) {
     if (!isRanged(att)) return false;
     if (A.needStill && !att.perks.includes('quickdraw') && (att.moved || (from && (from.x !== att.x || from.y !== att.y)))) return false;
-    return d >= 1 && d <= ITEMS[att.weapon].range && !lineBlocked(pos, def);
+    let maxR = ITEMS[att.weapon].range + Math.max(0, lvAt(pos) - lvAt(def));
+    if (Battle.B.weather === 'fog') maxR = Math.min(maxR, 4);
+    return d >= 1 && d <= maxR && !lineBlocked(pos, def) && seenBy(att, def);
   }
   if (isRanged(att)) return false;
   if (abil === 'shieldbash') return d === 1;
@@ -372,8 +401,13 @@ function hitChance(att, def, abil, from) {
   const at = tileAt(pos.x, pos.y).t, dt = tileAt(def.x, def.y).t;
   if (dt === 'forest') { const m = ranged ? -15 : -5; v += m; parts.push(['Target in trees', m]); }
   if (dt === 'mud') { v += 10; parts.push(['Target in mud', 10]); }
-  if (at === 'hill' && dt !== 'hill') { v += 10; parts.push(['High ground', 10]); }
-  if (dt === 'hill' && at !== 'hill') { v -= 10; parts.push(['Target uphill', -10]); }
+  const dl = lvAt(pos) - lvAt(def);
+  if (dl > 0) { const m = 10 * Math.min(2, dl); v += m; parts.push(['High ground', m]); }
+  if (dl < 0) { const m = -10 * Math.min(2, -dl); v += m; parts.push(['Target above you', m]); }
+  if (ranged && Battle.B.night) { v -= 10; parts.push(['Darkness', -10]); }
+  if (ranged && Battle.B.weather === 'rain') { v -= 10; parts.push(['Rain', -10]); }
+  if (ranged && coverBetween(pos, def)) { v -= 20; parts.push(['Behind cover', -20]); }
+  if (att.st.hexed) { v -= 10; parts.push(['Hexed', -10]); }
   if (at === 'rampart' && dt !== 'rampart') { v += 12; parts.push(['From the walls', 12]); }
   if (dt === 'rampart' && at !== 'rampart') { v -= 12; parts.push(['Target on the walls', -12]); }
   if (dt === 'gate') { v -= 10; parts.push(['Holding the gate', -10]); }
@@ -477,9 +511,12 @@ async function attack(att, def, abil, opt) {
   if (!opt.free && !opt.counter && !opt.follow) spend(att, abil);
   if (att.mounted && (att.chargeDist || 0) >= 3 && !A.ranged && !opt.free) { floater(att, 'Charge!', '#ffcf6a'); bark(att, 'charge'); }
   let hc = hitChance(att, def, abil).v;
+  if (abil === 'firearrow') hc = Math.max(5, hc - 10);
+  if (att.st.hexed) att.st.hexed = 0;
   if (opt.wall && att.perks.includes('bracer')) hc = Math.min(95, hc + 20);
   const roll = U.ri(1, 100);
   if (A.ranged) { hook('onShoot', att, def); await projectile(att, def); } else await lunge(att, def);
+  if (abil === 'firearrow') ignite(def.x, def.y, att);
   if (roll > hc) {
     floater(def, 'Miss', '#cfd6dd');
     hook('onMiss', att, def);
@@ -497,6 +534,7 @@ async function attack(att, def, abil, opt) {
   }
   def.hp -= dmg;
   att.hits++; att.xp += 4;
+  if (att.poisoner && def.hp > 0 && def.kind !== 'ram') { def.st.poison = 3; floater(def, 'Poisoned', '#9be06a'); }
   changeMor(def, -Math.round(dmg / 3));
   if (def.hp > 0 && def.hp < def.mhp * 0.3 && dmg > 5) bark(def, 'hurt');
   def.flash = performance.now();
@@ -623,10 +661,11 @@ function beginBattle() {
 }
 function refreshUnit(u) {
   u.st.riposte = u.st.spearwall = u.st.shieldwall = u.st.indomitable = u.st.rushed = u.st.rushUsed = false;
+  if (u.permRiposte) u.st.riposte = true;
   u.fat = Math.max(0, u.fat - 15);
 }
 const initScore = u => (u.init || 95) - u.fat * 0.25 + Math.random() * 8;
-function startRound() {
+async function startRound() {
   const B = Battle.B;
   for (const u of live()) {
     u.st.rallied = false; u.waited = false; u.done = false; u.chargeDist = 0;
@@ -634,6 +673,7 @@ function startRound() {
     const swarm = Math.max(0, adjFoes(u).length - 1);
     changeMor(u, 6 - swarm * 5 + (u.team === 'E' && live('E').some(o => o.bearer && cheb(o, u) <= 3) ? 5 : 0));
   }
+  if (await hazardsTick()) return;
   if (objectiveTick()) return;
   B.queue = live().map(u => ({ u, s: initScore(u) })).sort((a, b) => b.s - a.s).map(o => o.u);
   B.qi = 0;
@@ -722,6 +762,10 @@ async function playerClick(tx, ty) {
   const primary = u.abil.find(a => ABILITIES[a].target === 'enemy' && !ABILITIES[a].needStill) || u.abil[0];
   const abil = B.abil && ABILITIES[B.abil].target === 'enemy' ? B.abil : primary;
   const ct = tileAt(tx, ty);
+  if (ct && ct.t === 'cover' && !clicked) {
+    if (cheb(u, { x: tx, y: ty }) !== 1 || isRanged(u)) { BattleUI.flashTip('Move next to it to smash it'); return; }
+    B.busy = true; BattleUI.refresh(); await batterGate(u, tx, ty); B.busy = false; finishUnit(u); return;
+  }
   if (ct && ct.t === 'gatec' && !clicked) {
     if (cheb(u, { x: tx, y: ty }) !== 1 || isRanged(u)) { BattleUI.flashTip(isRanged(u) ? 'Arrows will not open a gate' : 'Move next to the gate first'); return; }
     if (!canAfford(u, 'batter')) { BattleUI.flashTip('Too exhausted'); return; }
@@ -841,6 +885,7 @@ async function aiAct(u) {
   const foes = foesOf(u);
   if (!foes.length) return;
   if (u.fat + 12 > u.mfat) { floater(u, 'Catches breath', '#cfd6dd'); u.fat = Math.max(0, u.fat - 10); return; }
+  if (u.arch && await archetypeAct(u)) return;
   const reach = reachable(u);
   const tiles = [...reach.values()].filter(n => !n.blocked);
   const ranged = isRanged(u);
@@ -875,6 +920,7 @@ async function aiAct(u) {
         if ((abil === 'bash' || abil === 'shieldbash') && t.st.stunned) s -= 4;
         if ((abil === 'bash' || abil === 'shieldbash') && !t.st.stunned) s += 3;
         if (abil === 'split' && unitAt(t.x + Math.sign(t.x - n.x), t.y + Math.sign(t.y - n.y))) s += 6;
+        if (abil === 'firearrow') { const tt = tileAt(t.x, t.y); const ownNear = live(u.team).some(o => cheb(o, t) <= 1); s += !ownNear && (tt.t === 'forest' || tt.t === 'cover') && B.weather !== 'rain' ? 6 : -8; }
         if (ranged && adjFoes(u, n.x, n.y).length) s -= 8;
         s -= n.cost * 0.4;
         s += terrainBonus(n);
@@ -910,7 +956,7 @@ function distanceField(u, foes) {
     const [x, y, c] = q.shift();
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= B.w || ny >= B.h) continue;
-      const tc = tileCost(u, nx, ny); if (tc > 50) continue;
+      const tc = tileCost(u, nx, ny) + stepExtra(x, y, nx, ny); if (tc > 50) continue;
       const k = nx + ',' + ny, nc = c + tc;
       if (d.has(k) && d.get(k) <= nc) continue;
       d.set(k, nc); q.push([nx, ny, nc]);
@@ -985,6 +1031,7 @@ async function batterGate(u, x, y) {
   const W = ITEMS[u.weapon];
   let dmg = u.kind === 'ram' ? U.ri(40, 55) : Math.round((W.dmg[0] + W.dmg[1]) / 2 * (fam(u) === 'heavy' ? 1.5 : 0.8));
   t.hp -= dmg;
+  if (t.t === 'cover') { if (t.hp <= 0) { setTile(x, y, 'rubble'); blog('The barricade is smashed apart.'); } else floater({ x, y, px: x, py: y }, `-${dmg}`, '#f2c94c'); return; }
   floater({ x, y, px: x, py: y }, `Gate -${dmg}`, '#f2c94c');
   hook('onHit', u, { px: x, py: y, x, y }, dmg, false);
   if (t.hp <= 0) {
@@ -1083,4 +1130,121 @@ async function tryLadder(u, reach, tiles) {
   if (!best) { let near = null; for (const n of tiles) { const d = Math.min(...spots.map(sp => cheb(sp, n))); if (!near || d < near.d) near = { n, d }; } if (near) best = { n: near.n }; }
   if (best && (best.n.x !== u.x || best.n.y !== u.y)) await moveUnit(u, pathTo(reach, best.n.x, best.n.y));
   return true;
+}
+
+
+/* ---------- Phase 6: elevation, sight, cover, fire, poison, rival archetypes ---------- */
+const lvAt = p => { const t = tileAt(Math.round(p.x), Math.round(p.y)); return (t && t.lv) || 0; };
+/* Climbing costs one extra per level up; two levels is a cliff unless stairs lead up. */
+function stepExtra(x0, y0, x1, y1) {
+  const a = tileAt(x0, y0), b = tileAt(x1, y1), da = (a.lv || 0), db = (b.lv || 0);
+  if (Math.abs(db - da) >= 2 && !a.stairs && !b.stairs) return 99;
+  return db > da ? 1 : 0;
+}
+/* At night or in fog you only see foes near your own people (or standing in firelight). */
+function seenBy(viewer, target) {
+  const B = Battle.B;
+  if (!B.night && B.weather !== 'fog') return true;
+  if (cheb(viewer, target) <= 1) return true;
+  const t = tileAt(target.x, target.y); if (t && t.fire) return true;
+  const sight = B.weather === 'fog' ? 5 : 4;
+  return B.units.some(o => !o.gone && !isFoe(viewer, o) && cheb(o, target) <= sight);
+}
+const playerSees = u => u.team !== 'E' || seenBy({ team: 'P', x: -99, y: -99 }, u);
+function coverBetween(a, b) {
+  let x0 = a.x, y0 = a.y; const x1 = b.x, y1 = b.y;
+  const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx - dy;
+  while (!(x0 === x1 && y0 === y1)) {
+    const e2 = 2 * err; if (e2 > -dy) { err -= dy; x0 += sx; } if (e2 < dx) { err += dx; y0 += sy; }
+    if (x0 === x1 && y0 === y1) break;
+    if (tileAt(x0, y0).t === 'cover') return true;
+  }
+  return false;
+}
+function setTile(x, y, type) {
+  const t = tileAt(x, y); if (!t) return;
+  t.t = type; if (type !== 'cover') delete t.hp;
+  hook('onTile', x, y);
+  const B = Battle.B; if (B.active && B.active.team === 'P' && B.phase === 'P') B.reach = reachable(B.active);
+}
+const FLAMMABLE = { forest: 4, grass: 2, cover: 3, hill: 2 };
+function ignite(x, y, by) {
+  const B = Battle.B, t = tileAt(x, y);
+  if (!t || t.fire || !FLAMMABLE[t.t] || B.weather === 'rain') return false;
+  if (t.t === 'cover') { t.hp = (t.hp || 60) - 40; }
+  t.fire = FLAMMABLE[t.t];
+  floater({ x, y, px: x, py: y }, 'Fire!', '#ff8a3a');
+  if (by) blog(`${by.name}'s fire catches ${t.t === 'forest' ? 'the trees' : t.t === 'cover' ? 'the barricade' : 'the grass'}!`);
+  hook('onTile', x, y);
+  return true;
+}
+/* Each round: fire spreads, burns whoever stands in it, and dies down to ash. Poison ticks. */
+async function hazardsTick() {
+  const B = Battle.B;
+  const burning = [];
+  B.tiles.forEach((row, y) => row.forEach((t, x) => { if (t.fire) burning.push({ x, y, t }); }));
+  for (const { x, y, t } of burning) {
+    if (B.weather === 'rain' && U.chance(0.3)) { t.fire = 0; hook('onTile', x, y); continue; }
+    for (const [dx, dy] of DIRS) {
+      const n = tileAt(x + dx, y + dy); if (!n || n.fire) continue;
+      const p = { forest: 0.35, cover: 0.5, grass: 0.12, hill: 0.1 }[n.t] || 0;
+      if (B.weather !== 'rain' && U.chance(p)) ignite(x + dx, y + dy);
+    }
+  }
+  for (const { x, y, t } of burning) {
+    if (!t.fire) continue;
+    const u = unitAt(x, y);
+    if (u && !u.gone) {
+      const dmg = U.ri(8, 14); u.hp -= dmg; floater(u, `Burning -${dmg}`, '#ff8a3a'); changeMor(u, -10);
+      if (u.hp <= 0) await down(u, null);
+    }
+    t.fire--;
+    if (t.fire <= 0) { t.fire = 0; setTile(x, y, t.t === 'cover' ? 'rubble' : 'ash'); }
+  }
+  for (const u of live()) if (u.st.poison > 0) {
+    u.st.poison--; u.hp -= 6; floater(u, 'Poison -6', '#9be06a');
+    if (u.hp <= 0) await down(u, null);
+  }
+  return checkEnd();
+}
+
+const ARCHETYPES = {
+  poisoner: { title: 'the Poisoner', desc: 'Every hit leaves poison that burns for three rounds.' },
+  duellist: { title: 'the Duellist', desc: 'Always counter-attacks, hard to hit.' },
+  tamer: { title: 'the Beast-Tamer', desc: 'Brings direwolves to every fight.' },
+  engineer: { title: 'the Engineer', desc: 'Throws fire pots that set the field ablaze.' },
+  witch: { title: 'the Hedge-Witch', desc: 'Hexes your soldiers and mends their own.' },
+};
+function applyArchetype(u, r) {
+  if (!r.arch) return;
+  u.arch = r.arch; u.full += ` (${ARCHETYPES[r.arch].title.replace('the ', '')})`;
+  if (r.arch === 'poisoner') u.poisoner = true;
+  if (r.arch === 'duellist') { u.def += 15; u.melee += 10; u.permRiposte = true; u.st.riposte = true; }
+  if (r.arch === 'engineer') u.bombs = 1 + Math.floor((r.level || 1) / 3);
+  if (r.arch === 'witch') { u.doll.helmet = 'hood'; u.doll.armor = 'rags'; }
+}
+/* A rival's signature move. Returns true if it used the turn. */
+async function archetypeAct(u) {
+  const B = Battle.B, foes = foesOf(u).filter(f => !f.noncombat);
+  if (!foes.length) return false;
+  if (u.arch === 'witch') {
+    const t = foes.filter(f => cheb(f, u) <= 6).sort(() => Math.random() - 0.5)[0];
+    if (t) { t.st.hexed = 1; changeMor(t, -15); floater(t, 'Hexed!', '#c9a7ff'); blog(`${u.name} spits a curse at ${t.name}.`); }
+    const hurt = live(u.team).filter(o => o.hp < o.mhp).sort((a, b) => a.hp / a.mhp - b.hp / b.mhp)[0];
+    if (hurt) { hurt.hp = Math.min(hurt.mhp, hurt.hp + 12); floater(hurt, '+12', '#7fc35a'); }
+    return false; // the hex is free; she still acts
+  }
+  if (u.arch === 'engineer' && u.bombs > 0) {
+    let best = null;
+    for (const f of foes) { if (cheb(f, u) > 5 || !seenBy(u, f)) continue; const n = foes.filter(o => cheb(o, f) <= 1).length; if (!best || n > best.n) best = { f, n }; }
+    if (best && (best.n >= 2 || U.chance(0.4))) {
+      u.bombs--; await projectile(u, best.f);
+      blog(`${u.name} hurls a fire pot!`); hook('onShoot', u, best.f);
+      for (const [dx, dy] of [[0, 0]].concat(DIRS)) ignite(best.f.x + dx, best.f.y + dy);
+      for (const o of foes) if (cheb(o, best.f) <= 1) { const d = U.ri(8, 14); o.hp -= d; floater(o, `-${d}`, '#ff8a3a'); if (o.hp <= 0) await down(o, u); }
+      return true;
+    }
+  }
+  return false;
 }

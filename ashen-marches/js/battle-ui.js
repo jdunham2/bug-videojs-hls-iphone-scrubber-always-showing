@@ -78,6 +78,14 @@ const BattleUI = {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, B.w * T, B.h * T);
     for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) drawTile(ctx, B.tiles[y][x], x, y, T);
+    // elevation: lighter by level, dark edges where a cliff drops two levels
+    for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
+      const t = B.tiles[y][x], lv = t.lv || 0;
+      if (lv) { ctx.fillStyle = `rgba(255,240,190,${0.08 * lv})`; ctx.fillRect(x * T, y * T, T, T); }
+      if (lv >= 2) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = B.tiles[y + dy] && B.tiles[y + dy][x + dx]; if (n && (n.lv || 0) === 0 && !t.stairs && !n.stairs) { ctx.fillStyle = 'rgba(20,14,8,.7)'; ctx.fillRect(x * T + (dx === 1 ? T - 3 : 0), y * T + (dy === 1 ? T - 3 : 0), dx ? 3 : T, dy ? 3 : T); } }
+      if (t.stairs) { ctx.strokeStyle = 'rgba(60,40,20,.7)'; ctx.lineWidth = 1.5; for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(x * T + T * .25, y * T + k * T / 4); ctx.lineTo(x * T + T * .75, y * T + k * T / 4); ctx.stroke(); } }
+      if (t.fire) { const f = 0.35 + Math.sin(performance.now() / 120 + x) * 0.1; ctx.fillStyle = `rgba(255,110,30,${f})`; ctx.fillRect(x * T, y * T, T, T); ctx.fillStyle = '#ffcf6a'; ctx.beginPath(); ctx.moveTo(x * T + T * .5, y * T + T * .2); ctx.lineTo(x * T + T * .65, y * T + T * .7); ctx.lineTo(x * T + T * .35, y * T + T * .7); ctx.fill(); }
+    }
     // grid
     ctx.strokeStyle = 'rgba(0,0,0,.14)'; ctx.lineWidth = 1;
     for (let x = 0; x <= B.w; x++) { ctx.beginPath(); ctx.moveTo(x * T + .5, 0); ctx.lineTo(x * T + .5, B.h * T); ctx.stroke(); }
@@ -108,7 +116,7 @@ const BattleUI = {
       ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 2.5; ctx.strokeRect(u.x * T + 2, u.y * T + 2, T - 4, T - 4);
     }
     // units
-    const us = B.units.filter(x => !x.gone).sort((a, b) => a.py - b.py);
+    const us = B.units.filter(x => !x.gone && (!B.night && B.weather !== 'fog' || playerSees(x))).sort((a, b) => a.py - b.py);
     for (const o of us) this.drawUnit(ctx, o, T, now);
     // arrows
     for (const f of B.fx) if (f.type === 'arrow') {
@@ -123,7 +131,7 @@ const BattleUI = {
     if (u && B.phase === 'P' && !B.busy && !u.acted) {
       const primary = u.abil.find(a => ABILITIES[a].target === 'enemy' && !ABILITIES[a].needStill);
       const abil = B.abil && ABILITIES[B.abil].target === 'enemy' ? B.abil : primary;
-      if (abil) for (const f of foesOf(u)) {
+      if (abil) for (const f of foesOf(u).filter(playerSees)) {
         let hc = null, dim = false;
         if (canTarget(u, f, abil)) hc = hitChance(u, f, abil).v;
         else if (!u.moved && !isRanged(u) && B.reach) {
@@ -138,6 +146,16 @@ const BattleUI = {
         ctx.beginPath(); ctx.roundRect(X - w / 2, Y - 1, w, T * .3 + 4, 6); ctx.fill();
         ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(txt, X, Y + 1);
       }
+    }
+    // night: darkness except around your soldiers and burning tiles
+    if (B.night || B.weather === 'fog') {
+      const dark = document.createElement('canvas'); dark.width = B.w * T; dark.height = B.h * T;
+      const dc = dark.getContext('2d'); dc.fillStyle = B.night ? 'rgba(6,8,20,.62)' : 'rgba(150,150,140,.45)'; dc.fillRect(0, 0, dark.width, dark.height);
+      dc.globalCompositeOperation = 'destination-out';
+      const lights = live().filter(o => o.team !== 'E').map(o => [o.px, o.py, B.weather === 'fog' ? 5 : 4]);
+      B.tiles.forEach((row, y) => row.forEach((t, x) => { if (t.fire) lights.push([x, y, 2]); }));
+      for (const [lx, ly, r] of lights) { const g = dc.createRadialGradient((lx + .5) * T, (ly + .5) * T, T * .5, (lx + .5) * T, (ly + .5) * T, T * (r + .5)); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); dc.fillStyle = g; dc.fillRect(0, 0, dark.width, dark.height); }
+      ctx.drawImage(dark, 0, 0, B.w * T, B.h * T);
     }
     // objective zone and speech bubbles
     if (B.obj && B.obj.type === 'hill') { ctx.strokeStyle = '#ffcf6a'; ctx.lineWidth = 3; for (const z of B.obj.zone) ctx.strokeRect(z.x * T + 3, z.y * T + 3, T - 6, T - 6); }
@@ -195,7 +213,7 @@ const BattleUI = {
   tooltip(t) {
     const B = Battle.B, tip = document.getElementById('btTip');
     const o = unitAt(t.x, t.y);
-    if (!o) { tip.hidden = true; return; }
+    if (!o || !playerSees(o)) { const tl = tileAt(t.x, t.y); if (tl && (tl.lv || tl.fire || tl.t === 'cover')) { tip.innerHTML = `<b>${tl.t === 'cover' ? 'Barricade' : tl.fire ? 'Burning' : 'High ground'}</b><br><span class="dim">${tl.t === 'cover' ? `Blocks movement; arrows through it -20. Smash it (${tl.hp} left).` : tl.fire ? 'Burns anyone standing here each round.' : `Level ${tl.lv}${tl.stairs ? ', with a path up' : ''}: +10 per level attacking down.`}</span>`; tip.hidden = false; tip.style.left = (t.cx + 14) + 'px'; tip.style.top = (t.cy + 14) + 'px'; } else tip.hidden = true; return; }
     let html = `<b>${U.esc(o.full)}</b> <span class="dim">${o.hp}/${o.mhp} hp · fatigue ${o.fat}/${o.mfat}</span><br><span class="dim">${ITEMS[o.weapon].name} · armour ${o.armor}/${o.helm}${o.shieldDef ? ' · shield ' + o.shieldDef : ''}</span>`;
     const u = B.sel;
     if (u && isFoe(u, o) && B.phase === 'P') {
@@ -277,7 +295,7 @@ const BattleUI = {
   renderQueue() {
     const B = Battle.B, el = document.getElementById('btQueue');
     if (!B.queue || B.phase === 'D') { el.innerHTML = '<span class="dim sm">Initiative is rolled when the battle begins.</span>'; return; }
-    const q = B.queue.slice(B.qi).filter(u => !u.gone);
+    const q = B.queue.slice(B.qi).filter(u => !u.gone && playerSees(u));
     el.innerHTML = q.map((u, i) => `<span class="q q-${u.team}${i === 0 ? ' now' : ''}" title="${U.esc(u.full)} (initiative ${u.init})">${portraitImg(u.doll, 32, 'pt')}</span>`).join('') + '<span class="q-next dim sm">next round</span>';
   },
   renderLog() {
@@ -343,6 +361,9 @@ function drawTile(ctx, tile, x, y, T) {
     case 'rampart':
       ctx.fillStyle = '#9b9385'; ctx.fillRect(X + 1, Y + 1, T - 2, T - 2); ctx.fillStyle = '#7d766a'; ctx.fillRect(X + 1, Y + 1, T * .25, T * .3); ctx.fillRect(X + 1, Y + T * .6, T * .25, T * .3);
       if (tile.ladder) { ctx.strokeStyle = '#6d4c2c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X - T * .2, Y + T * .3); ctx.lineTo(X + T * .3, Y + T * .3); ctx.moveTo(X - T * .2, Y + T * .7); ctx.lineTo(X + T * .3, Y + T * .7); ctx.stroke(); }
+      break;
+    case 'cover':
+      ctx.fillStyle = '#7a5530'; ctx.fillRect(X + T * .15, Y + T * .3, T * .7, T * .45); ctx.fillStyle = '#4a3420'; ctx.fillRect(X + T * .15, Y + T * .48, T * .7, 3);
       break;
     case 'gatec':
       ctx.fillStyle = '#5a3d22'; ctx.fillRect(X + T * .1, Y + 2, T * .8, T - 4); ctx.fillStyle = '#3a3f45'; ctx.fillRect(X + T * .1, Y + T * .3, T * .8, 3); ctx.fillRect(X + T * .1, Y + T * .65, T * .8, 3);

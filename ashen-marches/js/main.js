@@ -27,7 +27,7 @@ const Game = {
     this.slot = slot || this.firstFreeSlot();
     this.pendingDiff = diff || 'standard'; this.pendingGuided = !!guided;
     newGame(name);
-    FACTIONS.player.name = G.company;
+    FACTIONS.player.name = G.company; Banner.apply();
     this.buildWorld();
     UI.closeAll();
     UI.side(); UI.hud();
@@ -40,28 +40,41 @@ const Game = {
     if (OW3.on) OW3.build(); else OW.buildTerrain();
   },
   slotInfo(n) {
-    try {
-      const raw = localStorage.getItem(SLOT_KEY(n)) || (n === 1 ? localStorage.getItem(SAVE_KEY) : null);
-      if (!raw) return null;
-      const g = JSON.parse(raw);
-      return { company: g.company, day: g.day, size: g.roster.filter(m => m.alive).length, crowns: g.crowns };
-    } catch (e) { return null; }
+    let raw, bak;
+    try { raw = localStorage.getItem(SLOT_KEY(n)) || (n === 1 ? localStorage.getItem(SAVE_KEY) : null); bak = localStorage.getItem(BAK(SLOT_KEY(n))); } catch (e) { return null; }
+    if (!raw && !bak) return null;
+    const r = readSaveText(raw);
+    const g = r.g || (bak && readSaveText(bak).g);
+    if (!g) return { damaged: true, company: 'Damaged save', day: 0, size: 0, crowns: 0, why: r.error };
+    return { company: g.company, day: g.day, size: g.roster.filter(m => m.alive).length, crowns: g.crowns, damaged: !r.g, why: r.error };
   },
   firstFreeSlot() { for (let n = 1; n <= SLOTS; n++) if (!this.slotInfo(n)) return n; return 1; },
   hasSave() { for (let n = 1; n <= SLOTS; n++) if (this.slotInfo(n)) return true; return false; },
-  save() { if (!G || (G.over && !(DIFFICULTY[G.diff || 'standard'].ironman))) return; if (G.over) { this.wipe(); return; } try { localStorage.setItem(SLOT_KEY(this.slot), JSON.stringify(G)); } catch (e) { /* storage unavailable */ } },
+  save() { if (!G || (G.over && !(DIFFICULTY[G.diff || 'standard'].ironman))) return; if (G.over) { this.wipe(); return; } writeSlot(SLOT_KEY(this.slot), G); },
   load(data, slot) {
     try {
       let raw = data;
+      let note = null;
       if (!raw) {
         const n = slot || this.slot;
-        const txt = localStorage.getItem(SLOT_KEY(n)) || (n === 1 ? localStorage.getItem(SAVE_KEY) : null);
-        raw = txt && JSON.parse(txt);
+        const key = SLOT_KEY(n);
+        let r = readSaveText(localStorage.getItem(key) || (n === 1 ? localStorage.getItem(SAVE_KEY) : null));
+        if (!r.g) {
+          const b = readSaveText(localStorage.getItem(BAK(key)));
+          if (!b.g) return false;
+          note = `Slot ${n} was damaged (${r.error}). Your company was restored from the backup taken at the previous save, day ${b.g.day}.`;
+          r = b;
+        } else if (r.fixes.length) note = `Your save had ${r.fixes.length} damaged entr${r.fixes.length === 1 ? 'y' : 'ies'} that were repaired: ${r.fixes.slice(0, 4).join(', ')}${r.fixes.length > 4 ? '…' : ''}.`;
+        raw = r.g;
         this.slot = n;
+      } else {
+        const v = validateSave(raw);
+        if (v.fatal) return false;
       }
       if (!raw || !raw.towns) return false;
       G = migrateV5(migrateV4(migrateV3(migrate(raw))));
-      FACTIONS.player.name = G.company;
+      if (note) setTimeout(() => { UI.toast(note); addLog(note, 'company', true); }, 300);
+      FACTIONS.player.name = G.company; Banner.apply();
       G.running = false;
       initTerrain();
       this.buildWorld();
@@ -69,7 +82,7 @@ const Game = {
       return true;
     } catch (e) { console.error(e); return false; }
   },
-  wipe(n) { try { localStorage.removeItem(SLOT_KEY(n || this.slot)); if ((n || this.slot) === 1) localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } if (!n || n === this.slot) G = null; },
+  wipe(n) { try { localStorage.removeItem(SLOT_KEY(n || this.slot)); localStorage.removeItem(BAK(SLOT_KEY(n || this.slot))); if ((n || this.slot) === 1) localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } if (!n || n === this.slot) G = null; },
   exportText() { return JSON.stringify(G); },
   importText(txt) {
     let g; try { g = JSON.parse(txt); } catch (e) { return 'That text is not a saved game.'; }

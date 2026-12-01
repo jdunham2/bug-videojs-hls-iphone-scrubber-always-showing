@@ -277,8 +277,8 @@ function townDaily(t) {
   const raided = t.raidedUntil > G.day, sieged = !!t.siege;
   let short = 0;
   for (const g of GOOD_KEYS) {
-    let prod = (k.prod[g] || 0) * pros * (raided ? 0.25 : 1) * (sieged ? 0.15 : 1);
-    const cons = (k.cons[g] || 0) * (0.6 + t.prosperity / 250) + 0.15;
+    let prod = ((k.prod[g] || 0) + industryProd(t, g)) * pros * (raided ? 0.25 : 1) * (sieged ? 0.15 : 1);
+    const cons = (k.cons[g] || 0) * (0.6 + t.prosperity / 250) + 0.15 + industryCons(t, g);
     t.stock[g] = U.clamp(t.stock[g] + prod - cons + U.rf(-0.6, 0.6), 0, 220);
     if (t.stock[g] < 2 && (k.cons[g] || 0) > 0.7) short++;
   }
@@ -292,7 +292,7 @@ function townDaily(t) {
   if (!sieged && t.garrison < maxG && (f.treasury >= 6 || t.owner === 'player')) { t.garrison++; if (t.owner !== 'player') f.treasury -= 6; }
   if (t.plague) plagueTown(t);
   // caravans
-  const caravans = G.parties.filter(p => p.kind === 'caravan').length;
+  const caravans = G.parties.filter(p => p.kind === 'caravan' && !p.own).length;
   if (!sieged && caravans < 12 && U.chance(t.owner === 'guild' ? 0.55 : 0.32)) spawnCaravan(t);
   // refresh services
   if (G.day >= t.boardDay) { genBoard(t); t.boardDay = G.day + U.ri(5, 7); }
@@ -351,13 +351,13 @@ function removeParty(p) {
   if (p.rivalId) { const r = rivalById(p.rivalId); if (r && r.partyId === p.id) r.partyId = null; }
   for (const f of MAJOR) if (G.factions[f].warband === p.id) G.factions[f].warband = null;
 }
-function partyPower(p) { return Math.max(0.5, p.strength) * PARTY_KINDS[p.kind].q * FACTIONS[p.faction].quality; }
+function partyPower(p) { return Math.max(0.5, p.strength) * PARTY_KINDS[p.kind].q * FACTIONS[p.faction].quality * furyMult(p.faction); }
 function playerPower() {
   return U.sum(alive(), m => (1 + (m.level - 1) * 0.22) * (0.4 + 0.6 * m.hp / mstat(m, 'mhp')) * 1.35) + 0.5;
 }
 function partyLabel(p) {
   if (p.rivalId) { const r = rivalById(p.rivalId); if (r) return `${r.name}'s ${p.kind === 'camp' ? 'camp' : 'band'}`; }
-  if (p.kind === 'patrol' || p.kind === 'warband') return `${FACTIONS[p.faction].short} ${PARTY_KINDS[p.kind].label.toLowerCase()}`;
+  if ((p.kind === 'patrol' || p.kind === 'warband') && !p.vassal && !p.hired) return `${FACTIONS[p.faction].short} ${PARTY_KINDS[p.kind].label.toLowerCase()}`;
   return p.name;
 }
 function strengthWord(p) {
@@ -380,7 +380,7 @@ function nearestTown(pt, filter) {
 }
 function regionName(pt) { const t = nearestTown(pt); return (U.dist(t, pt) < 40 ? 'at ' : 'near ') + t.name; }
 function shortLabel(p) {
-  if (p.kind === 'raiders') return 'brigand raiders';
+  if (p.kind === 'raiders') return p.faction === 'bandits' ? 'brigand raiders' : FACTIONS[p.faction].short + ' raiders';
   if (p.kind === 'camp') return 'a brigand camp';
   if (p.kind === 'wolves') return 'a direwolf pack';
   if (p.kind === 'den') return 'a direwolf den';
@@ -394,6 +394,7 @@ function makeRival(faction) {
   for (let i = 0; i < 20; i++) { name = faction ? U.pick(OFFICER_FIRST) + ' ' + U.pick(LAST) : U.pick(RIVAL_FIRST) + ' ' + U.pick(RIVAL_EPITHET); if (!used.has(name)) break; }
   const look = faction ? TROOPS[FACTIONS[faction].troops[0][0]].look : 'bandit';
   const r = { id: nid(), name, level: 1, alive: true, escapes: 0, wins: 0, scars: [], partyId: null, vengeanceDay: null, look: newLook(faction === 'blackmaw' ? 'orc' : 'human', look), met: false, fate: '', faction: faction || null };
+  if (!faction && U.chance(0.6)) r.arch = U.pick(['poisoner', 'duellist', 'tamer', 'engineer', 'witch']);
   G.rivals.push(r);
   return r;
 }
@@ -668,6 +669,7 @@ function partyAI(p) {
       const d = townById(p.dest);
       if (!d) { removeParty(p); return; }
       if (stepToward(p, d.x, d.y, p.speed)) {
+        if (p.own) { caravanArrive(p, d); return; }
         if (hostile(d.owner, p.faction)) { removeParty(p); return; }
         for (const g in p.cargo) d.stock[g] = U.clamp(d.stock[g] + p.cargo[g], 0, 220);
         if (G.factions[p.faction].treasury != null) G.factions[p.faction].treasury += 35;
@@ -762,7 +764,7 @@ function partyAI(p) {
 function raidTown(p, t) {
   if (t.garrison * 1.3 > p.strength * 1.1 + U.ri(0, 4)) {
     const loss = U.ri(1, 3); p.strength -= loss; t.garrison = Math.max(1, t.garrison - U.ri(0, 2));
-    if (U.dist(t, G.player) < 260) addLog(`The militia of ${t.name} drove off a brigand raid.`, 'battle');
+    if (U.dist(t, G.player) < 260 || p.seaRaid) addLog(`The militia of ${t.name} drove off a ${p.faction === 'bandits' ? 'brigand' : FACTIONS[p.faction].short} raid.`, 'battle');
     p.state = 'return'; p.target = null;
     if (p.strength <= 1) removeParty(p);
     return;
@@ -772,7 +774,7 @@ function raidTown(p, t) {
   for (const g in TOWN_KINDS[t.kind].prod) t.stock[g] = Math.floor(t.stock[g] * 0.45);
   t.garrison = Math.max(1, t.garrison - U.ri(1, 3));
   const prodNames = Object.keys(TOWN_KINDS[t.kind].prod).map(g => GOODS[g].name.toLowerCase()).join(' and ');
-  addLog(`Brigands sacked ${t.name}! Its ${prodNames} output has collapsed; expect prices to climb.`, 'trade', true);
+  addLog(`${p.faction === 'bandits' ? 'Brigands' : FACTIONS[p.faction].short + ' raiders'} sacked ${t.name}! Its ${prodNames} output has collapsed; expect prices to climb.`, 'trade', true);
   p.state = 'return'; p.target = null;
 }
 
@@ -806,7 +808,9 @@ function autoBattle(a, b) {
   const pw = Math.max(pa, pb), pl = Math.min(pa, pb);
   w.strength -= Math.max(1, Math.round(l.strength * (pl / pw) * 0.55));
   const near = U.dist(w, G.player) < 260;
-  if (l.kind === 'caravan' && w.faction === 'bandits') {
+  if (MAJOR.includes(l.faction) || l.faction === 'thehorde') { onFactionWin(w.faction, l.kind === 'warband'); onFactionLoss(l.faction, false); }
+  if (l.own) caravanLost(l, w.faction);
+  else if (l.kind === 'caravan' && w.faction === 'bandits') {
     const home = townById(l.home); if (home) home.prosperity = Math.max(5, home.prosperity - 3);
     addLog(`Brigands plundered a ${FACTIONS[l.faction].short} caravan ${regionName(l)}.`, 'trade', near);
     if (w.kind === 'raiders') { w.state = 'return'; w.target = null; w.strength += 1; }
@@ -835,7 +839,7 @@ function checkPlayerEncounter() {
   const P = G.player;
   if (P.goal && P.goal.type === 'site' && G.keepSite && !G.keepSite.bought && U.dist(G.keepSite, P) < 8) { P.goal = null; P.tx = P.ty = null; G.running = false; return { site: true }; }
   for (const p of G.parties) {
-    if (p.kind === 'ship') continue;
+    if (p.kind === 'ship' || p.own) continue;
     const d = U.dist(p, P);
     const goal = P.goal && P.goal.type === 'party' && P.goal.id === p.id;
     if (goal && d < 13) return { party: p, initiated: true };
@@ -875,6 +879,7 @@ function dailyTick() {
   for (const t of G.towns) townDaily(t);
   sieges();
   for (const f of MAJOR) factionDaily(f);
+  factionMechsDaily();
   if (G.day % 4 === 0) diplomacy();
   banditsDaily();
   rivalsDaily();
@@ -887,6 +892,7 @@ function dailyTick() {
   realmDiplomacy();
   questsDaily();
   timelineDaily();
+  economyDaily();
   crisisDaily();
   checkContractsDaily();
 }
@@ -909,7 +915,7 @@ function sieges() {
         addLog(`${dead} died in the fall of ${t.name}. ${G.leaders[old].name} (${LEADER_TRAITS[G.leaders[old].trait].name}) now leads ${FACTIONS[old].name}.`, 'war', true);
       }
       t.prosperity = Math.max(10, t.prosperity - 12); t.board = []; t.boardDay = G.day + 1;
-      G.factions[old].lostTowns++; G.factions[p.faction].wonTowns++;
+      G.factions[old].lostTowns++; G.factions[p.faction].wonTowns++; onFactionWin(p.faction, true);
       addLog(`${t.name} has fallen to ${FACTIONS[p.faction].name}! ${FACTIONS[old].short} banners burn in the square.`, 'war', true);
       G.rel[pairKey(old, p.faction)] -= 15;
       // a strong army carries the campaign on to the next town instead of going home
@@ -1120,6 +1126,7 @@ function applyBattleOutcome(res) {
   G.stats.kills += res.kills;
   if (p) {
     if (res.victory) {
+      onFactionLoss(p.faction, true);
       if (p.kind === 'camp' || p.kind === 'den' || p.kind === 'pit') onLairCleared(p, 'player');
       if (p.kind === 'garrison') captureTown(townById(p.townId));
       if (p.faction === 'thehorde' && G.crisis) G.crisis.playerWins = (G.crisis.playerWins || 0) + 1;

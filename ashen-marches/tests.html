@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ashen Marches Tests</title>
+<style>
+:root{--bg:#17120e;--panel:#221a14;--ink:#eadfc8;--dim:#a8997f;--line:#3a2f25;--ok:#7fbf6a;--bad:#e0675a;--warn:#d9a83a}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f4efe4;--panel:#fffaf0;--ink:#2a211a;--dim:#6f6252;--line:#ddd2bf;--ok:#3d8a2e;--bad:#b8392c;--warn:#94690f}}
+:root[data-theme="dark"]{--bg:#17120e;--panel:#221a14;--ink:#eadfc8;--dim:#a8997f;--line:#3a2f25;--ok:#7fbf6a;--bad:#e0675a;--warn:#d9a83a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0 0 4px}
+p{margin:0 0 12px;color:var(--dim)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 16px}
+button{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer}
+button.primary{background:#b8823a;border-color:#b8823a;color:#1b140e;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+label{color:var(--dim);display:flex;gap:6px;align-items:center}
+select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px}
+#summary{font-weight:600;margin-left:auto}
+.group{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:0 0 12px;overflow:hidden}
+.group h2{font-size:15px;margin:0;padding:10px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+.row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;padding:7px 14px;border-top:1px solid var(--line);align-items:start}
+.row:first-of-type{border-top:0}
+.row .d{color:var(--dim);font-size:12px;word-break:break-word}
+.row .t{color:var(--dim);font-size:12px;white-space:nowrap}
+.pass{color:var(--ok)}.fail{color:var(--bad)}.run{color:var(--warn)}
+iframe{width:100%;height:420px;border:1px solid var(--line);border-radius:10px;background:#000;margin-top:8px}
+details{margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ashen Marches test bench</h1>
+  <p>Runs the world simulations, a set of auto-played battles and the save-recovery checks inside a copy of the game. Your own saves are not touched: the test copy never writes to your save slots.</p>
+  <div class="bar">
+    <button class="primary" id="run">Run all tests</button>
+    <label>Sim length <select id="days"><option value="120">120 days</option><option value="300" selected>300 days</option></select></label>
+    <label><input type="checkbox" id="show"> Show the game while testing</label>
+    <span id="summary"></span>
+  </div>
+  <div id="out"></div>
+  <details id="frameBox"><summary>Game window</summary><iframe id="game" title="Game under test"></iframe></details>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const out = $('out');
+let pass = 0, fail = 0;
+function group(name) {
+  const g = document.createElement('section'); g.className = 'group';
+  g.innerHTML = `<h2><span>${name}</span><span class="gs"></span></h2>`;
+  out.appendChild(g); return g;
+}
+function row(g, name) {
+  const r = document.createElement('div'); r.className = 'row';
+  r.innerHTML = `<span class="run" aria-label="running">…</span><div><div>${name}</div><div class="d"></div></div><span class="t"></span>`;
+  g.appendChild(r); return r;
+}
+function finish(r, ok, detail, ms) {
+  r.firstChild.className = ok ? 'pass' : 'fail';
+  r.firstChild.textContent = ok ? '✓' : '✗';
+  r.firstChild.setAttribute('aria-label', ok ? 'pass' : 'fail');
+  r.querySelector('.d').textContent = detail || '';
+  r.querySelector('.t').textContent = ms != null ? (ms / 1000).toFixed(1) + 's' : '';
+  ok ? pass++ : fail++;
+  $('summary').innerHTML = `<span class="pass">${pass} passed</span> · <span class="${fail ? 'fail' : 'dim'}">${fail} failed</span>`;
+}
+async function test(g, name, fn) {
+  const r = row(g, name), t0 = performance.now();
+  const errs = $('game').contentWindow.__errs; errs.length = 0;
+  try {
+    const d = await fn();
+    if (errs.length) throw new Error('page error: ' + errs[0]);
+    finish(r, true, d, performance.now() - t0);
+  } catch (e) { finish(r, false, e.message || String(e), performance.now() - t0); }
+}
+const assert = (c, msg) => { if (!c) throw new Error(msg); };
+const tick = () => new Promise(r => setTimeout(r, 0));
+let W;
+
+function loadGame() {
+  return new Promise(res => {
+    const f = $('game');
+    f.onload = () => {
+      const win = f.contentWindow;
+      // the game's top-level consts (Game, G, Prefs...) are not window properties, so look names up in its scope
+      W = new Proxy(win, {
+        get(t, k) { if (typeof k !== 'string' || k in t) return t[k]; try { return t.eval(k); } catch (e) { return undefined; } },
+        set(t, k, v) { if (k in t) t[k] = v; else { t.__v = v; t.eval(k + ' = window.__v'); } return true; },
+      });
+      win.__errs = [];
+      win.addEventListener('error', e => win.__errs.push(e.message));
+      win.addEventListener('unhandledrejection', e => win.__errs.push(String(e.reason && e.reason.message || e.reason)));
+      // the copy under test must never write to the player's save slots
+      W.Game.save = () => {};
+      W.Prefs.battleSpeed = 'instant'; W.Prefs.music = false; W.Prefs.sound = false;
+      W.Settings.apply();
+      res();
+    };
+    f.src = 'index.html?test=' + Date.now();
+  });
+}
+
+async function simRun(type, days) {
+  const w = W;
+  w.UI.closeAll(); w.Game.begin('Test Company', 3, 'standard', false); w.UI.closeAll();
+  w.G.crisisType = type; w.G.food = 1e6; w.G.crowns = 1e6; w.G.running = false;
+  const counts = {};
+  const origLog = w.addLog;
+  w.addLog = (t, k, i) => { for (const [key, re] of [['vassal', /answers House Valcrest/], ['merc', /has bought/], ['sea', /longships/], ['convert', /has converted/], ['siege', /laid siege/], ['fall', /has fallen/]]) if (re.test(t)) counts[key] = (counts[key] || 0) + 1; origLog(t, k, i); };
+  try {
+    for (let d = 0; d < days; d++) {
+      for (let h = 0; h < 24; h++) { w.tickHour(); if (w.G.alert && w.G.alert.type !== 'ending') w.G.alert = null; }
+      if (d % 20 === 0) await tick();
+    }
+  } finally { w.addLog = origLog; }
+  const G = w.G;
+  assert(G.day >= days, 'the calendar stopped at day ' + G.day);
+  assert(G.towns.every(t => w.FACTIONS[t.owner]), 'a town has an unknown owner');
+  assert(G.towns.every(t => w.GOOD_KEYS.every(g => isFinite(t.stock[g]))), 'a town stock went NaN');
+  assert(w.MAJOR.every(f => isFinite(G.factions[f].treasury)), 'a faction treasury went NaN');
+  assert(G.parties.length < 160, 'too many parties: ' + G.parties.length);
+  assert(G.parties.every(p => isFinite(p.x) && isFinite(p.y)), 'a party is lost in NaN space');
+  assert(G.prices && Object.keys(G.prices).length === G.towns.length, 'price history missing');
+  const v = w.validateSave(JSON.parse(JSON.stringify(G)));
+  assert(!v.fatal && v.fixes.length === 0, 'the world fails its own save validation: ' + (v.fatal || v.fixes.join(', ')));
+  if (type === 'horde' && days >= 200) assert(G.crisis && (G.crisis.active || G.crisis.ended), 'the Horde never came');
+  const owners = {}; for (const t of G.towns) owners[t.owner] = (owners[t.owner] || 0) + 1;
+  return `day ${G.day}, ${G.parties.length} parties · towns ${Object.entries(owners).map(([k, n]) => k + ' ' + n).join(', ')} · ${Object.entries(counts).map(([k, n]) => k + ' ' + n).join(', ')} · save ${Math.round(JSON.stringify(G).length / 1024)} KB`;
+}
+
+async function battleRun(s) {
+  const w = W, G = w.G;
+  w.UI.closeAll(); G.alert = null;
+  for (const m of G.roster) if (m.alive) { m.hp = w.mstat(m, 'mhp'); m.injuries = []; }
+  while (w.alive().length < 6) G.roster.push(w.makeMerc('sellsword', 3));
+  let pt = null;
+  for (let k = 0; k < 5000 && !pt; k++) { const x = 40 + Math.random() * 1800, y = 40 + Math.random() * 720; if (w.terrainAt(x, y) === s.terr && !w.onRoad(x, y) && !w.nearSea({ x, y }) && !(G.ruins || []).some(r => w.U.dist(r, { x, y }) < 60)) pt = { x, y }; }
+  assert(pt, 'no ' + s.terr + ' on this map');
+  G.player.x = pt.x; G.player.y = pt.y; G.hour = s.hour; G.weather = { t: s.wx, until: G.day + 2 };
+  let p;
+  if (s.arch) { const r = w.makeRival(null); r.arch = s.arch; r.met = true; p = w.addParty({ kind: 'rival', faction: 'bandits', x: pt.x + 4, y: pt.y, strength: 5, rivalId: r.id }); r.partyId = p.id; }
+  else p = w.addParty({ kind: s.kind || 'raiders', faction: s.faction || 'bandits', x: pt.x + 4, y: pt.y, strength: 5 });
+  const done = w.Game.fight(p, true);
+  await new Promise(r => setTimeout(r, 300));
+  const B = w.Battle.B;
+  assert(B && B.units.length, 'the battle did not start');
+  const info = `${s.terr}${B.night ? ', night' : ''}${B.weather !== 'clear' ? ', ' + B.weather : ''} · ${B.tiles.flat().filter(t => t.lv).length} raised tiles, ${B.tiles.flat().filter(t => t.t === 'cover').length} cover`;
+  w.document.getElementById('btEnd').click();
+  await new Promise(r => setTimeout(r, 200));
+  w.toggleAuto();
+  const t0 = Date.now();
+  while (!B.over) { if (Date.now() - t0 > 180000) throw new Error('the battle never ended (round ' + B.round + ')'); await new Promise(r => setTimeout(r, 100)); }
+  assert(B.units.every(u => isFinite(u.hp) && isFinite(u.x) && isFinite(u.y)), 'a unit has a broken position or health');
+  if (s.arch) assert(B.units.some(u => u.arch === s.arch), 'the ' + s.arch + ' never appeared');
+  const won = !w.live('E').length;
+  const extra = [B.tiles.flat().filter(t => t.fire || t.t === 'ash').length ? 'fire spread' : '', B.units.some(u => u.st && u.st.poison) ? 'poison' : ''].filter(Boolean).join(', ');
+  w.document.getElementById('btContinue') && w.document.getElementById('btContinue').click();
+  await new Promise(r => setTimeout(r, 200));
+  for (const sel of ['[data-pr=spare]', '[data-hang]']) { const b = w.document.querySelector(sel); if (b) b.click(); }
+  const ok = w.document.getElementById('amOk'); if (ok && !ok.disabled) ok.click();
+  await done.catch(() => {});
+  w.UI.closeAll();
+  return `${info} · ${won ? 'won' : 'lost'} in ${B.round} rounds${extra ? ' · ' + extra : ''}`;
+}
+
+async function saveTests(g) {
+  const w = W, ls = w.localStorage, KEY = 'ashen-marches-testslot';
+  const clean = () => { ls.removeItem(KEY); ls.removeItem(KEY + '-bak'); };
+  await test(g, 'A healthy save passes validation untouched', () => {
+    const v = w.validateSave(JSON.parse(JSON.stringify(w.G)));
+    assert(!v.fatal && !v.fixes.length, v.fatal || v.fixes.join(', '));
+    return 'no repairs needed';
+  });
+  await test(g, 'Broken fields are repaired, not fatal', () => {
+    const s = JSON.parse(JSON.stringify(w.G));
+    s.crowns = 'lots'; s.parties.push({ kind: 'dragon', x: 1, y: 2 }); s.parties.push({ kind: 'raiders', faction: 'bandits', x: NaN, y: 3, strength: 4 });
+    s.towns[0].stock.iron = null; s.towns[1].owner = 'nobody'; s.roster[0].traits = 'brave'; s.cargo = null; delete s.rep;
+    const v = w.validateSave(s);
+    assert(!v.fatal, v.fatal);
+    assert(s.crowns === 0 && s.towns[0].stock.iron === 30 && w.FACTIONS[s.towns[1].owner] && Array.isArray(s.roster[0].traits) && s.rep, 'some fields were not repaired');
+    assert(s.parties.every(p => w.PARTY_KINDS[p.kind] && isFinite(p.x)), 'broken parties survived');
+    return v.fixes.length + ' repairs: ' + v.fixes.slice(0, 6).join(', ');
+  });
+  await test(g, 'Hopeless data is rejected', () => {
+    for (const bad of [null, [], {}, { towns: [] }, { towns: Array(14).fill({}), roster: [] }]) assert(w.validateSave(bad).fatal, 'accepted ' + JSON.stringify(bad).slice(0, 40));
+    assert(w.readSaveText('{"towns": [1,2').error, 'truncated JSON was accepted');
+    return 'null, arrays, empty worlds and truncated text all refused';
+  });
+  await test(g, 'Saving keeps the previous save as a backup', () => {
+    clean();
+    const a = JSON.parse(JSON.stringify(w.G)); a.day = 11;
+    const b = JSON.parse(JSON.stringify(w.G)); b.day = 12;
+    w.writeSlot(KEY, a); w.writeSlot(KEY, b);
+    assert(JSON.parse(ls.getItem(KEY)).day === 12, 'the slot does not hold the newest save');
+    assert(JSON.parse(ls.getItem(KEY + '-bak')).day === 11, 'the backup does not hold the previous save');
+    ls.setItem(KEY, '{"corrupt'); w.writeSlot(KEY, b);
+    assert(JSON.parse(ls.getItem(KEY + '-bak')).day === 11, 'a corrupt save replaced the good backup');
+    clean();
+    return 'slot = newest, backup = previous good save; corrupt saves never overwrite the backup';
+  });
+  await test(g, 'A corrupted slot loads from its backup', async () => {
+    // use the real slot machinery on slot 3 while preserving whatever is there
+    const key = w.SLOT_KEY(3), keep = ls.getItem(key), keepB = ls.getItem(key + '-bak');
+    try {
+      const good = JSON.parse(JSON.stringify(w.G)); good.day = 77; good.company = 'Backup Company';
+      ls.setItem(key + '-bak', JSON.stringify(good));
+      ls.setItem(key, JSON.stringify(good).slice(0, 5000)); // truncated mid-write
+      const inf = w.Game.slotInfo(3);
+      assert(inf && inf.damaged && inf.day === 77, 'the slot list does not offer recovery');
+      assert(w.Game.load(null, 3), 'load failed');
+      assert(w.G.day === 77 && w.G.company === 'Backup Company', 'did not restore the backup');
+      ls.removeItem(key + '-bak');
+      ls.setItem(key, '{"broken');
+      assert(!w.Game.load(null, 3), 'loaded garbage with no backup');
+      assert(w.Game.slotInfo(3).damaged, 'garbage slot not marked damaged');
+      return 'restored day 77 from backup; garbage without backup refused and marked damaged';
+    } finally {
+      keep == null ? ls.removeItem(key) : ls.setItem(key, keep);
+      keepB == null ? ls.removeItem(key + '-bak') : ls.setItem(key + '-bak', keepB);
+    }
+  });
+}
+
+async function runAll() {
+  $('run').disabled = true; out.innerHTML = ''; pass = fail = 0; $('summary').textContent = 'Loading the game…';
+  $('frameBox').open = $('show').checked;
+  await loadGame();
+  const days = +$('days').value;
+  const gs = group(`World simulations (${days} days each)`);
+  for (const type of ['none', 'plague', 'horde']) await test(gs, `Crisis: ${type}`, () => simRun(type, days));
+  const gb = group('Battles, played on Auto');
+  W.UI.closeAll(); W.Game.begin('Battle Company', 3, 'standard', false); W.UI.closeAll();
+  const setups = [
+    { name: 'Hills at night in the rain, against a hedge-witch', terr: 'hills', hour: 23, wx: 'rain', arch: 'witch' },
+    { name: 'Woodland in fog, against a fire-pot engineer', terr: 'forest', hour: 12, wx: 'fog', arch: 'engineer' },
+    { name: 'Plains at night, against a poisoner', terr: 'plains', hour: 2, wx: 'clear', arch: 'poisoner' },
+    { name: 'Mountains, against a beast-tamer and wolves', terr: 'mountain', hour: 14, wx: 'clear', arch: 'tamer' },
+    { name: 'Plains in rain, against a duellist', terr: 'plains', hour: 10, wx: 'rain', arch: 'duellist' },
+    { name: 'Swamp, against Pale Flame zealots', terr: 'swamp', hour: 15, wx: 'clear', kind: 'patrol', faction: 'paleflame' },
+  ];
+  for (const s of setups) await test(gb, s.name, () => battleRun(s));
+  const gv = group('Saves and recovery');
+  await saveTests(gv);
+  $('run').disabled = false;
+  $('summary').innerHTML += fail ? '' : ' · <span class="pass">all good</span>';
+  document.title = `${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail} · Ashen Marches Tests`;
+  window.__done = { pass, fail };
+}
+$('run').onclick = runAll;
+if (location.search.includes('auto')) runAll();
+</script>
+</body>
+</html>

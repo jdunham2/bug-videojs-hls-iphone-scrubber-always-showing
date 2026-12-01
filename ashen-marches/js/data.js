@@ -249,6 +249,7 @@ const ABILITIES = {
   split: { name: 'Split', key: '2', desc: 'Cleave the target and whoever stands behind it.', target: 'enemy', range: 1, fat: 25 },
   hook: { name: 'Hook', key: '2', desc: '-10% to hit. A hit pins the target: it cannot move next turn.', target: 'enemy', range: 1, fat: 20 },
   shieldbash: { name: 'Shield Bash', key: '4', desc: 'Low damage, 50% chance to stun.', target: 'enemy', range: 1, fat: 20 },
+  firearrow: { name: 'Fire arrow', fat: 22, key: '3', desc: '-10% to hit. Sets the target\'s tile alight if it can burn (trees, grass, barricades). Fire spreads through woods.', target: 'enemy', ranged: true },
   batter: { name: 'Batter gate', fat: 15, key: 'B', desc: 'Smash an adjacent closed gate. Axes, maces and rams hit hardest.', target: 'gate' },
   rally: { name: 'Rally', fat: 20, key: '4', desc: 'Steady wavering allies within 3 tiles, +10 hit for them this round.', target: 'self' },
   indomitable: { name: 'Indomitable', fat: 22, key: '4', desc: 'Halve damage taken until your next turn.', target: 'self' },

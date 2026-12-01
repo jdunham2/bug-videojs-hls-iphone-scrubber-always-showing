@@ -5,7 +5,7 @@
 const SKINS = ['#f1c9a5', '#e3b088', '#c98e62', '#9e6c47', '#6f4b31'];
 const HAIRS = ['#2a1d14', '#5a3a22', '#8a5a2b', '#c9a15a', '#d8d0c0', '#7a2e1c', '#141414'];
 const ORC_SKINS = ['#6f8f4a', '#5d7d3e', '#7d8f55', '#64744a'];
-const PLAYER_COLOR = '#5fc4a6';
+let PLAYER_COLOR = '#5fc4a6';
 const LOOK_TABARD = { player: PLAYER_COLOR, valcrest: '#4f7fd0', guild: '#d9a83a', blackmaw: '#b33a2c', redtide: '#8d5ad0', paleflame: '#ece6d4', hollow: null, merc: '#7b8794', bandit: null, militia: '#8a8f7a', wolf: null };
 
 const ARMOR_COL = { rags: '#86704f', gambeson: '#c7b089', mail: '#8f969e', scale: '#a98a4f', scraps: '#6a6460', hide: '#7a6247' };
@@ -260,5 +260,10 @@ function portraitCanvas(doll, size, bg) {
   return src;
 }
 function portraitImg(doll, size, cls) {
+  if (typeof Portrait3D !== 'undefined' && size >= 36 && Portrait3D.ok()) {
+    const k = Portrait3D.key(doll, size), src = Portrait3D.get(doll, size);
+    if (!src) Portrait3D.request(doll, size);
+    return `<img class="${cls || 'pt'}${src ? ' p3d' : ''}" width="${size}" height="${size}" alt="" data-p3="${U.esc(k)}" src="${src || portraitCanvas(doll, size, null)}">`;
+  }
   return `<img class="${cls || 'pt'}" width="${size}" height="${size}" alt="" src="${portraitCanvas(doll, size, null)}">`;
 }

@@ -198,7 +198,7 @@ const M3 = {
     const g = new THREE.Group();
     const h = tall || 1.6;
     g.add(this.mesh(this.cyl(0.03, 0.03, h, 5), this.mat('#2a211a'), 0, h / 2, 0));
-    const flag = new THREE.Mesh(this.geo('flag', () => { const p = new THREE.PlaneGeometry(0.7, 0.42, 6, 1); p.translate(0.35, 0, 0); return p; }), this.mat(rival ? '#1d1712' : color, { double: true }));
+    const flag = new THREE.Mesh(this.geo('flag', () => { const p = new THREE.PlaneGeometry(0.7, 0.42, 6, 1); p.translate(0.35, 0, 0); return p; }), (!rival && typeof Banner !== 'undefined' ? Banner.flagMat(color) : this.mat(rival ? '#1d1712' : color, { double: true })));
     flag.position.y = h - 0.24; flag.castShadow = true; g.add(flag);
     g.userData.flag = flag;
     if (rival) g.add(this.mesh(this.sph(0.08, 6), this.mat('#f2c94c', { basic: true }), 0.3, h - 0.24, 0.01, false));

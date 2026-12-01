@@ -156,8 +156,9 @@ function questOnBattle(res) {
   const m = mercById(q.mercId), Q = QUESTS[q.type];
   if (!m || !Q.complete) return null;
   q.finishedByBattle = true;
-  const msg = Q.complete(q, m);
-  finishQuest(q, msg);
-  return msg;
+  const out = Q.complete(q, m);
+  if (out && out.cont) { q.finishedByBattle = false; return out.msg; }
+  finishQuest(q, out);
+  return out;
 }
 const questTargets = () => (G.quests || []).filter(q => q.status === 'active');
