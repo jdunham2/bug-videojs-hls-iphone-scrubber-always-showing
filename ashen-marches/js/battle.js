@@ -7,6 +7,7 @@ const BT = {
   grass: { cost: 1, col: '#5d7a3a', h: 0.22 }, road: { cost: 1, col: '#9a8357', h: 0.2 }, forest: { cost: 2, col: '#3f5e2c', h: 0.24 },
   hill: { cost: 2, col: '#8a8a52', h: 0.62 }, mud: { cost: 2, col: '#5f4f36', h: 0.16 }, rock: { cost: 99, col: '#5d7a3a', h: 0.22 },
   water: { cost: 99, col: '#3b6077', h: 0.06 }, sand: { cost: 2, col: '#cdb47e', h: 0.16 }, rubble: { cost: 2, col: '#7f786b', h: 0.3 }, ruin: { cost: 99, col: '#8b8476', h: 0.24 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 }, gatec: { cost: 99, col: '#5a3d22', h: 0.24 }, rampart: { cost: 2, col: '#8a8275', h: 1.1 }, cover: { cost: 99, col: '#5f7d3b', h: 0.22 }, ash: { cost: 1, col: '#3d3833', h: 0.2 },
+  ford: { cost: 3, col: '#4f7f93', h: 0.1 }, bridge: { cost: 1, col: '#7a5a36', h: 0.3 }, house: { cost: 99, col: '#6d5a44', h: 0.22 }, snow: { cost: 2, col: '#d4dadd', h: 0.22 },
 };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -67,6 +68,39 @@ function genBattleMap(terrain, w, h) {
       blob('mud', 3, 5, 3, wx - 2); scatter('rock', 2, wx - 2); blob('hill', 1, 4, 3, wx - 3);
       break;
     }
+    case 'river': {
+      // a river cuts the field; one bridge and two fords cross it
+      let rx = U.ri(6, 7);
+      const cols = [];
+      for (let y = 0; y < h; y++) { const wide = U.chance(0.55); tiles[y][rx].t = 'water'; if (wide) tiles[y][rx + 1].t = 'water'; cols.push([rx, wide]); if (U.chance(0.3)) rx = U.clamp(rx + U.pick([-1, 1]), 5, 8); }
+      const rows = U.shuffle([...Array(h).keys()]).slice(0, 3);
+      rows.forEach((y, i) => { const [cx, wide] = cols[y]; for (const x of wide ? [cx, cx + 1] : [cx]) tiles[y][x].t = i === 0 ? 'bridge' : 'ford'; });
+      blob('forest', 2, 4); blob('mud', 2, 3, 4, 9); scatter('rock', 2);
+      break;
+    }
+    case 'village': {
+      // a farming hamlet, some of it already burning
+      const ry = U.ri(3, h - 4);
+      for (let x = 0; x < w; x++) tiles[ry][x].t = 'road';
+      const houses = [];
+      for (let i = 0; i < 40 && houses.length < 7; i++) { const x = U.ri(4, w - 5), y = U.ri(0, h - 1); if (tiles[y][x].t === 'grass' && Math.abs(y - ry) >= 1 && !houses.some(o => Math.abs(o[0] - x) + Math.abs(o[1] - y) < 2)) { tiles[y][x].t = 'house'; houses.push([x, y]); } }
+      U.shuffle(houses).slice(0, U.ri(2, 3)).forEach(([x, y]) => { tiles[y][x].fire = 4; });
+      for (let i = 0; i < 4; i++) { const x = U.ri(3, w - 4), y = U.ri(0, h - 1); if (tiles[y][x].t === 'grass') { tiles[y][x].t = 'cover'; tiles[y][x].hp = 60; tiles[y][x].kind = 'fence'; } }
+      blob('forest', 1, 3); scatter('rock', 1);
+      break;
+    }
+    case 'pass': {
+      // cliffs close in from both sides; the way narrows to a two-tile choke in the middle
+      for (let x = 3; x < w - 3; x++) {
+        for (const y of [0, h - 1]) tiles[y][x].t = 'rock';
+        for (const y of [1, h - 2]) tiles[y][x].t = U.chance(0.55) ? 'rock' : 'hill';
+      }
+      const cx = U.ri(6, 7);
+      for (let x = cx; x <= cx + 1; x++) for (let y = 1; y < h - 1; y++) if (y < Math.floor(h / 2) - 1 || y > Math.floor(h / 2)) tiles[y][x].t = y === 2 || y === h - 3 ? 'hill' : 'rock';
+      blob('hill', 1, 3, 3, cx - 1); blob('hill', 1, 3, cx + 2, w - 4);
+      for (const row of tiles) for (const t of row) if (t.t === 'rock') t.cliff = true;
+      break;
+    }
     default: blob('forest', 4, 5); blob('hill', 2, 6); scatter('rock', 3);
   }
   if (['plains', 'road', 'ruins', 'coast', 'forest'].includes(terrain)) for (let i = 0, n = U.ri(2, 4); i < n; i++) { const x = U.ri(3, w - 4), y = U.ri(0, h - 1); if (tiles[y][x].t === 'grass' || tiles[y][x].t === 'road' || tiles[y][x].t === 'sand') { tiles[y][x].t = 'cover'; tiles[y][x].hp = 60; tiles[y][x].kind = U.pick(['crates', 'fence', 'cart']); } }
@@ -84,7 +118,7 @@ function genBattleMap(terrain, w, h) {
    its edge is a cliff except where stairs (a goat path) lead up. */
 function addElevation(tiles, terrain, w, h) {
   for (const row of tiles) for (const t of row) t.lv = t.t === 'hill' ? 1 : 0;
-  if (!['hills', 'mountain'].includes(terrain) && !U.chance(0.3)) return;
+  if (['river', 'village', 'pass'].includes(terrain) || (!['hills', 'mountain'].includes(terrain) && !U.chance(0.3))) return;
   const cx = U.ri(4, w - 5), cy = U.ri(2, h - 3), r = U.ri(1, 2);
   const edge = [];
   for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
@@ -213,6 +247,13 @@ Battle.start = function (opts) {
     else if (siegeTown || p.kind === 'garrison') terrain = 'siege';
     else if (nearSea(p)) terrain = 'coast';
     else if ((G.ruins || []).some(r => U.dist(r, p) < 55)) terrain = 'ruins';
+    else if (p.kind !== 'garrison') {
+      const nt = nearestTown(p, t => t.kind !== 'keep');
+      if (nt && U.dist(nt, p) < 50 && (nt.raidedUntil > G.day || (p.kind === 'raiders' && U.chance(0.5)))) terrain = 'village';
+      else if (terrain === 'mountain' && (inRidge(p.x, p.y) || U.chance(0.4))) terrain = 'pass';
+      else if (['plains', 'forest', 'road'].includes(terrain) && U.chance(0.18)) terrain = 'river';
+    }
+    if (opts.terrain) terrain = opts.terrain;
     const B = Battle.B = {
       w, h, tiles: genBattleMap(terrain, w, h), terrain, units: [], round: 1, phase: 'D', sel: null, abil: null, busy: false,
       floaters: [], fx: [], barks: [], log: [], party: p, resolve, over: false, hover: null, initial: { P: 0, E: 0 }, lost: { P: 0, E: 0 },
@@ -220,6 +261,8 @@ Battle.start = function (opts) {
     };
     if (defend) { B.defend = siegeTown.name; B.deployMin = 5; B.deployMax = w - 1; }
     B.night = daylight() < 0.35; B.weather = G.weather ? G.weather.t : 'clear';
+    if (opts.night != null) B.night = opts.night;
+    if (typeof seasonBattle === 'function') seasonBattle(B);
     // player
     const squad = alive().filter(m => !m.reserve).slice(0, 8);
     const tact = squad.some(m => m.perks.includes('tactician'));
@@ -261,6 +304,8 @@ Battle.start = function (opts) {
       ram.hp = ram.mhp; ram.doll = { kind: 'ram' }; ram.x = 2; ram.y = Math.floor(h / 2); place(ram);
     }
     addHelpers(B, p, h);
+    setupAmbush(B, p, opts, !!(defend || siegeTown));
+    setupReinforcements(B, p, squad);
     for (const u of B.units) { u.px = u.x; u.py = u.y; if (u.team !== 'A' && !u.noncombat) B.initial[u.team]++; u.mor = U.clamp(Math.round(50 + u.resolve / 2), 40, 100); u.mor0 = u.mor; }
     if (defend) B.obj = { type: 'walls', text: `Hold the walls of ${siegeTown.name}. Attackers must raise ladders or break a gate; you fight from above.` };
     else setupObjective(B, p, assault);
@@ -273,6 +318,13 @@ Battle.start = function (opts) {
     if (B.night) blog('Night battle: you only see enemies near your soldiers, and arrows fly blind (-10).');
     if (B.weather === 'rain') blog('Rain: arrows -10 to hit, and fire will not spread.');
     if (B.weather === 'fog') blog('Fog: bows reach only 4 tiles, and you only see enemies close by.');
+    if (terrain === 'river') blog('River crossing: water blocks the way except at the bridge and the fords. Soldiers wading a ford are easier to hit (+10).');
+    if (terrain === 'village') blog('The village is burning. Fire spreads from house to house; burnt houses collapse into rubble.');
+    if (terrain === 'pass') blog('Mountain pass: cliffs funnel both sides through a narrow choke. Hold the ledges for height.');
+    if (B.ambush) blog('Ambush! Part of the enemy lies hidden close by. They strike when you come near.');
+    else if (B.spotted) blog('Your sentries spotted the ambush before it was sprung. Nobody is hidden.');
+    if (B.reinfE) blog(`Scouts report more enemies on the way: reinforcements expected around round ${B.reinfE.round}.`);
+    if (B.reinfP) blog(`${B.reinfP.ids.length} of your soldiers are still on the road and will arrive around round ${B.reinfP.round}.`);
     BattleUI.refresh();
   });
 };
@@ -280,7 +332,7 @@ function spread(n, h) {
   const out = [], gap = Math.max(1, Math.floor(h / Math.max(n, 1)));
   const start = Math.max(0, Math.floor((h - (n - 1) * gap - 1) / 2));
   for (let i = 0; i < n; i++) out.push(U.clamp(start + i * gap, 0, h - 1));
-  const used = new Set(); return out.map(y => { while (used.has(y)) y = (y + 1) % h; used.add(y); return y; });
+  const used = new Set(); return out.map(y => { if (used.size >= h) used.clear(); while (used.has(y)) y = (y + 1) % h; used.add(y); return y; });
 }
 function place(u) {
   const B = Battle.B;
@@ -407,6 +459,8 @@ function hitChance(att, def, abil, from) {
   if (ranged && Battle.B.night) { v -= 10; parts.push(['Darkness', -10]); }
   if (ranged && Battle.B.weather === 'rain') { v -= 10; parts.push(['Rain', -10]); }
   if (ranged && coverBetween(pos, def)) { v -= 20; parts.push(['Behind cover', -20]); }
+  if (tileAt(def.x, def.y) && tileAt(def.x, def.y).t === 'ford') { v += 10; parts.push(['Wading a ford', 10]); }
+  if (att.ambushBonus) { v += 15; parts.push(['Ambush', 15]); }
   if (att.st.hexed) { v -= 10; parts.push(['Hexed', -10]); }
   if (at === 'rampart' && dt !== 'rampart') { v += 12; parts.push(['From the walls', 12]); }
   if (dt === 'rampart' && at !== 'rampart') { v -= 12; parts.push(['Target on the walls', -12]); }
@@ -473,6 +527,7 @@ async function moveUnit(u, path) {
     }
     await tweenTo(u, step.x, step.y);
     u.x = step.x; u.y = step.y;
+    flushAmbush();
     const walls = foesOf(u).filter(o => o.st.spearwall && cheb(o, u) <= meleeReach(o) && !o.gone);
     let stopped = false;
     for (const o of walls) {
@@ -662,6 +717,7 @@ function beginBattle() {
 function refreshUnit(u) {
   u.st.riposte = u.st.spearwall = u.st.shieldwall = u.st.indomitable = u.st.rushed = u.st.rushUsed = false;
   if (u.permRiposte) u.st.riposte = true;
+  u.ambushBonus = false;
   u.fat = Math.max(0, u.fat - 15);
 }
 const initScore = u => (u.init || 95) - u.fat * 0.25 + Math.random() * 8;
@@ -674,6 +730,7 @@ async function startRound() {
     changeMor(u, 6 - swarm * 5 + (u.team === 'E' && live('E').some(o => o.bearer && cheb(o, u) <= 3) ? 5 : 0));
   }
   if (await hazardsTick()) return;
+  reinforcementsTick();
   if (objectiveTick()) return;
   B.queue = live().map(u => ({ u, s: initScore(u) })).sort((a, b) => b.s - a.s).map(o => o.u);
   B.qi = 0;
@@ -861,6 +918,11 @@ function checkEnd() {
 async function aiAct(u) {
   const B = Battle.B;
   if (u.noncombat) return aiNoncombat(u);
+  if (u.hidden) {
+    // ambushers lie still until prey comes close, or until they lose patience
+    if (B.round < 3 && !foesOf(u).some(o => cheb(o, u) <= 3)) return;
+    revealUnit(u, true);
+  }
   if (u.st.stunned) { u.st.stunned = false; floater(u, 'Stunned', '#9ad0ff'); return; }
   if (u.team === 'E' && !u.fleeing) {
     const lostFrac = B.lost.E / Math.max(1, B.initial.E);
@@ -1150,7 +1212,7 @@ function seenBy(viewer, target) {
   const sight = B.weather === 'fog' ? 5 : 4;
   return B.units.some(o => !o.gone && !isFoe(viewer, o) && cheb(o, target) <= sight);
 }
-const playerSees = u => u.team !== 'E' || seenBy({ team: 'P', x: -99, y: -99 }, u);
+const playerSees = u => u.team !== 'E' || (!u.hidden && seenBy({ team: 'P', x: -99, y: -99 }, u));
 function coverBetween(a, b) {
   let x0 = a.x, y0 = a.y; const x1 = b.x, y1 = b.y;
   const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
@@ -1168,7 +1230,7 @@ function setTile(x, y, type) {
   hook('onTile', x, y);
   const B = Battle.B; if (B.active && B.active.team === 'P' && B.phase === 'P') B.reach = reachable(B.active);
 }
-const FLAMMABLE = { forest: 4, grass: 2, cover: 3, hill: 2 };
+const FLAMMABLE = { forest: 4, grass: 2, cover: 3, hill: 2, house: 5 };
 function ignite(x, y, by) {
   const B = Battle.B, t = tileAt(x, y);
   if (!t || t.fire || !FLAMMABLE[t.t] || B.weather === 'rain') return false;
@@ -1188,7 +1250,7 @@ async function hazardsTick() {
     if (B.weather === 'rain' && U.chance(0.3)) { t.fire = 0; hook('onTile', x, y); continue; }
     for (const [dx, dy] of DIRS) {
       const n = tileAt(x + dx, y + dy); if (!n || n.fire) continue;
-      const p = { forest: 0.35, cover: 0.5, grass: 0.12, hill: 0.1 }[n.t] || 0;
+      const p = { forest: 0.35, cover: 0.5, grass: 0.12, hill: 0.1, house: 0.4 }[n.t] || 0;
       if (B.weather !== 'rain' && U.chance(p)) ignite(x + dx, y + dy);
     }
   }
@@ -1200,7 +1262,7 @@ async function hazardsTick() {
       if (u.hp <= 0) await down(u, null);
     }
     t.fire--;
-    if (t.fire <= 0) { t.fire = 0; setTile(x, y, t.t === 'cover' ? 'rubble' : 'ash'); }
+    if (t.fire <= 0) { t.fire = 0; setTile(x, y, t.t === 'cover' || t.t === 'house' ? 'rubble' : 'ash'); }
   }
   for (const u of live()) if (u.st.poison > 0) {
     u.st.poison--; u.hp -= 6; floater(u, 'Poison -6', '#9be06a');
@@ -1247,4 +1309,52 @@ async function archetypeAct(u) {
     }
   }
   return false;
+}
+
+/* ---------- phase 7: ambushes and reinforcements ---------- */
+function setupAmbush(B, p, opts, siege) {
+  if (opts.initiated !== false || siege || opts.noAmbush || !['raiders', 'rival', 'wolves', 'camp'].includes(p.kind)) return;
+  if (typeof watchActive === 'function' && watchActive()) { B.spotted = true; return; }
+  B.ambush = true; B.deployMax = 1;
+  const spots = [];
+  for (let y = 0; y < B.h; y++) for (let x = 3; x <= 7; x++) { const t = B.tiles[y][x]; if (passable(x, y) && !unitAt(x, y) && (y <= 1 || y >= B.h - 2 || t.t === 'forest' || t.t === 'hill')) spots.push({ x, y, s: (t.t === 'forest' ? 3 : 0) + (y <= 1 || y >= B.h - 2 ? 2 : 0) + Math.random() }); }
+  spots.sort((a, b) => b.s - a.s);
+  const foes = live('E').filter(u => !u.leader && !u.noncombat);
+  foes.slice(0, Math.ceil(foes.length / 2)).forEach((u, i) => { const s = spots[i]; if (!s) return; u.x = u.px = s.x; u.y = u.py = s.y; u.hidden = true; u.ang = s.y < B.h / 2 ? Math.PI / 2 : -Math.PI / 2; });
+}
+function revealUnit(u, strike) {
+  if (!u.hidden) return;
+  u.hidden = false; if (strike) u.ambushBonus = true;
+  floater(u, 'Ambush!', '#ffb070'); blog(`${u.name} bursts from hiding!`);
+}
+/* Someone from either side walking close to a hidden ambusher flushes them out. */
+function flushAmbush() {
+  const B = Battle.B; if (!B || !B.ambush) return;
+  for (const u of live('E')) if (u.hidden && live().some(o => o.team !== 'E' && cheb(o, u) <= 1)) revealUnit(u, false);
+}
+function setupReinforcements(B, p, squad) {
+  const big = p.strength >= 12 || p.kind === 'warband' || p.coalition;
+  if (big && !B.defend) {
+    const extra = enemyUnitsFor(Object.assign({}, p, { rivalId: null, strength: Math.min(7, Math.ceil(p.strength / 3)) })).slice(0, 4);
+    B.reinfE = { round: U.ri(3, 4), units: extra };
+  }
+  const rest = alive().filter(m => !m.reserve && !squad.includes(m) && !m.castellan).slice(0, 4);
+  if (rest.length) B.reinfP = { round: 3, ids: rest.map(m => m.id) };
+}
+function reinforcementsTick() {
+  const B = Battle.B;
+  const arrive = (units, team, x) => {
+    const ys = spread(units.length, B.h);
+    units.forEach((u, i) => { u.x = x; u.y = ys[i]; u.ang = team === 'E' ? Math.PI : 0; place(u); u.px = u.x; u.py = u.y; u.mor = U.clamp(Math.round(55 + u.resolve / 2), 40, 100); u.mor0 = u.mor; B.initial[team]++; });
+  };
+  if (B.reinfE && B.round >= B.reinfE.round) {
+    arrive(B.reinfE.units, 'E', B.w - 1); B.reinfE = null;
+    BattleUI.banner('Enemy reinforcements!'); blog('Enemy reinforcements pour onto the field from the far side!');
+    for (const u of live('E')) changeMor(u, 8);
+  }
+  if (B.reinfP && B.round >= B.reinfP.round) {
+    const ms = B.reinfP.ids.map(mercById).filter(m => m && m.alive);
+    arrive(ms.map(m => unitFromMerc(m)), 'P', 0); B.reinfP = null;
+    if (ms.length) { BattleUI.banner('Your stragglers arrive!'); blog(`${ms.map(m => m.name.split(' ')[0]).join(', ')} catch up and join the fight!`); for (const u of live('P')) changeMor(u, 6); }
+  }
 }

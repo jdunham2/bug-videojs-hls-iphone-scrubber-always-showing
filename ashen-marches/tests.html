@@ -111,12 +111,19 @@ async function simRun(type, days) {
   const counts = {};
   const origLog = w.addLog;
   w.addLog = (t, k, i) => { for (const [key, re] of [['vassal', /answers House Valcrest/], ['merc', /has bought/], ['sea', /longships/], ['convert', /has converted/], ['siege', /laid siege/], ['fall', /has fallen/]]) if (re.test(t)) counts[key] = (counts[key] || 0) + 1; origLog(t, k, i); };
+  const starving = {};
   try {
     for (let d = 0; d < days; d++) {
       for (let h = 0; h < 24; h++) { w.tickHour(); if (w.G.alert && w.G.alert.type !== 'ending') w.G.alert = null; }
+      if (d >= days - 100) for (const t of w.G.towns) { if (t.siege || t.raidedUntil > w.G.day) continue; const k = w.TOWN_KINDS[t.kind]; if (w.GOOD_KEYS.some(g => (k.cons[g] || 0) > 0.7 && t.stock[g] < 2)) starving[t.name] = (starving[t.name] || 0) + 1; }
       if (d % 20 === 0) await tick();
     }
   } finally { w.addLog = origLog; }
+  const window100 = Math.min(100, days);
+  const starved = Object.entries(starving).filter(([, n]) => n > window100 * 0.6);
+  assert(!starved.length, 'permanently starving: ' + starved.map(([k, n]) => k + ' ' + n + '/' + window100 + ' days').join(', '));
+  for (const g of w.GOOD_KEYS) { const avg = w.avgPrice(g) / w.GOODS[g].base; assert(avg > 0.45 && avg < 3.2, `${g} prices out of range (avg ${avg.toFixed(2)}x base)`); }
+  
   const G = w.G;
   assert(G.day >= days, 'the calendar stopped at day ' + G.day);
   assert(G.towns.every(t => w.FACTIONS[t.owner]), 'a town has an unknown owner');
@@ -129,7 +136,7 @@ async function simRun(type, days) {
   assert(!v.fatal && v.fixes.length === 0, 'the world fails its own save validation: ' + (v.fatal || v.fixes.join(', ')));
   if (type === 'horde' && days >= 200) assert(G.crisis && (G.crisis.active || G.crisis.ended), 'the Horde never came');
   const owners = {}; for (const t of G.towns) owners[t.owner] = (owners[t.owner] || 0) + 1;
-  return `day ${G.day}, ${G.parties.length} parties · towns ${Object.entries(owners).map(([k, n]) => k + ' ' + n).join(', ')} · ${Object.entries(counts).map(([k, n]) => k + ' ' + n).join(', ')} · save ${Math.round(JSON.stringify(G).length / 1024)} KB`;
+  return `${Object.keys(starving).length ? 'short of goods sometimes: ' + Object.keys(starving).length + ' towns · ' : 'no shortages · '}day ${G.day}, ${G.parties.length} parties · towns ${Object.entries(owners).map(([k, n]) => k + ' ' + n).join(', ')} · ${Object.entries(counts).map(([k, n]) => k + ' ' + n).join(', ')} · save ${Math.round(JSON.stringify(G).length / 1024)} KB`;
 }
 
 async function battleRun(s) {
@@ -143,12 +150,14 @@ async function battleRun(s) {
   G.player.x = pt.x; G.player.y = pt.y; G.hour = s.hour; G.weather = { t: s.wx, until: G.day + 2 };
   let p;
   if (s.arch) { const r = w.makeRival(null); r.arch = s.arch; r.met = true; p = w.addParty({ kind: 'rival', faction: 'bandits', x: pt.x + 4, y: pt.y, strength: 5, rivalId: r.id }); r.partyId = p.id; }
-  else p = w.addParty({ kind: s.kind || 'raiders', faction: s.faction || 'bandits', x: pt.x + 4, y: pt.y, strength: 5 });
-  const done = w.Game.fight(p, true);
+  else p = w.addParty({ kind: s.kind || 'raiders', faction: s.faction || 'bandits', x: pt.x + 4, y: pt.y, strength: s.strength || 5 });
+  if (s.big) while (w.alive().length < 11) G.roster.push(w.makeMerc('sellsword', 3));
+  G.watchUntil = 0;
+  const done = w.Game.fight(p, !s.ambush, s.terrain ? { terrain: s.terrain } : undefined);
   await new Promise(r => setTimeout(r, 300));
   const B = w.Battle.B;
   assert(B && B.units.length, 'the battle did not start');
-  const info = `${s.terr}${B.night ? ', night' : ''}${B.weather !== 'clear' ? ', ' + B.weather : ''} · ${B.tiles.flat().filter(t => t.lv).length} raised tiles, ${B.tiles.flat().filter(t => t.t === 'cover').length} cover`;
+  const info = `${s.terrain || s.terr}${B.night ? ', night' : ''}${B.weather !== 'clear' ? ', ' + B.weather : ''} · ${B.tiles.flat().filter(t => t.lv).length} raised tiles, ${B.tiles.flat().filter(t => t.t === 'cover').length} cover`;
   w.document.getElementById('btEnd').click();
   await new Promise(r => setTimeout(r, 200));
   w.toggleAuto();
@@ -156,6 +165,11 @@ async function battleRun(s) {
   while (!B.over) { if (Date.now() - t0 > 180000) throw new Error('the battle never ended (round ' + B.round + ')'); await new Promise(r => setTimeout(r, 100)); }
   assert(B.units.every(u => isFinite(u.hp) && isFinite(u.x) && isFinite(u.y)), 'a unit has a broken position or health');
   if (s.arch) assert(B.units.some(u => u.arch === s.arch), 'the ' + s.arch + ' never appeared');
+  if (s.terrain === 'river') assert(B.tiles.flat().some(t => t.t === 'bridge') && B.tiles.flat().some(t => t.t === 'ford'), 'the river has no crossing');
+  if (s.terrain === 'village') assert(B.tiles.flat().some(t => t.t === 'house' || t.t === 'rubble'), 'no houses in the village');
+  if (s.terrain === 'pass') assert(B.tiles.flat().filter(t => t.t === 'rock').length > 20, 'the pass has no cliffs');
+  if (s.ambush) assert(B.ambush && B.units.every(u => !u.hidden || u.gone), 'ambushers never revealed themselves');
+  if (s.big) assert(B.units.filter(u => u.team === 'E').length > 11 && B.units.filter(u => u.team === 'P').length > 8, 'reinforcement waves never arrived');
   const won = !w.live('E').length;
   const extra = [B.tiles.flat().filter(t => t.fire || t.t === 'ash').length ? 'fire spread' : '', B.units.some(u => u.st && u.st.poison) ? 'poison' : ''].filter(Boolean).join(', ');
   w.document.getElementById('btContinue') && w.document.getElementById('btContinue').click();
@@ -167,6 +181,116 @@ async function battleRun(s) {
   return `${info} · ${won ? 'won' : 'lost'} in ${B.round} rounds${extra ? ' · ' + extra : ''}`;
 }
 
+function questRun(type, branch) {
+  const w = W, G = w.G;
+  w.UI.closeAll(); G.alert = null;
+  const run = (a, pick) => { const ch = a.card.choices[pick || 0]; return ch.ok(); };
+  const m = w.alive()[0]; m.level = 4; if (!m.traits.includes('loyal')) m.traits.push('loyal');
+  const q = w.startQuest(m, type); run(G.alert); G.alert = null;
+  const steps = [];
+  for (let guard = 0; q.status === 'active' && guard < 8; guard++) {
+    if (q.target) { G.player.x = q.target.x; G.player.y = q.target.y; q.arrived = false; w.questTick(); assert(G.alert, 'arriving at the quest target opened no scene (stage ' + q.stage + ')'); steps.push('arrive ' + q.stage); run(G.alert, 0); G.alert = null; }
+    else if (q.partyId) { const p = w.partyById(q.partyId); assert(p, 'the quest band is missing'); w.questOnBattle({ victory: true, partyId: q.partyId }); w.removeParty(p); steps.push('battle'); if (G.alert && G.alert.type === 'quest' && G.alert.id === q.id) { run(G.alert, Math.min(branch, G.alert.card.choices.length - 1)); } G.alert = null; }
+    else break;
+    w.questsDaily(); if (G.alert && !(G.alert.type === "quest" && G.alert.id === q.id)) G.alert = null;
+  }
+  assert(q.status === 'done', 'the quest ended as ' + q.status + ' at stage ' + q.stage);
+  return steps.join(' → ') + ' → done';
+}
+async function companyTests(g) {
+  const w = W;
+  w.UI.closeAll(); w.Game.begin('Intrigue Company', 3, 'standard', false); w.UI.closeAll();
+  const G = w.G; G.crowns = 50000; G.food = 1000; G.player.x += 40;
+  await test(g, 'Making camp: watch, training, a feast and tending wounds', () => {
+    const ms = w.alive(); ms[0].level = 5; ms[1].hp = 5; G.campDay = null; G.player.goal = null;
+    w.Camp.plan = { watch: [ms[0].id], trainer: ms[0].id, trainee: ms[1].id, cook: 'feast', tend: true };
+    const xp = ms[1].xp, hp = ms[1].hp, out = w.Camp.run();
+    assert(w.watchActive(), 'no sentries posted'); assert(ms[1].xp > xp || ms[1].level > 1, 'the pupil learned nothing'); assert(ms[1].hp > hp, 'nobody was tended');
+    assert(!w.canCamp(), 'camped twice in one day');
+    return out.length + ' things happened overnight';
+  });
+  await test(g, 'Relationships web draws every mercenary', () => {
+    const ms = w.alive(); w.bond(ms[0], ms[1], 40); w.bond(ms[2], ms[3], -40);
+    w.Relations.open(); const svg = w.document.querySelector('.rweb svg');
+    assert(svg && svg.querySelectorAll('.rwnode').length === ms.length, 'missing nodes'); assert(svg.querySelectorAll('line').length >= 2, 'bonds not drawn');
+    w.UI.closeAll(); return ms.length + ' nodes, ' + svg.querySelectorAll('line').length + ' bonds';
+  });
+  await test(g, 'Spies report from a distant town', () => {
+    const t = G.towns.find(o => o.kind !== 'keep' && o.owner !== 'player');
+    assert(!w.placeSpy(t), 'could not place a spy'); assert(w.spyReports().includes(t.name), 'no report');
+    w.spiesDaily(); return 'agent in ' + t.name;
+  });
+  await test(g, 'Escort contract: the caravan arrives and you are paid', () => {
+    const t = G.towns.find(o => o.kind === 'city' && !w.hostile(o.owner, 'player'));
+    t.stock.grain = 120; const offers = []; w.intrigueOffers(t, t.owner, offers);
+    const o = offers.find(x => x.type === 'escort'); assert(o, 'no escort offer');
+    Object.assign(o, { id: w.nid(), townId: t.id, issuer: t.owner, days: 20 }); t.board.push(o);
+    assert(!w.acceptContract(t, o), 'could not accept');
+    const c = G.contracts.find(x => x.id === o.id), p = w.partyById(c.caravanId); assert(p && p.escort, 'no escorted caravan');
+    const d = w.townById(c.destId), before = G.crowns; p.x = d.x + 1; p.y = d.y; G.player.x = d.x; G.player.y = d.y + 20;
+    w.partyAI(p);
+    assert(c.status === 'paid' && G.crowns > before, 'not paid (' + c.status + ')');
+    return `${o.title}: +${G.crowns - before} crowns`;
+  });
+  await test(g, 'Preacher contracts and faith', () => {
+    const pr = w.spawnPreacher(G.player); if (!pr) return 'no Pale Flame towns left in this world';
+    const t = G.towns.find(o => o.owner !== 'paleflame' && o.kind !== 'keep'); w.fm().paleflame.faith[t.id] = 60;
+    w.preacherBeaten(Object.assign({}, pr, { x: t.x, y: t.y }));
+    assert(w.faithOf(t) <= 20, 'faith did not fall'); w.removeParty(pr);
+    return 'faith in ' + t.name + ' fell to ' + Math.round(w.faithOf(t)) + '%';
+  });
+  await test(g, 'Seasons: winter snows in and slows the roads', () => {
+    const d = G.day; G.day = 190; const snow = w.snowLevel(), sp = w.seasonSpeed(); const name = w.seasonOf().name; G.day = d;
+    assert(name === 'Winter' && snow > 0.9 && sp < 0.85, `day 190 is ${name}, snow ${snow}`);
+    return `day 190: ${name}, travel ×${sp.toFixed(2)}`;
+  });
+  await test(g, 'A coalition forms against a player who holds too much', () => {
+    G.renown = 600; if (!w.keepTown()) { w.buyKeep(); for (const k in w.KEEP_UPGRADES) w.buildKeepUpgrade(k); } if (!G.indep) w.raiseBanner();
+    for (const t of G.towns.filter(o => o.kind !== 'keep' && o.owner !== 'player').slice(0, 7)) w.captureTown(t);
+    G.day = 205; G.coalition = null; G.coalitionNext = 0; if (G.crisis) G.crisis.active = false;
+    w.coalitionDaily();
+    assert(G.coalition && G.coalition.target === 'player', 'no coalition formed');
+    assert(G.coalition.members.every(f => w.pstate(f) === 'war'), 'members are not at war with you');
+    G.coalition.nextHost = G.day; w.coalitionDaily();
+    assert(G.parties.some(p => p.coalition), 'no coalition host marched');
+    return G.coalition.members.join(', ') + ' against you';
+  });
+  await test(g, 'Losing every mercenary ends the campaign', () => {
+    for (const m of G.roster) m.alive = false;
+    w.companyDaily();
+    assert(G.over && G.overCause === 'desertion', 'the campaign did not end');
+    w.UI.gameOver(); const txt = w.document.getElementById('modalCard').textContent;
+    assert(/is no more/.test(txt), 'no game over screen');
+    w.Summary.open(); assert(w.document.querySelectorAll('#modalCard .chart').length >= 3, 'the summary has no charts');
+    w.UI.closeAll(); G.over = false; G.overShown = false; for (const m of G.roster) m.alive = true;
+    return 'game over screen and campaign summary with charts';
+  });
+}
+async function renderTests(g) {
+  const prefsKey = 'ashen-prefs', ls = window.localStorage, old = ls.getItem(prefsKey), wasOpen = $('frameBox').open;
+  $('frameBox').open = true; // canvases need a size to draw
+  const sample = cv => { const c = document.createElement('canvas'); c.width = 64; c.height = 40; const x = c.getContext('2d'); x.drawImage(cv, 0, 0, 64, 40); const d = x.getImageData(0, 0, 64, 40).data; let lo = 765, hi = 0; for (let i = 0; i < d.length; i += 4) { const v = d[i] + d[i + 1] + d[i + 2]; lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo; };
+  try {
+    for (const three of [false, true]) {
+      await test(g, `${three ? '3D' : '2D'} map and battle draw something`, async () => {
+        const p = JSON.parse(old || '{}'); p.three = three; ls.setItem(prefsKey, JSON.stringify(p));
+        await loadGame();
+        const w = W; w.UI.closeAll(); w.Game.begin('Render Company', 3, 'standard', false); w.UI.closeAll();
+        await new Promise(r => setTimeout(r, 900));
+        const map = three ? w.document.getElementById('map3') : w.document.getElementById('map');
+        if (three) { if (!w.OW3.on) return 'WebGL unavailable here: the game fell back to 2D'; w.OW3.r.render(w.OW3.scene, w.OW3.camera); }
+        const mv = sample(map); assert(mv > 40, 'the map is blank');
+        const q = w.addParty({ kind: 'raiders', faction: 'bandits', x: w.G.player.x + 5, y: w.G.player.y, strength: 4 });
+        w.Game.fight(q, true, { terrain: 'village' });
+        await new Promise(r => setTimeout(r, 1200));
+        const bc = three ? w.document.getElementById('bt3') : w.document.getElementById('btCanvas');
+        if (three) w.BT3.r.render(w.BT3.scene, w.BT3.camera);
+        const bv = sample(bc); assert(bv > 40, 'the battle is blank');
+        return `map contrast ${mv}, battle contrast ${bv}`;
+      });
+    }
+  } finally { old == null ? ls.removeItem(prefsKey) : ls.setItem(prefsKey, old); $('frameBox').open = wasOpen; }
+}
 async function saveTests(g) {
   const w = W, ls = w.localStorage, KEY = 'ashen-marches-testslot';
   const clean = () => { ls.removeItem(KEY); ls.removeItem(KEY + '-bak'); };
@@ -243,8 +367,24 @@ async function runAll() {
     { name: 'Swamp, against Pale Flame zealots', terr: 'swamp', hour: 15, wx: 'clear', kind: 'patrol', faction: 'paleflame' },
   ];
   for (const s of setups) await test(gb, s.name, () => battleRun(s));
+  const gb2 = group('New battlefields');
+  const setups2 = [
+    { name: 'River crossing with a bridge and fords', terr: 'plains', terrain: 'river', hour: 12, wx: 'clear' },
+    { name: 'Burning village', terr: 'plains', terrain: 'village', hour: 12, wx: 'clear' },
+    { name: 'Mountain pass with a choke point', terr: 'mountain', terrain: 'pass', hour: 12, wx: 'clear', kind: 'patrol', faction: 'blackmaw' },
+    { name: 'Ambushed on the road', terr: 'plains', hour: 12, wx: 'clear', ambush: true },
+    { name: 'Big battle with reinforcement waves', terr: 'forest', hour: 12, wx: 'clear', kind: 'warband', faction: 'blackmaw', strength: 16, big: true },
+    { name: 'Snow battle in winter', terr: 'plains', hour: 12, wx: 'clear', winter: true },
+  ];
+  for (const s of setups2) await test(gb2, s.name, () => { if (s.winter) W.G.day = 200; return battleRun(s).then(r => { if (s.winter) { assert(W.Battle.B.snow, 'no snow on the field in winter'); W.G.day = 20; } return r; }); });
+  const gq = group('Quest chains');
+  for (const type of ['oath', 'drowned']) for (const branch of [0, 1]) await test(gq, `${type === 'oath' ? 'Broken oath' : 'The drowned map'}, choice ${branch + 1}`, () => questRun(type, branch));
+  const gc = group('Company, intrigue and endgame');
+  await companyTests(gc);
   const gv = group('Saves and recovery');
   await saveTests(gv);
+  const gr = group('Rendering');
+  await renderTests(gr);
   $('run').disabled = false;
   $('summary').innerHTML += fail ? '' : ' · <span class="pass">all good</span>';
   document.title = `${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail} · Ashen Marches Tests`;

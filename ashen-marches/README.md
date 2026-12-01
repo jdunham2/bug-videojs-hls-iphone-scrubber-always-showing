@@ -55,6 +55,14 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 - **Presentation**: a camera fly-over of both armies to open every 3D battle; portraits rendered from the 3D models; a banner editor (colour and sigil shown on the map, your towns, your keep, your battle standard and tabards); photo mode for the map and battles.
 - **Robustness**: `tests.html` runs three world simulations, six auto-played battles and the save checks in the browser and reports pass or fail. Saves are validated and repaired on load, every save keeps the previous one as a backup, and a damaged slot is restored from its backup.
 
+## Phase 7
+- **Balance and endgame**: rich factions spend their treasuries on garrisons and loyalty instead of hoarding; Red Tide towns resist conversion and Pale Flame towns draw free zealots, so all five houses survive long campaigns; Blackmaw fury cools faster when high. After the crisis (or day 200), any power holding 6 or more towns faces a usurper coalition of the others, the player included, with coalition hosts marching every two weeks for up to 70 days. Losing the whole company now ends the campaign with an epilogue.
+- **Company life**: make camp once a day on the road (post sentries who spot nearby bands and prevent ambushes, have a veteran train a recruit, cook stew or break out the ale, tend the wounded) and a relationships web showing friendships, rivalries, castellans and marriages.
+- **Tactical variety**: river crossings (water with a bridge and fords; waders are easier to hit), burning villages (houses burn and collapse into rubble), mountain passes (cliffs and a two-tile choke with ledges); ambushes when bands catch you without sentries (half the enemy hides and strikes with +15 when you come close); reinforcement waves for big battles, and soldiers beyond the eight who deploy arrive as stragglers.
+- **Trade and intrigue**: contracts to escort a caravan flying your banner (attackers must go through you while you ride close), silence a Pale Flame preacher (faith falls in nearby towns), and break Valcrest vassal hosts or rout Compact hired companies. Agents placed in towns report garrisons, prices, notice boards and faith, and mark hostile bands nearby.
+- **Presentation**: four seasons (60 days each); winter snow whitens the 3D and 2D maps, slows travel, halves grain and turns battlefields to snow. A map legend toggles trade, war and faith layers; caravans and ships leave animated trails. A campaign summary with charts (crowns, renown, company size, who held the Marches) is in the Goals tab, epilogues and the game-over screen.
+- **Robustness**: tests.html adds the new battlefields, both quest chains in every branch, economy health checks (no permanently starving town, prices in range), camp, spies, escorts, preachers, seasons, the coalition, game over, and a 2D/3D render check. A latent hang when 11+ enemies deployed on a 10-row map is fixed.
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
@@ -79,6 +87,10 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 | `factions.js` | Unique faction mechanics (vassals, mercenaries, fury, sea raids, conversion) |
 | `presentation.js` | Banner editor and sigils, 3D portraits, photo mode |
 | `robust.js` | Save validation and repair, backup rotation |
+| `endgame.js` | Treasury spending, usurper coalition, wipe-out ending, campaign history |
+| `camp.js` | Camp screen and the relationships web |
+| `intrigue.js` | Escort, preacher and vassal contracts; spies |
+| `world-view.js` | Seasons and snow, map layers and trails, campaign summary charts |
 | `ui.js` | HUD, panels, town screens, sheets, aftermath |
 | `sprites.js` | Paper-doll figures (swappable helmet/armour/weapon/shield) |
 | `main.js` | Boot, save slots, migration, clock, battle aftermath, tutorial |

@@ -59,7 +59,7 @@ function factionMechsDaily() {
     } else M.guild.next = G.day + 5;
   }
   // Blackmaw: fury cools slowly
-  M.blackmaw.fury = Math.max(0, M.blackmaw.fury - 0.12);
+  M.blackmaw.fury = Math.max(0, M.blackmaw.fury - 0.12 - M.blackmaw.fury * 0.015);
   // Red Tide: sea raids
   for (const p of G.parties.slice()) if (p.seaRaid && G.day - p.born > 12) { removeParty(p); }
   if (live('redtide') && G.day >= M.redtide.next && G.factions.redtide.treasury >= 100) {
@@ -82,14 +82,14 @@ function factionMechsDaily() {
     }
     for (const t of G.towns) {
       if (t.owner === 'paleflame') { delete F[t.id]; continue; }
-      let v = (F[t.id] || 0) + (next[t.id] || -0.4);
+      let v = (F[t.id] || 0) + (next[t.id] || -0.4) * (t.owner === 'redtide' && next[t.id] ? 0.4 : 1); // sea-folk keep their own gods
       if (t.builds && t.builds.temple) v -= 0.5; // your own temple keeps the old gods
       if (t.plague) v += 0.6;                    // fear drives people to the Flame
       if (v <= 0) { delete F[t.id]; continue; }
       F[t.id] = Math.min(100, v);
     }
     if (G.day >= M.paleflame.next) {
-      const ripe = G.towns.filter(t => F[t.id] >= 100 && !t.siege && t.kind !== 'keep' && t.kind !== 'fort' && (t.owner !== 'player' || (t.loyalty ?? 50) < 45));
+      const ripe = G.towns.filter(t => F[t.id] >= 100 && !t.siege && t.kind !== 'keep' && t.kind !== 'fort' && (t.loyalty ?? 50) < (t.owner === 'player' ? 45 : 75) && t.garrison < 20);
       if (ripe.length) {
         const t = U.pick(ripe), old = t.owner;
         t.owner = 'paleflame'; t.loyalty = 70; t.board = []; t.boardDay = G.day + 1; t.castellan = null; delete F[t.id];

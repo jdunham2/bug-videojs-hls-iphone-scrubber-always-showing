@@ -121,6 +121,7 @@ const OW = {
     ctx.translate(this.W / 2, this.H / 2); ctx.scale(k, k); ctx.translate(-this.cam.x, -this.cam.y);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.terrain, 0, 0, WORLD_W, WORLD_H);
+    { const sn = snowLevel(); if (sn > 0.02) { ctx.fillStyle = `rgba(236,241,246,${(0.5 * sn).toFixed(3)})`; ctx.fillRect(0, 0, WORLD_W, WORLD_H); } }
     // fog of vision
     ctx.save();
     ctx.fillStyle = 'rgba(16,12,8,.38)';

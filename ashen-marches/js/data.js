@@ -40,12 +40,12 @@ const GOODS = {
 const GOOD_KEYS = Object.keys(GOODS);
 
 const TOWN_KINDS = {
-  city: { label: 'City', prod: { ale: 3 }, cons: { grain: 4, iron: 2, timber: 2, salt: 1.2, ale: 2 }, garrison: 16, smith: true },
-  farm: { label: 'Farmstead', prod: { grain: 7, ale: 2, timber: 1 }, cons: { iron: 0.6, timber: 0.8, salt: 0.6, ale: 1 }, garrison: 8 },
+  city: { label: 'City', prod: { ale: 2 }, cons: { grain: 4, iron: 2, timber: 2, salt: 1.2, ale: 2.6 }, garrison: 16, smith: true },
+  farm: { label: 'Farmstead', prod: { grain: 7, ale: 1.2, timber: 1 }, cons: { iron: 0.6, timber: 0.8, salt: 0.6, ale: 1 }, garrison: 8 },
   mine: { label: 'Mining town', prod: { iron: 5 }, cons: { grain: 2.2, timber: 1.4, salt: 0.6, ale: 1.2 }, garrison: 9, smith: true },
   lumber: { label: 'Lumber camp', prod: { timber: 8, ale: 0.5 }, cons: { grain: 2, iron: 0.8, salt: 0.5, ale: 1 }, garrison: 8 },
   port: { label: 'Salt port', prod: { salt: 6, grain: 2 }, cons: { iron: 1, timber: 1.5, ale: 1.5 }, garrison: 10, smith: true },
-  keep: { label: 'Your keep', prod: { ale: 0.5 }, cons: { grain: 1 }, garrison: 6 },
+  keep: { label: 'Your keep', prod: { ale: 0.5, grain: 0.8 }, cons: { grain: 0.6 }, garrison: 6 },
   fort: { label: 'War camp', prod: { ale: 1, grain: 2.5 }, cons: { grain: 3, iron: 2.5, timber: 1, salt: 0.5, ale: 1 }, garrison: 18, smith: true },
 };
 
@@ -148,6 +148,7 @@ const PARTY_KINDS = {
   patrol: { label: 'Patrol', speed: 8, q: 1.2 },
   warband: { label: 'Warband', speed: 6.5, q: 1.25 },
   caravan: { label: 'Caravan', speed: 6, q: 0.75 },
+  preacher: { label: 'Preacher', speed: 4, q: 0.7 },
   ship: { label: 'Merchant ship', speed: 10, q: 0.8 },
   garrison: { label: 'Town garrison', speed: 0, q: 1.35 },
   pit: { label: 'Plague pit', speed: 0, q: 1.0 },
@@ -296,4 +297,4 @@ const LEADER_TRAITS = {
   honourable: { name: 'Honourable', desc: 'Keeps treaties and pays contracts generously.' },
 };
 const RENOWN_RANKS = [[0, 'Unknown'], [60, 'Known'], [160, 'Respected'], [320, 'Famed'], [600, 'Legendary']];
-const TERRAIN_NAMES = { plains: 'Open plains', forest: 'Woodland', hills: 'Hill country', swamp: 'Marsh', mountain: 'Crags', road: 'Road', siege: 'Town walls', coast: 'Coastline', ruins: 'Old ruins', sea: 'Sea', defend: 'Your walls' };
+const TERRAIN_NAMES = { plains: 'Open plains', forest: 'Woodland', hills: 'Hill country', swamp: 'Marsh', mountain: 'Crags', road: 'Road', siege: 'Town walls', coast: 'Coastline', ruins: 'Old ruins', sea: 'Sea', defend: 'Your walls', river: 'River crossing', village: 'Burning village', pass: 'Mountain pass' };

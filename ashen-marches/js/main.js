@@ -314,6 +314,7 @@ let _last = performance.now(), _acc = 0;
 function frame(now) {
   const dt = Math.min(250, now - _last); _last = now;
   const inBattle = !e$('battle').hidden;
+  if (G && G.over && !G.overShown && !UI.isOpen() && !inBattle) UI.gameOver();
   if (G && G.alert && !UI.isOpen() && !inBattle && !G.over) { const a = G.alert; G.alert = null; G.running = false; UI.showAlert(a); }
   if (G && Music.on) Music.setMode(inBattle ? 'battle' : UI.isOpen() && UI.top() && UI.top().cls === 'town' ? 'town' : 'travel');
   if (G && G.running && !G.over && !UI.isOpen() && !inBattle) {
@@ -327,7 +328,7 @@ function frame(now) {
       if (!G.running || UI.isOpen()) { _acc = 0; break; }
     }
   } else _acc = 0;
-  if (!inBattle && (!Prefs.perf || now - (frame.last || 0) > 32)) { OW.draw(); frame.last = now; }
+  if (!inBattle && (!Prefs.perf || now - (frame.last || 0) > 32)) { OW.draw(); MapLayers.draw(now); frame.last = now; }
   if (now - UI.lastHud > 200) { UI.lastHud = now; UI.hud(); }
   requestAnimationFrame(frame);
 }
@@ -337,6 +338,7 @@ function start(hotData) {
   UI.init();
   OW.init();
   OW3.init();
+  MapLayers.init();
   if (hotData && hotData.towns) { Game.load(hotData); }
   else UI.intro();
   requestAnimationFrame(frame);

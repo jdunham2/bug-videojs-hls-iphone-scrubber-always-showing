@@ -66,7 +66,7 @@ const UI = {
     const ms = alive();
     const mood = ms.length ? U.sum(ms, m => m.mood) / ms.length : 0;
     const days = ms.length ? Math.floor(G.food / ms.length) : 0;
-    e$('hDay').innerHTML = `Day ${G.day} <span class="dim">${String(G.hour).padStart(2, '0')}:00 · ${weatherWord()}</span>${G.crisis && G.crisis.active ? ` <span class="neg">${G.crisis.type === 'horde' ? 'Horde!' : 'Plague!'}</span>` : ''}`;
+    e$('hDay').innerHTML = `Day ${G.day} <span class="dim">${String(G.hour).padStart(2, '0')}:00 · ${seasonOf().name} · ${weatherWord()}</span>${G.crisis && G.crisis.active ? ` <span class="neg">${G.crisis.type === 'horde' ? 'Horde!' : 'Plague!'}</span>` : ''}`;
     e$('hCrowns').textContent = fmt(G.crowns);
     e$('hFood').innerHTML = `${G.food} <span class="dim">${days}d</span>`;
     e$('hFood').classList.toggle('warn', days < 3);
@@ -97,6 +97,7 @@ const UI = {
     else if (this.tab === 'goals') el.innerHTML = this.goalsPanel();
     else el.innerHTML = this.chroniclePanel();
     el.querySelectorAll('[data-epi]').forEach(b => b.onclick = () => this.showEpilogue(b.dataset.epi, false));
+    const gsum = el.querySelector('#glSum'); if (gsum) gsum.onclick = () => Summary.open();
     const gs = el.querySelector('#glSeal'); if (gs) gs.onclick = () => { if (buildSeal()) Sfx.play('win'); this.side(); };
     el.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => {
       const [f, k] = b.dataset.pd.split(':');
@@ -107,6 +108,8 @@ const UI = {
       this.side(); this.hud();
     });
     el.querySelectorAll('[data-merc]').forEach(b => b.onclick = () => this.open(c => this.mercSheet(c, mercById(+b.dataset.merc))));
+    const mc = el.querySelector('#cMakeCamp'); if (mc) mc.onclick = () => Camp.open();
+    const cb = el.querySelector('#cBonds'); if (cb) cb.onclick = () => Relations.open();
     el.querySelectorAll('[data-gopt]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.gopt.split(',').map(Number); G.player.goal = { type: 'point' }; G.player.tx = x; G.player.ty = y; G.running = true; OW3.cam.follow = true; this.hud(); });
     el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
       const [type, id] = b.dataset.goto.split(':'); const P = G.player;
@@ -128,6 +131,7 @@ const UI = {
         <span class="mbars">${bar(m.hp, mhp, 'hp')}<span class="dim sm">${moodWord(m.mood)}</span></span></span></button>`;
     }
     h += '</div>';
+    h += `<div class="row wrap" style="gap:6px;margin:8px 0"><button class="btn tiny" id="cMakeCamp" ${canCamp() ? '' : 'disabled'} title="${G.campDay === G.day ? 'Already camped today' : 'Halt for the night: watch, train, cook, tend wounds'}">Make camp</button><button class="btn tiny" id="cBonds">Relationships</button>${watchActive() ? '<span class="sm pos">Sentries posted</span>' : ''}</div>`;
     const cargo = GOOD_KEYS.filter(g => G.cargo[g] > 0).map(g => `${G.cargo[g]} ${GOODS[g].name}`).join(', ');
     h += `<div class="pbox"><div class="kv"><span>Cargo</span><b>${cargoUsed()}/${cargoCap()}</b></div><div class="dim sm">${cargo || 'Empty wagon'}</div>
       <div class="kv"><span>Stash</span><b>${G.stash.length} items</b></div><div class="dim sm">${G.stash.map(i => itemName(i)).join(', ') || 'Nothing spare'}</div></div>`;
@@ -147,6 +151,7 @@ const UI = {
       let where = '';
       if (c.status === 'done') where = `<button class="lnk" data-goto="town:${t.id}">Collect in ${U.esc(t.name)}</button>`;
       else if (c.targetId && partyById(c.targetId)) where = `<button class="lnk" data-goto="party:${c.targetId}">Ride to target</button>`;
+      else if (c.type === 'escort' && c.caravanId && partyById(c.caravanId)) where = `<button class="lnk" data-goto="party:${c.caravanId}">Ride with the caravan</button>`;
       else if (c.type === 'delivery') where = `<button class="lnk" data-goto="town:${c.destId}">Ride to ${U.esc(townById(c.destId).name)}</button>`;
       else if (c.type === 'supply') where = `<span class="dim sm">Have ${G.cargo[c.good]}/${c.qty} ${GOODS[c.good].name}</span> <button class="lnk" data-goto="town:${t.id}">${U.esc(t.name)}</button>`;
       h += `<div class="contract ${c.status}"><div class="row sb"><b>${U.esc(c.title)}</b><span class="gold">${c.reward}</span></div>
@@ -173,6 +178,8 @@ const UI = {
         : `<div class="warnbox"><b>The Grey Plague</b> · ${G.towns.filter(t => t.plague).length} towns infected, ${G.parties.filter(p => p.kind === 'pit').length} plague pits remain. Burn the pits and the sickness fades.</div>`;
     } else if (G.crisis && !G.crisis.active) h += `<div class="okbox">The ${G.crisis.type === 'horde' ? 'Ashen Horde' : 'Grey Plague'} was overcome on day ${G.crisis.ended}.</div>`;
     else if (G.day >= CRISIS_DAY - 10) h += '<div class="warnbox">Something terrible is coming. The rumours grow every day.</div>';
+    h += coalitionBox();
+    h += spyReports();
     if (G.indep || keepTown()) {
       const mine = G.towns.filter(t => t.owner === 'player');
       h += `<div class="fac" style="--c:${PLAYER_COLOR}"><div class="row sb"><b>${G.indep ? U.esc(G.company) + ' (your banner)' : 'Your keep'}</b><span class="dim sm">${mine.length} holding${mine.length === 1 ? '' : 's'}</span></div><div class="dim sm">${mine.map(t => U.esc(t.name)).join(', ')}</div></div>`;
@@ -206,7 +213,7 @@ const UI = {
   },
 
   goalsPanel() {
-    let h = '<div class="ph"><h3>Ambitions</h3><span class="dim sm">any one ends the campaign in glory</span></div>';
+    let h = '<div class="ph"><h3>Ambitions</h3><span class="dim sm">any one ends the campaign in glory</span></div><button class="btn tiny" id="glSum" style="margin:4px 0 8px">Campaign summary</button>';
     for (const k in AMBITIONS) {
       const A = AMBITIONS[k], pr = A.progress(), done = (G.endings || []).includes(k);
       h += `<div class="fac goal ${done ? 'done' : ''}" style="--c:${done ? '#86c06a' : '#e6b34d'}"><div class="row sb"><b>${A.name}</b><span class="dim sm">${done ? 'Achieved' : `${pr.v}/${pr.max}`}</span></div>
@@ -221,8 +228,9 @@ const UI = {
     this.open(c => {
       const lines = epilogue(key);
       c.innerHTML = `<div class="epi"><span class="dim sm">${fresh ? 'An ending' : 'Epilogue'}</span><h1>${AMBITIONS[key].name}</h1>${lines.map(l => `<p>${U.esc(l)}</p>`).join('')}</div>
-        <div class="row end">${fresh ? '<button class="btn" id="epNew">Raise a new company</button>' : ''}<button class="btn primary" id="epOk">${fresh ? 'Keep playing' : 'Close'}</button></div>`;
+        <div class="row end"><button class="btn" id="epSum">Campaign summary</button>${fresh ? '<button class="btn" id="epNew">Raise a new company</button>' : ''}<button class="btn primary" id="epOk">${fresh ? 'Keep playing' : 'Close'}</button></div>`;
       e$('epOk').onclick = () => this.back();
+      e$('epSum').onclick = () => Summary.open();
       if (fresh) e$('epNew').onclick = () => this.confirm('Start a new company?', 'This campaign stays saved in its slot.', 'New company', () => { this.closeAll(); G = null; this.intro(); });
     }, { cls: 'wide', closable: !fresh });
   },
@@ -369,6 +377,11 @@ const UI = {
   /* Alerts raised by the simulation: sieges, revolts, peace offers, quest scenes. */
   showAlert(a) {
     if (a.type === 'ending') { Sfx.play('win'); this.showEpilogue(a.key, true); return; }
+    if (a.type === 'coalition') {
+      const C = G.coalition; if (!C) return;
+      this.open(c => { c.innerHTML = `<h2>A coalition rises against you</h2><p>${C.members.map(f => U.esc(FACTIONS[f].name)).join(', ')} have sworn to break ${U.esc(G.company)}. You hold too much of the Marches for their liking.</p><p class="dim sm">Their hosts will march on your towns every two weeks or so for the next ${C.until - G.day} days. Hold out, or lose enough towns that they feel safe again (${COALITION_AT - 3} or fewer), and the coalition will dissolve.</p><div class="row end"><button class="btn primary" id="coOk">To arms</button></div>`; e$('coOk').onclick = () => this.closeAll(); });
+      return;
+    }
     if (a.type === 'quest') {
       const q = (G.quests || []).find(x => x.id === a.id), m = mercById(a.m);
       if (!q) return;
@@ -598,6 +611,7 @@ const UI = {
       <button class="btn primary tiny" id="tRest" ${G.crowns < cost ? 'disabled' : ''}>Rest for ${cost} crowns</button></div>
       ${t.kind === 'keep' || t.owner === 'player' ? '' : this.stakeBox(t)}
       ${canHireCompany(t) ? `<div class="pbox"><b>Hire a free company</b><p class="dim sm">${G.hired && G.hired.until > G.day ? `${U.esc(G.hired.name)} ride with you for ${G.hired.until - G.day} more days.` : 'Three veteran lances will join your battles for 10 days. They do not take a share of the loot, only the fee.'}</p><button class="btn tiny" id="tHireCo" ${G.crowns >= companyCost() && !(G.hired && G.hired.until > G.day) ? '' : 'disabled'}>Hire (${companyCost()})</button></div>` : ''}
+      ${t.kind === 'keep' ? '' : spyBox(t)}
       <div class="pbox"><b>Talk at the bar</b>${rumours.map(r => `<p class="rumour">“${U.esc(r)}”</p>`).join('')}</div>`;
   },
   stakeBox(t) {
@@ -628,6 +642,7 @@ const UI = {
     q('[data-tax]').forEach(b => b.onclick = () => { t.tax = b.dataset.tax; this.rerender(); });
     q('[data-cast]').forEach(b => b.onclick = () => { const id = +b.dataset.cast; setCastellan(t, id ? mercById(id) : null); this.rerender(); this.side(); });
     q('[data-tb]').forEach(b => b.onclick = () => { if (buildTownWork(t, b.dataset.tb)) Sfx.play('coin'); this.rerender(); });
+    const sp = c.querySelector('#tSpy'); if (sp) sp.onclick = () => { const err = placeSpy(t); if (err) this.toast(err); else Sfx.play('coin'); this.rerender(); this.side(); };
     q('[data-ind]').forEach(b => b.onclick = () => { if (buildIndustry(t, b.dataset.ind)) Sfx.play('coin'); this.rerender(); this.side(); });
     q('[data-cg]').forEach(b => b.onclick = () => { this.carSel.g = b.dataset.cg; this.rerender(); });
     q('[data-cq]').forEach(b => b.onclick = () => { this.carSel.qty = +b.dataset.cq; this.rerender(); });
@@ -715,11 +730,13 @@ const UI = {
   },
 
   gameOver() {
+    G.overShown = true; G.running = false;
     this.open(c => {
-      c.innerHTML = `<h2>${U.esc(G.company)} is no more</h2><p>The last of your company lies in the mud ${U.esc(G.fallen.length ? G.fallen[G.fallen.length - 1].where : '')}. The Marches go on without you: banners rise and fall, caravans roll, and somewhere a brigand tells the story of how they broke you.</p>
+      c.innerHTML = `<div class="epi"><span class="dim sm">The end</span><h1>${U.esc(G.company)} is no more</h1>${ruinLines().map(l => `<p>${U.esc(l)}</p>`).join('')}</div>
         <div class="stats three"><div><span class="dim">Days</span><b>${G.day}</b></div><div><span class="dim">Battles won</span><b>${G.stats.wins}/${G.stats.battles}</b></div><div><span class="dim">Crowns earned</span><b>${fmt(G.stats.earned)}</b></div></div>
         <div class="pbox"><h4>The fallen</h4>${G.fallen.map(f => `<div class="fallen"><b>${U.esc(f.name)}</b> <span class="dim sm">L${f.level} ${U.esc(f.bg)} · ${f.kills} kills · day ${f.day}</span></div>`).join('')}</div>
-        <div class="row end"><button class="btn primary" id="goNew">Raise a new company</button></div>`;
+        <div class="row end"><button class="btn" id="goSum">Campaign summary</button><button class="btn primary" id="goNew">Raise a new company</button></div>`;
+      e$('goSum').onclick = () => Summary.open();
       e$('goNew').onclick = () => { Game.wipe(); this.closeAll(); this.intro(); };
     }, { closable: false });
   },

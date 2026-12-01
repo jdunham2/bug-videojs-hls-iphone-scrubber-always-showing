@@ -22,7 +22,7 @@ const OW3 = {
     this.camera = new THREE.PerspectiveCamera(42, 1, 1, 4000);
     this.hemi = new THREE.HemisphereLight(0xfff0d8, 0x3a3222, 0.7); this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffe2b8, 0.75); sun.position.set(-400, 700, 300); this.scene.add(sun); this.sun = sun;
-    this.uni = { uDay: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) }, uPlayer: { value: new THREE.Vector2(250, 380) }, uVision: { value: VISION }, uLight: { value: new THREE.Vector3(-0.45, 0.8, 0.35).normalize() }, uFog: { value: new THREE.Color('#1a1510') } };
+    this.uni = { uDay: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) }, uPlayer: { value: new THREE.Vector2(250, 380) }, uVision: { value: VISION }, uLight: { value: new THREE.Vector3(-0.45, 0.8, 0.35).normalize() }, uFog: { value: new THREE.Color('#1a1510') }, uSnow: { value: 0 } };
     this.ray = new THREE.Raycaster();
     this.labelBox = document.getElementById('labels3');
     document.getElementById('map').hidden = true;
@@ -185,11 +185,13 @@ const OW3 = {
       uniforms: Object.assign({ uFogNear: { value: 900 }, uFogFar: { value: 2600 } }, this.uni),
       vertexShader: `attribute vec3 tcol; varying vec3 vCol; varying vec3 vN; varying vec3 vW;
         void main(){ vCol=tcol; vN=normal; vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `uniform float uDay; uniform vec3 uTint; uniform vec3 uLight; uniform vec2 uPlayer; uniform float uVision; uniform vec3 uFog; uniform float uFogNear; uniform float uFogFar;
+      fragmentShader: `uniform float uSnow; uniform float uDay; uniform vec3 uTint; uniform vec3 uLight; uniform vec2 uPlayer; uniform float uVision; uniform vec3 uFog; uniform float uFogNear; uniform float uFogFar;
         varying vec3 vCol; varying vec3 vN; varying vec3 vW;
         void main(){
           float d=max(dot(normalize(vN),uLight),0.0);
-          vec3 c=vCol*(0.42+0.7*d);
+          float up=normalize(vN).y;
+          vec3 base=mix(vCol,vec3(0.9,0.92,0.95),uSnow*smoothstep(0.55,0.85,up)*0.9);
+          vec3 c=base*(0.42+0.7*d);
           c*=mix(vec3(0.36,0.4,0.58),uTint,uDay);
           float pd=distance(vW.xz,uPlayer);
           c*=mix(0.5,1.0,smoothstep(uVision+10.0,uVision-10.0,pd));
@@ -451,7 +453,7 @@ const OW3 = {
     const day = daylight(G.hour + (G.running ? 0 : 0)), dusk = day > 0 && day < 1 ? 1 - Math.abs(day - 0.5) * 2 : 0;
     this._day = this._day == null ? day : this._day + (day - this._day) * 0.05;
     const D = this._day;
-    this.uni.uDay.value = D;
+    this.uni.uDay.value = D; this.uni.uSnow.value += (snowLevel() - this.uni.uSnow.value) * 0.05;
     this.uni.uTint.value.setRGB(1, 1 - dusk * 0.12, 1 - dusk * 0.28);
     this.hemi.intensity = 0.25 + 0.5 * D; this.sun.intensity = 0.12 + 0.65 * D;
     const wx = G.weather ? G.weather.t : 'clear';

@@ -116,10 +116,10 @@ const BT3 = {
     // dark base under the tiles shows as grid lines
     const base = new THREE.Mesh(M3.box(B.w + 0.3, 0.12, B.h + 0.3), M3.mat('#2a2219'));
     base.position.set(cx, 0.06, cz); base.receiveShadow = true; W.add(base);
-    const TCOL = { rampart: '#9a9283', sand: '#cdb47e', rubble: '#7f786b', ruin: '#8b8476', grass: '#5f7d3b', road: '#9a8357', forest: '#4a6a32', hill: '#8f8d55', mud: '#5f4f36', rock: '#5f7d3b', water: '#3b6a87', wall: '#857d70', gate: '#6d5434' };
+    const TCOL = { ford: '#5a8a8c', bridge: '#8a6a42', house: '#7a6a50', snow: '#bcc5cb', ash: '#3d3833', cover: '#5f7d3b', rampart: '#9a9283', sand: '#cdb47e', rubble: '#7f786b', ruin: '#8b8476', grass: '#5f7d3b', road: '#9a8357', forest: '#4a6a32', hill: '#8f8d55', mud: '#5f4f36', rock: '#5f7d3b', water: '#3b6a87', wall: '#857d70', gate: '#6d5434' };
     for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
       const t = B.tiles[y][x], h = this.tileH(t);
-      const TG = new THREE.Group(); TG.add(TG); this.deco[x + ',' + y] = TG;
+      const TG = new THREE.Group(); W.add(TG); this.deco[x + ',' + y] = TG;
       const col = new THREE.Color(TCOL[t.t]).offsetHSL(0, 0, (t.v - 0.5) * 0.05);
       const m = new THREE.Mesh(M3.box(0.96, h, 0.96), M3.mat('#' + col.getHexString()));
       m.position.set(x + 0.5, h / 2 + 0.06, y + 0.5);
@@ -128,11 +128,16 @@ const BT3 = {
       this.decorate(TG, t, x, y, h + 0.06, rng);
       const X = x + 0.5, Z = y + 0.5, top = h + 0.06;
       if (t.t === 'forest') { TG.add(this.tree(X - 0.2 + (t.v - 0.5) * 0.2, top, Z - 0.15, 0.55 + t.v * 0.2, rng)); TG.add(this.tree(X + 0.22, top, Z + 0.2 - t.v * 0.2, 0.45 + t.v * 0.2, rng)); }
-      if (t.t === 'rock') TG.add(this.rock(X, top, Z, 0.32 + t.v * 0.1));
+      if (t.t === 'rock' && t.cliff) { const ch = 0.9 + t.v * 0.7; const cm = M3.mesh(M3.box(0.98, ch, 0.98), M3.mat(t.v > 0.5 ? '#6f6a61' : '#7c766c'), X, top + ch / 2, Z); cm.castShadow = cm.receiveShadow = true; cm.userData.tile = { x, y }; TG.add(cm); this.tileMeshes.push(cm); TG.add(this.rock(X + (t.v - 0.5) * 0.4, top + ch, Z, 0.25)); }
+      else if (t.t === 'rock') TG.add(this.rock(X, top, Z, 0.32 + t.v * 0.1));
       if (t.t === 'rampart') { TG.add(M3.mesh(M3.box(0.26, 0.28, 0.3), M3.mat('#a8a092'), X - 0.36, top + 0.14, Z - 0.25)); TG.add(M3.mesh(M3.box(0.26, 0.28, 0.3), M3.mat('#a8a092'), X - 0.36, top + 0.14, Z + 0.25)); }
       if (t.t === 'ruin') { const hh = 0.5 + t.v * 0.7; const rw = M3.mesh(M3.box(0.9, hh, 0.5 + t.v * 0.4), M3.mat('#9a9283'), X, top + hh / 2, Z); rw.rotation.y = t.v * 0.5; rw.userData.tile = { x, y }; rw.receiveShadow = true; TG.add(rw); this.tileMeshes.push(rw); if (t.v > 0.5) TG.add(M3.mesh(M3.box(0.3, 0.2, 0.3), M3.mat('#8a8275'), X + 0.3, top + 0.1, Z + 0.3)); }
       if (t.t === 'rubble') for (let k = 0; k < 3; k++) TG.add(this.rock(X + (k - 1) * 0.28, top, Z + (t.v - 0.5) * 0.4 * (k % 2 ? 1 : -1), 0.12 + t.v * 0.06));
       if (t.t === 'sand' && t.v > 0.75) TG.add(M3.mesh(M3.cone(0.04, 0.18, 4), M3.mat('#8a9a50'), X, top + 0.09, Z, false));
+      if (t.t === 'ford') { for (let k = 0; k < 3; k++) TG.add(this.rock(X + (k - 1) * 0.3, top - 0.02, Z + (t.v - 0.5) * 0.5 * (k % 2 ? 1 : -1), 0.09)); const wm = new THREE.Mesh(M3.box(0.96, 0.02, 0.96), M3.mat('#6aa0c0', { basic: true, opacity: 0.45 })); wm.position.set(X, top + 0.03, Z); TG.add(wm); }
+      if (t.t === 'bridge') { for (const dz of [-0.44, 0.44]) TG.add(M3.mesh(M3.box(0.98, 0.16, 0.06), M3.mat('#5a3d22'), X, top + 0.1, Z + dz)); for (let k = 0; k < 4; k++) TG.add(M3.mesh(M3.box(0.04, 0.02, 0.84), M3.mat('#4a3220'), X - 0.36 + k * 0.24, top + 0.01, Z, false)); }
+      if (t.t === 'house') { const hh = 0.55 + t.v * 0.25; const hw = M3.mesh(M3.box(0.82, hh, 0.72), M3.mat('#c2ab84'), X, top + hh / 2, Z); hw.userData.tile = { x, y }; hw.castShadow = hw.receiveShadow = true; TG.add(hw); this.tileMeshes.push(hw); const roof = M3.mesh(M3.cone(0.68, 0.5, 4), M3.mat('#9a3b2a'), X, top + hh + 0.25, Z); roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, 0.9); TG.add(roof); TG.add(M3.mesh(M3.box(0.04, 0.3, 0.2), M3.mat('#3a2a1a'), X + 0.42, top + 0.15, Z, false)); }
+      if (t.t === 'snow' && t.v > 0.8) TG.add(M3.mesh(M3.sph(0.08, 5), M3.mat('#ffffff'), X + (t.v - 0.9) * 3, top + 0.03, Z, false));
       if (t.t === 'water') { const wm = new THREE.Mesh(M3.box(0.96, 0.02, 0.96), M3.mat('#5b8fb0', { basic: true, opacity: 0.55 })); wm.position.set(X, top + 0.02, Z); TG.add(wm); }
       if (t.t === 'grass' && t.v > 0.7) { const tuft = M3.mesh(M3.cone(0.05, 0.12, 4), M3.mat('#7fa04a'), X + (t.v - 0.85) * 2, top + 0.06, Z - (t.v - 0.7), false); TG.add(tuft); }
       if (t.t === 'wall') {

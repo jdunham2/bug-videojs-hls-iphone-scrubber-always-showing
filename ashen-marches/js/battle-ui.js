@@ -365,6 +365,24 @@ function drawTile(ctx, tile, x, y, T) {
     case 'cover':
       ctx.fillStyle = '#7a5530'; ctx.fillRect(X + T * .15, Y + T * .3, T * .7, T * .45); ctx.fillStyle = '#4a3420'; ctx.fillRect(X + T * .15, Y + T * .48, T * .7, 3);
       break;
+    case 'ford':
+      ctx.fillStyle = 'rgba(140,120,90,.55)'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse(X + T * (.2 + r(i) * .6), Y + T * (.2 + r(i + 7) * .6), T * .09, T * .06, 0, 0, 7); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(200,230,255,.3)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X + T * .1, Y + T * .5); ctx.quadraticCurveTo(X + T * .5, Y + T * .4, X + T * .9, Y + T * .5); ctx.stroke();
+      break;
+    case 'bridge':
+      ctx.fillStyle = '#3b6077'; ctx.fillRect(X, Y, T, T);
+      ctx.fillStyle = '#8a6a42'; ctx.fillRect(X, Y + T * .12, T, T * .76);
+      ctx.strokeStyle = 'rgba(40,25,10,.5)'; ctx.lineWidth = 1; for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(X + i * T / 5, Y + T * .12); ctx.lineTo(X + i * T / 5, Y + T * .88); ctx.stroke(); }
+      ctx.fillStyle = '#5a3d22'; ctx.fillRect(X, Y + T * .1, T, 3); ctx.fillRect(X, Y + T * .86, T, 3);
+      break;
+    case 'house':
+      ctx.fillStyle = '#b8a07a'; ctx.fillRect(X + T * .12, Y + T * .18, T * .76, T * .66);
+      ctx.fillStyle = '#9a3b2a'; ctx.beginPath(); ctx.moveTo(X + T * .06, Y + T * .5); ctx.lineTo(X + T * .5, Y + T * .1); ctx.lineTo(X + T * .94, Y + T * .5); ctx.lineTo(X + T * .5, Y + T * .9); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.moveTo(X + T * .06, Y + T * .5); ctx.lineTo(X + T * .94, Y + T * .5); ctx.stroke();
+      break;
+    case 'snow':
+      ctx.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(X + r(i) * T, Y + r(i + 5) * T, 2, 0, 7); ctx.fill(); }
+      break;
     case 'gatec':
       ctx.fillStyle = '#5a3d22'; ctx.fillRect(X + T * .1, Y + 2, T * .8, T - 4); ctx.fillStyle = '#3a3f45'; ctx.fillRect(X + T * .1, Y + T * .3, T * .8, 3); ctx.fillRect(X + T * .1, Y + T * .65, T * .8, 3);
       break;

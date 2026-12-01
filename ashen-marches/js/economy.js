@@ -5,8 +5,8 @@
 const INDUSTRIES = {
   mill: { name: 'Watermill', cost: 450, prod: { grain: 3 }, desc: '+3 grain a day.' },
   sawmill: { name: 'Sawmill', cost: 450, prod: { timber: 3 }, desc: '+3 timber a day.' },
-  smelter: { name: 'Smelter', cost: 650, prod: { iron: 2.5 }, cons: { timber: 1 }, desc: '+2.5 iron a day, burns 1 timber.' },
-  brewery: { name: 'Brewery', cost: 400, prod: { ale: 3 }, cons: { grain: 1 }, desc: '+3 ale a day, uses 1 grain.' },
+  smelter: { name: 'Smelter', cost: 650, prod: { iron: 2 }, cons: { timber: 1 }, desc: '+2 iron a day, burns 1 timber.' },
+  brewery: { name: 'Brewery', cost: 400, prod: { ale: 2 }, cons: { grain: 1 }, desc: '+2 ale a day, uses 1 grain.' },
   saltpans: { name: 'Salt pans', cost: 500, prod: { salt: 3 }, coast: true, desc: '+3 salt a day. Coastal towns only.' },
 };
 const MAX_INDUSTRIES = 2;
@@ -35,7 +35,7 @@ function aiIndustry(f) {
   const towns = G.towns.filter(t => t.owner === f && !t.siege && industriesOf(t).length < MAX_INDUSTRIES);
   if (!towns.length) return;
   const t = U.pick(towns);
-  const opts = Object.keys(INDUSTRIES).filter(k => canBuildIndustry(t, k)).filter(k => { const g = Object.keys(INDUSTRIES[k].prod)[0]; return avgPrice(g) >= GOODS[g].base; }).sort((a, b) => avgPrice(Object.keys(INDUSTRIES[b].prod)[0]) - avgPrice(Object.keys(INDUSTRIES[a].prod)[0]));
+  const opts = Object.keys(INDUSTRIES).filter(k => canBuildIndustry(t, k)).filter(k => { const g = Object.keys(INDUSTRIES[k].prod)[0]; return avgPrice(g) >= GOODS[g].base * 1.15 && G.towns.filter(o => industriesOf(o).includes(k)).length < 4; }).sort((a, b) => avgPrice(Object.keys(INDUSTRIES[b].prod)[0]) - avgPrice(Object.keys(INDUSTRIES[a].prod)[0]));
   if (!opts.length) return;
   F.treasury -= Math.round(INDUSTRIES[opts[0]].cost * 0.8);
   buildIndustry(t, opts[0], true);

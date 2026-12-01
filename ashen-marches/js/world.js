@@ -277,11 +277,14 @@ function townDaily(t) {
   const raided = t.raidedUntil > G.day, sieged = !!t.siege;
   let short = 0;
   for (const g of GOOD_KEYS) {
-    let prod = ((k.prod[g] || 0) + industryProd(t, g)) * pros * (raided ? 0.25 : 1) * (sieged ? 0.15 : 1);
+    let prod = ((k.prod[g] || 0) + industryProd(t, g)) * seasonProd(g) * pros * (raided ? 0.25 : 1) * (sieged ? 0.15 : 1);
     const cons = (k.cons[g] || 0) * (0.6 + t.prosperity / 250) + 0.15 + industryCons(t, g);
     t.stock[g] = U.clamp(t.stock[g] + prod - cons + U.rf(-0.6, 0.6), 0, 220);
     if (t.stock[g] < 2 && (k.cons[g] || 0) > 0.7) short++;
   }
+  // lords with coin ship in what their towns lack
+  const F0 = G.factions[t.owner];
+  if (MAJOR.includes(t.owner) && F0 && F0.treasury > 200 && !sieged) for (const g of GOOD_KEYS) if ((k.cons[g] || 0) > 0.7 && t.stock[g] < 6) { t.stock[g] += 8; F0.treasury -= Math.round(GOODS[g].base * 4); }
   if (short) t.prosperity -= short * 0.4;
   else if (!raided && !sieged) t.prosperity += t.prosperity < 50 ? 0.8 : 0.4;
   if (sieged) t.prosperity -= 1;
@@ -516,6 +519,7 @@ function genBoard(t) {
         reward: Math.round(160 + p.strength * 22), danger: p, weight: 2 });
     }
   }
+  intrigueOffers(t, f, offers);
   for (const p of G.parties) if (p.faction === 'thehorde' && U.dist(p, t) < 750 && !G.contracts.some(c => c.targetId === p.id && c.status === 'active'))
     offers.push({ type: 'war', targetId: p.id, enemy: 'thehorde', title: 'Stop the Horde', desc: `A host of the Ashen Horde is moving ${regionName(p)}. Every crown in ${t.name} is offered to whoever breaks it.`, reward: Math.round(320 + p.strength * 25), danger: p, weight: 4 });
   // supply runs (buy elsewhere, bring here)
@@ -536,7 +540,7 @@ function genBoard(t) {
   offers.sort((a, b) => (b.weight || 1) - (a.weight || 1));
   for (const o of offers.slice(0, 4)) {
     delete o.danger; delete o.weight;
-    o.id = nid(); o.townId = t.id; o.issuer = f; o.days = U.ri(9, 14);
+    o.id = nid(); o.townId = t.id; o.issuer = f; o.days = o.days || U.ri(9, 14);
     t.board.push(o);
   }
 }
@@ -544,6 +548,7 @@ function genBoard(t) {
 function acceptContract(t, offer) {
   if (offer.type === 'delivery' && cargoUsed() + offer.qty > cargoCap()) return 'Not enough cargo space for the crates.';
   const c = Object.assign({}, offer, { status: 'active', deadline: G.day + offer.days });
+  if (c.type === 'escort') { const err = acceptEscort(t, c); if (err) return err; }
   G.contracts.push(c);
   t.board = t.board.filter(o => o.id !== offer.id);
   const p = c.targetId && partyById(c.targetId);
@@ -620,7 +625,7 @@ function stepToward(o, tx, ty, speed) {
 }
 function stepRaw(o, tx, ty, speed) {
   const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy);
-  const s = speed * (o.kind === 'ship' ? 1 : speedAt(o.x, o.y)) * weatherSpeed();
+  const s = speed * (o.kind === 'ship' ? 1 : speedAt(o.x, o.y) * seasonSpeed()) * weatherSpeed();
   if (d <= s) { o.x = tx; o.y = ty; return true; }
   o.x += dx / d * s; o.y += dy / d * s;
   return false;
@@ -669,6 +674,7 @@ function partyAI(p) {
       const d = townById(p.dest);
       if (!d) { removeParty(p); return; }
       if (stepToward(p, d.x, d.y, p.speed)) {
+        if (p.escort) { escortArrived(p, d); return; }
         if (p.own) { caravanArrive(p, d); return; }
         if (hostile(d.owner, p.faction)) { removeParty(p); return; }
         for (const g in p.cargo) d.stock[g] = U.clamp(d.stock[g] + p.cargo[g], 0, 220);
@@ -758,6 +764,7 @@ function partyAI(p) {
       return;
     }
     case 'ship': { shipAI(p); return; }
+    case 'preacher': { preacherAI(p); return; }
   }
 }
 
@@ -798,6 +805,7 @@ function resolveAIEncounters() {
     if ((a.kind === 'den' || b.kind === 'den') && !(a.kind === 'patrol' || b.kind === 'patrol')) continue;
     if (a.state === 'siege' && b.kind === 'caravan' || b.state === 'siege' && a.kind === 'caravan') continue;
     if (U.dist(a, b) > 11) continue;
+    if (escortedNearPlayer(a) || escortedNearPlayer(b)) continue;
     autoBattle(a, b);
   }
 }
@@ -809,7 +817,9 @@ function autoBattle(a, b) {
   w.strength -= Math.max(1, Math.round(l.strength * (pl / pw) * 0.55));
   const near = U.dist(w, G.player) < 260;
   if (MAJOR.includes(l.faction) || l.faction === 'thehorde') { onFactionWin(w.faction, l.kind === 'warband'); onFactionLoss(l.faction, false); }
+  if (l.escort) escortLost(l);
   if (l.own) caravanLost(l, w.faction);
+  if (l.kind === 'preacher' && w.faction !== 'paleflame') preacherBeaten(l);
   else if (l.kind === 'caravan' && w.faction === 'bandits') {
     const home = townById(l.home); if (home) home.prosperity = Math.max(5, home.prosperity - 3);
     addLog(`Brigands plundered a ${FACTIONS[l.faction].short} caravan ${regionName(l)}.`, 'trade', near);
@@ -875,6 +885,7 @@ function roadTrade() {
 
 function dailyTick() {
   weatherDaily();
+  seasonsDaily();
   roadTrade();
   for (const t of G.towns) townDaily(t);
   sieges();
@@ -893,6 +904,8 @@ function dailyTick() {
   questsDaily();
   timelineDaily();
   economyDaily();
+  spiesDaily();
+  endgameDaily();
   crisisDaily();
   checkContractsDaily();
 }
@@ -987,6 +1000,7 @@ function diplomacy() {
   for (let i = 0; i < MAJOR.length; i++) for (let j = i + 1; j < MAJOR.length; j++) {
     const a = MAJOR[i], b = MAJOR[j], k = pairKey(a, b);
     if (G.factions[a].dead || G.factions[b].dead) continue;
+    if (coalitionLocks(a, b)) continue;
     const st = diplo(a, b);
     let drift = 0;
     if (a === 'blackmaw' || b === 'blackmaw') drift -= 4;
@@ -1074,7 +1088,7 @@ function rivalsDaily() {
 
 function companyDaily() {
   const ms = alive();
-  if (!ms.length) return;
+  if (!ms.length) { checkWipeout('desertion'); return; }
   const inTown = G.player.goal && G.player.goal.type === 'town' && U.dist(townById(G.player.goal.id), G.player) < 8;
   // food
   G.food -= ms.length;
@@ -1127,6 +1141,7 @@ function applyBattleOutcome(res) {
   if (p) {
     if (res.victory) {
       onFactionLoss(p.faction, true);
+      if (p.kind === 'preacher') preacherBeaten(p);
       if (p.kind === 'camp' || p.kind === 'den' || p.kind === 'pit') onLairCleared(p, 'player');
       if (p.kind === 'garrison') captureTown(townById(p.townId));
       if (p.faction === 'thehorde' && G.crisis) G.crisis.playerWins = (G.crisis.playerWins || 0) + 1;
@@ -1175,7 +1190,7 @@ function applyBattleOutcome(res) {
       addLog(`${r.name} bested ${G.company}. Their legend grows: now a ${rivalTitle(r).toLowerCase()}.`, 'battle', true);
     }
   }
-  if (!alive().length) G.over = true;
+  if (!alive().length) { G.over = true; G.overCause = 'battle'; }
 }
 
 /* ---------- Phase 5: faction campaigns ---------- */
