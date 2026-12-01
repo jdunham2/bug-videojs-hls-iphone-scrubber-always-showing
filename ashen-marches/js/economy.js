@@ -4,7 +4,7 @@
 
 const INDUSTRIES = {
   mill: { name: 'Watermill', cost: 450, prod: { grain: 3 }, desc: '+3 grain a day.' },
-  sawmill: { name: 'Sawmill', cost: 450, prod: { timber: 3 }, desc: '+3 timber a day.' },
+  sawmill: { name: 'Sawmill', cost: 450, prod: { timber: 2.5 }, desc: '+2.5 timber a day.' },
   smelter: { name: 'Smelter', cost: 650, prod: { iron: 2 }, cons: { timber: 1 }, desc: '+2 iron a day, burns 1 timber.' },
   brewery: { name: 'Brewery', cost: 400, prod: { ale: 2 }, cons: { grain: 1 }, desc: '+2 ale a day, uses 1 grain.' },
   saltpans: { name: 'Salt pans', cost: 500, prod: { salt: 3 }, coast: true, desc: '+3 salt a day. Coastal towns only.' },

@@ -277,9 +277,10 @@ function townDaily(t) {
   const raided = t.raidedUntil > G.day, sieged = !!t.siege;
   let short = 0;
   for (const g of GOOD_KEYS) {
-    let prod = ((k.prod[g] || 0) + industryProd(t, g)) * seasonProd(g) * pros * (raided ? 0.25 : 1) * (sieged ? 0.15 : 1);
+    let prod = ((k.prod[g] || 0) + industryProd(t, g)) * seasonProd(g) * pros * (raided ? 0.25 : 1) * (sieged ? 0.15 : 1) * (t.revolt ? 0.3 : 1);
     const cons = (k.cons[g] || 0) * (0.6 + t.prosperity / 250) + 0.15 + industryCons(t, g);
     t.stock[g] = U.clamp(t.stock[g] + prod - cons + U.rf(-0.6, 0.6), 0, 220);
+    if (t.stock[g] > 110) t.stock[g] -= (t.stock[g] - 110) * 0.12; // gluts rot, rust or get stolen
     if (t.stock[g] < 2 && (k.cons[g] || 0) > 0.7) short++;
   }
   // lords with coin ship in what their towns lack
@@ -633,6 +634,7 @@ function stepRaw(o, tx, ty, speed) {
 
 function movePlayer() {
   const P = G.player;
+  if (voyageTick()) return;
   if (P.tx == null) return;
   let tx = P.tx, ty = P.ty;
   if (P.goal && P.goal.type === 'party') {
@@ -765,6 +767,7 @@ function partyAI(p) {
     }
     case 'ship': { shipAI(p); return; }
     case 'preacher': { preacherAI(p); return; }
+    case 'dragon': { if (U.chance(0.3)) moveRandomNear(p, p.x, p.y, 60); return; }
   }
 }
 
@@ -848,8 +851,10 @@ function onLairCleared(p, by) {
 function checkPlayerEncounter() {
   const P = G.player;
   if (P.goal && P.goal.type === 'site' && G.keepSite && !G.keepSite.bought && U.dist(G.keepSite, P) < 8) { P.goal = null; P.tx = P.ty = null; G.running = false; return { site: true }; }
+  const cs = G.voyage || G.parties.some(q => q.corsair) ? corsairEncounter() : null; if (cs) return cs;
+  if (G.voyage) return null;
   for (const p of G.parties) {
-    if (p.kind === 'ship' || p.own) continue;
+    if (p.kind === 'ship' || p.own || p.corsair) continue;
     const d = U.dist(p, P);
     const goal = P.goal && P.goal.type === 'party' && P.goal.id === p.id;
     if (goal && d < 13) return { party: p, initiated: true };
@@ -906,6 +911,8 @@ function dailyTick() {
   economyDaily();
   spiesDaily();
   endgameDaily();
+  kingdomDaily();
+  worldEventsDaily();
   crisisDaily();
   checkContractsDaily();
 }
@@ -951,9 +958,9 @@ function factionDaily(f) {
     if (!F.dead) { F.dead = true; F.exileDay = G.day + U.ri(10, 18); addLog(`${FACTIONS[f].name} has lost its last holding. Its survivors scatter into the hills, swearing to return.`, 'war', true); }
     // a broken faction rallies an exiled host to retake its old seat
     if (G.day >= (F.exileDay || 0) && !partyById(F.warband)) {
-      const seat = G.towns.find(t => t.founder === f) || U.pick(G.towns);
+      const seat = G.towns.filter(t => t.founder === f && t.owner !== 'player').sort((a, b) => a.garrison - b.garrison)[0] || G.towns.find(t => t.founder === f) || U.pick(G.towns);
       const pt = randomLand(140);
-      const p = addParty({ kind: 'warband', faction: f, x: pt.x, y: pt.y, strength: U.ri(14, 20), target: { type: 'town', id: seat.id }, exile: true, name: `${FACTIONS[f].short} exiles` });
+      const p = addParty({ kind: 'warband', faction: f, x: pt.x, y: pt.y, strength: U.ri(18, 24), target: { type: 'town', id: seat.id }, exile: true, name: `${FACTIONS[f].short} exiles` });
       F.warband = p.id; F.exileDay = G.day + U.ri(22, 30);
       if (diplo(f, seat.owner) !== 'war' && MAJOR.includes(seat.owner)) setDiplo(f, seat.owner, 'war', 'to reclaim ' + seat.name);
       addLog(`An exiled ${FACTIONS[f].short} host has emerged ${regionName(pt)}, marching to retake ${seat.name}!`, 'war', true);
@@ -1104,7 +1111,7 @@ function companyDaily() {
     for (const id of G.stakes || []) { const t = townById(id); if (t && !hostile(t.owner, 'player') && !t.siege) income += Math.round(t.prosperity * 0.7); }
     if (income) { G.crowns += income; G.stats.earned += income; addLog(`Your workshop stakes paid ${income} crowns.`, 'trade'); }
     realmPayday();
-    const total = U.sum(ms, m => m.wage) + ((G.wagons || 1) - 1) * 6 + keepUpkeep();
+    const total = Math.round(U.sum(ms, m => m.wage) * (hasCouncil('steward') ? 0.9 : 1)) + (G.ship ? SHIP_UPKEEP : 0) + ((G.wagons || 1) - 1) * 6 + keepUpkeep();
     if (G.crowns >= total) { G.crowns -= total; addLog(`Paid ${total} crowns in wages.`, 'company'); }
     else {
       const paid = G.crowns; G.crowns = 0;

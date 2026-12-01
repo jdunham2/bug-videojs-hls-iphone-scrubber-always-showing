@@ -63,6 +63,14 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 - **Presentation**: four seasons (60 days each); winter snow whitens the 3D and 2D maps, slows travel, halves grain and turns battlefields to snow. A map legend toggles trade, war and faith layers; caravans and ships leave animated trails. A campaign summary with charts (crowns, renown, company size, who held the Marches) is in the Goals tab, epilogues and the game-over screen.
 - **Robustness**: tests.html adds the new battlefields, both quest chains in every branch, economy health checks (no permanently starving town, prices in range), camp, spies, escorts, preachers, seasons, the coalition, game over, and a 2D/3D render check. A latent hang when 11+ enemies deployed on a 10-row map is fixed.
 
+## Phase 8
+- **Faction health**: Blackmaw earns plunder from its victories and the Pale Flame tithes from wavering towns. A house down to its last town fights a last stand (walls, a garrison of 16, loyalist coin, and a loyalist host every few weeks to retake its old seats); exiled houses return stronger. No house went extinct in nine 300-day runs. tests.html fails if any house dies out in more than one of three runs.
+- **Player kingdom**: governor decrees per town (militia draft, festivals, tariffs); a royal council of veterans (marshal, steward, spymaster, chaplain) with realm-wide bonuses; a captain who gives +5 resolve when fighting, and succession when the captain dies (the company chooses an heir from the top candidates).
+- **Naval play**: buy a cog in any coastal town, sail the coast between harbours (about 15 map units an hour, no patrol searches), corsairs and pirates who board you at sea (deck battles: two ships, boarding planks, masts), hull damage and repairs, and contraband that sells for 40% more when landed by sea.
+- **Battle tools**: facing arcs (+10 to hit from behind, +5 from the side) with a facing marker under each unit and orange rear-arc tiles in your move range; a six-turn timeline with predicted next-round order; Undo for a plain move (not after free strikes or ambushes); a turn-by-turn replay from the aftermath screen.
+- **World events**: a red comet, a royal wedding that allies two houses, the Ashwyrm (a dragon that burns towns, breathes fire in battle and carries a 900-crown bounty), and a peasant revolt that spreads along the roads and can hand towns to other houses. Each comes with a choice for the company.
+- **Robustness and performance**: a 600-day soak test (daily tick under 40 ms on average, save under 400 KB, still valid) and a map frame-time check with every layer on; map layers cull off-screen caravans and routes before projecting them.
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
@@ -90,7 +98,10 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 | `endgame.js` | Treasury spending, usurper coalition, wipe-out ending, campaign history |
 | `camp.js` | Camp screen and the relationships web |
 | `intrigue.js` | Escort, preacher and vassal contracts; spies |
-| `world-view.js` | Seasons and snow, map layers and trails, campaign summary charts |
+| `world-view.js` | Seasons and snow, map layers and trails, campaign summary charts, battle replay |
+| `kingdom.js` | Governor decrees, royal council, captain and succession |
+| `naval.js` | Ships, voyages, corsairs and deck battles, smuggling by sea |
+| `worldevents.js` | Comet, royal wedding, the dragon, the spreading revolt |
 | `ui.js` | HUD, panels, town screens, sheets, aftermath |
 | `sprites.js` | Paper-doll figures (swappable helmet/armour/weapon/shield) |
 | `main.js` | Boot, save slots, migration, clock, battle aftermath, tutorial |

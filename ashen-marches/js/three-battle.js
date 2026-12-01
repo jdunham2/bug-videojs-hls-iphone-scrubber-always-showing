@@ -116,7 +116,7 @@ const BT3 = {
     // dark base under the tiles shows as grid lines
     const base = new THREE.Mesh(M3.box(B.w + 0.3, 0.12, B.h + 0.3), M3.mat('#2a2219'));
     base.position.set(cx, 0.06, cz); base.receiveShadow = true; W.add(base);
-    const TCOL = { ford: '#5a8a8c', bridge: '#8a6a42', house: '#7a6a50', snow: '#bcc5cb', ash: '#3d3833', cover: '#5f7d3b', rampart: '#9a9283', sand: '#cdb47e', rubble: '#7f786b', ruin: '#8b8476', grass: '#5f7d3b', road: '#9a8357', forest: '#4a6a32', hill: '#8f8d55', mud: '#5f4f36', rock: '#5f7d3b', water: '#3b6a87', wall: '#857d70', gate: '#6d5434' };
+    const TCOL = { deck: '#8a6a42', plank: '#6d5434', mast: '#8a6a42', ford: '#5a8a8c', bridge: '#8a6a42', house: '#7a6a50', snow: '#bcc5cb', ash: '#3d3833', cover: '#5f7d3b', rampart: '#9a9283', sand: '#cdb47e', rubble: '#7f786b', ruin: '#8b8476', grass: '#5f7d3b', road: '#9a8357', forest: '#4a6a32', hill: '#8f8d55', mud: '#5f4f36', rock: '#5f7d3b', water: '#3b6a87', wall: '#857d70', gate: '#6d5434' };
     for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
       const t = B.tiles[y][x], h = this.tileH(t);
       const TG = new THREE.Group(); W.add(TG); this.deco[x + ',' + y] = TG;
@@ -134,6 +134,9 @@ const BT3 = {
       if (t.t === 'ruin') { const hh = 0.5 + t.v * 0.7; const rw = M3.mesh(M3.box(0.9, hh, 0.5 + t.v * 0.4), M3.mat('#9a9283'), X, top + hh / 2, Z); rw.rotation.y = t.v * 0.5; rw.userData.tile = { x, y }; rw.receiveShadow = true; TG.add(rw); this.tileMeshes.push(rw); if (t.v > 0.5) TG.add(M3.mesh(M3.box(0.3, 0.2, 0.3), M3.mat('#8a8275'), X + 0.3, top + 0.1, Z + 0.3)); }
       if (t.t === 'rubble') for (let k = 0; k < 3; k++) TG.add(this.rock(X + (k - 1) * 0.28, top, Z + (t.v - 0.5) * 0.4 * (k % 2 ? 1 : -1), 0.12 + t.v * 0.06));
       if (t.t === 'sand' && t.v > 0.75) TG.add(M3.mesh(M3.cone(0.04, 0.18, 4), M3.mat('#8a9a50'), X, top + 0.09, Z, false));
+      if (t.t === 'deck' || t.t === 'mast') for (let k = 0; k < 3; k++) TG.add(M3.mesh(M3.box(0.96, 0.01, 0.02), M3.mat('#5a4228'), X, top + 0.005, Z - 0.32 + k * 0.32, false));
+      if (t.t === 'mast') { const mm = M3.mesh(M3.cyl(0.08, 0.1, 3.2, 6), M3.mat('#5b4632'), X, top + 1.6, Z); mm.castShadow = true; mm.userData.tile = { x, y }; TG.add(mm); this.tileMeshes.push(mm); const sail = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.5), M3.mat('#e8e2d6', { double: true })); sail.position.set(X, top + 2, Z); sail.rotation.y = Math.PI / 2; TG.add(sail); TG.add(M3.mesh(M3.box(0.04, 0.04, 1.8), M3.mat('#5b4632'), X, top + 2.8, Z)); }
+      if (t.t === 'plank') TG.add(M3.mesh(M3.box(0.98, 0.04, 0.5), M3.mat('#8a6a42'), X, top + 0.02, Z));
       if (t.t === 'ford') { for (let k = 0; k < 3; k++) TG.add(this.rock(X + (k - 1) * 0.3, top - 0.02, Z + (t.v - 0.5) * 0.5 * (k % 2 ? 1 : -1), 0.09)); const wm = new THREE.Mesh(M3.box(0.96, 0.02, 0.96), M3.mat('#6aa0c0', { basic: true, opacity: 0.45 })); wm.position.set(X, top + 0.03, Z); TG.add(wm); }
       if (t.t === 'bridge') { for (const dz of [-0.44, 0.44]) TG.add(M3.mesh(M3.box(0.98, 0.16, 0.06), M3.mat('#5a3d22'), X, top + 0.1, Z + dz)); for (let k = 0; k < 4; k++) TG.add(M3.mesh(M3.box(0.04, 0.02, 0.84), M3.mat('#4a3220'), X - 0.36 + k * 0.24, top + 0.01, Z, false)); }
       if (t.t === 'house') { const hh = 0.55 + t.v * 0.25; const hw = M3.mesh(M3.box(0.82, hh, 0.72), M3.mat('#c2ab84'), X, top + hh / 2, Z); hw.userData.tile = { x, y }; hw.castShadow = hw.receiveShadow = true; TG.add(hw); this.tileMeshes.push(hw); const roof = M3.mesh(M3.cone(0.68, 0.5, 4), M3.mat('#9a3b2a'), X, top + hh + 0.25, Z); roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, 0.9); TG.add(roof); TG.add(M3.mesh(M3.box(0.04, 0.3, 0.2), M3.mat('#3a2a1a'), X + 0.42, top + 0.15, Z, false)); }
@@ -402,7 +405,8 @@ const BT3 = {
     if (B.phase === 'D') {
       for (let y = 0; y < B.h; y++) for (let x = B.deployMin || 0; x <= B.deployMax; x++) if (passable(x, y)) ov.push({ x, y, c: '#3fe6c2', a: 0.4 });
     } else if (sel && B.phase === 'P' && !B.busy && !sel.moved && B.reach) {
-      for (const [, n] of B.reach) if (!n.blocked && !(n.x === sel.x && n.y === sel.y)) ov.push({ x: n.x, y: n.y, c: adjFoes(sel, n.x, n.y).length ? '#ffd24a' : '#3fe6c2', a: 0.5 });
+      const rear = rearSet(sel);
+      for (const [, n] of B.reach) if (!n.blocked && !(n.x === sel.x && n.y === sel.y)) ov.push({ x: n.x, y: n.y, c: rear.has(n.x + ',' + n.y) ? '#ff7a2a' : adjFoes(sel, n.x, n.y).length ? '#ffd24a' : '#3fe6c2', a: rear.has(n.x + ',' + n.y) ? 0.65 : 0.5 });
       const h = B.hover;
       if (h) { const n = B.reach.get(h.x + ',' + h.y); if (n && !n.blocked) for (const p of pathTo(B.reach, h.x, h.y)) ov.push({ x: p.x, y: p.y, c: '#ffffff', a: 0.6 }); }
     }

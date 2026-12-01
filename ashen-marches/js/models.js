@@ -34,6 +34,7 @@ const M3 = {
     if (d.mounted) return this.rider(d);
     const g = new THREE.Group();
     if (d.kind === 'wolf') { this.wolf(g, d); g.userData.kind = 'wolf'; return g; }
+    if (d.kind === 'dragon') { this.dragon(g); g.userData.kind = 'wolf'; return g; }
     if (d.kind === 'ram') { this.ram(g); g.userData.kind = 'wolf'; return g; }
     if (d.kind === 'wagon') { this.wagon(g); g.userData.kind = 'wolf'; return g; }
     const orc = d.kind === 'orc';
@@ -181,6 +182,18 @@ const M3 = {
     }
   },
 
+  dragon(g) {
+    const sk = this.mat('#3a312c'), dk = this.mat('#241e1b'), wing = this.mat('#4a3f38', { double: true });
+    const b = new THREE.Group(); g.add(b); g.userData.body = b;
+    b.add(this.mesh(this.box(0.9, 0.36, 0.42), sk, 0, 0.52, 0));
+    for (const [x, z] of [[0.28, 0.16], [0.28, -0.16], [-0.28, 0.16], [-0.28, -0.16]]) b.add(this.mesh(this.box(0.12, 0.36, 0.12), dk, x, 0.2, z));
+    const neck = this.mesh(this.box(0.4, 0.16, 0.16), sk, 0.55, 0.78, 0); neck.rotation.z = 0.8; b.add(neck);
+    b.add(this.mesh(this.box(0.3, 0.16, 0.2), sk, 0.78, 0.98, 0));
+    for (const z of [0.07, -0.07]) { b.add(this.mesh(this.box(0.03, 0.03, 0.03), this.mat('#ff8a3a', { basic: true }), 0.9, 1.02, z, false)); const h = this.mesh(this.cone(0.03, 0.16, 4), dk, 0.68, 1.12, z); h.rotation.z = 0.9; b.add(h); }
+    const tail = this.mesh(this.cyl(0.03, 0.12, 0.8, 5), sk, -0.75, 0.48, 0); tail.rotation.z = 1.2; b.add(tail);
+    for (const s of [1, -1]) { const w = new THREE.Mesh(this.geo('dwing', () => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(-0.5, 0.9); sh.lineTo(-0.2, 0.6); sh.lineTo(-0.6, 0.5); sh.lineTo(-0.1, 0.1); return new THREE.ShapeGeometry(sh); }), wing); w.position.set(0.05, 0.68, 0.18 * s); w.rotation.x = s * -1.1; b.add(w); }
+    g.scale.setScalar(1.25);
+  },
   wolf(g, d) {
     const fur = this.mat(d.skin || '#6d6a66'), dk = this.mat(shade(d.skin || '#6d6a66', -30));
     const b = new THREE.Group(); g.add(b); g.userData.body = b;

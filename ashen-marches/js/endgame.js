@@ -102,7 +102,37 @@ function ruinLines() {
   return lines;
 }
 
+/* ---------- comebacks ---------- */
+/* A house down to one town fights like a cornered wolf: its last bastion gets walls and a
+   strong garrison, coin flows in from loyalists, and it raises a host to retake its old seats. */
+function comebackDaily() {
+  for (const f of MAJOR) {
+    const F = G.factions[f], towns = G.towns.filter(t => t.owner === f);
+    // the Pale Flame is fed by tithes from wavering towns
+    if (f === 'paleflame' && G.fmech) F.treasury += U.sum(G.towns, t => faithOf(t) >= 20 ? 3 : 0);
+    if (towns.length !== 1) { F.lastStand = false; continue; }
+    const t = towns[0];
+    if (!F.lastStand) { F.lastStand = true; F.nextRally = G.day + 6; addLog(`${FACTIONS[f].name} is down to its last bastion at ${t.name}. Loyalists flock to its banner.`, 'war', true); }
+    ensureRealm(t); t.builds.walls = true;
+    if (!t.siege && t.garrison < 16) t.garrison++;
+    F.treasury += 30;
+    if (G.day >= (F.nextRally || 0) && !t.siege && !partyById(F.rally)) {
+      const lost = G.towns.filter(o => o.founder === f && o.owner !== f && hostileOk(f, o.owner)).sort((a, b) => U.dist(a, t) - U.dist(b, t));
+      const tgt = lost[0] || pickWarTarget(f, t);
+      if (tgt) {
+        if (MAJOR.includes(tgt.owner) && diplo(f, tgt.owner) !== 'war') setDiplo(f, tgt.owner, 'war', `to take back ${tgt.name}`);
+        const p = addParty({ kind: 'warband', faction: f, x: t.x, y: t.y, strength: U.ri(16, 21), target: { type: 'town', id: tgt.id }, rally: true, name: `${FACTIONS[f].short} loyalist host` });
+        F.rally = p.id;
+        addLog(`From ${t.name}, ${FACTIONS[f].name} sends a loyalist host to retake ${tgt.name}.`, 'war', true);
+      }
+      F.nextRally = G.day + U.ri(16, 22);
+    }
+  }
+}
+const hostileOk = (f, o) => o !== 'player' || hostile('player', f) || (G.rep[f] || 0) < 0;
+
 function endgameDaily() {
+  comebackDaily();
   spendTreasuries();
   coalitionDaily();
   historyDaily();

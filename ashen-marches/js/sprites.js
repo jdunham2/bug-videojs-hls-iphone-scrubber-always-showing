@@ -32,6 +32,7 @@ function drawFigure(ctx, x, y, s, d, opt) {
     ctx.beginPath(); ctx.ellipse(0, 17, 14, 4.5, 0, 0, Math.PI * 2); ctx.fill();
   }
   if (d.kind === 'wolf') { drawWolf(ctx, d); ctx.restore(); return; }
+  if (d.kind === 'dragon') { ctx.scale(1.5, 1.5); drawDragon(ctx); ctx.restore(); return; }
   if (d.kind === 'ram' || d.kind === 'wagon') {
     ctx.fillStyle = '#6d4c2c'; rr(ctx, -16, 2, 32, 9, 2);
     ctx.fillStyle = d.kind === 'ram' ? '#7a6448' : '#e8dcc0'; ctx.beginPath(); ctx.moveTo(-15, 2); ctx.quadraticCurveTo(0, -16, 15, 2); ctx.fill();

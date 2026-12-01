@@ -104,7 +104,7 @@ const sellsContra = t => t.owner === 'redtide';
 function contraSellPrice(t) {
   if (sellsContra(t)) return 0;
   const base = t.owner === 'paleflame' ? 195 : t.kind === 'city' ? 160 : 125;
-  return Math.round(base * (0.8 + t.prosperity / 250));
+  return Math.round(base * (0.8 + t.prosperity / 250) * (typeof landedBySea === 'function' && landedBySea(t) ? 1.4 : 1));
 }
 const contraBuyPrice = t => Math.round(CONTRA.buy * (1.15 - t.prosperity / 400));
 

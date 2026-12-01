@@ -46,6 +46,9 @@ function intrigueOffers(t, f, offers) {
     if (!pr && wavering.length && U.chance(0.6)) pr = spawnPreacher(t);
     if (pr) offers.push({ type: 'bounty', targetId: pr.id, preacher: true, title: `Silence ${pr.name.split(' and')[0]}`, desc: `A Pale Flame preacher is turning ${wavering.length ? wavering.map(o => o.name).join(' and ') : 'the villages'} against ${FACTIONS[f].short}. Scatter the faithful ${regionName(pr)} and faith in the Order will wane. The Pale Flame will not thank you.`, reward: Math.round(180 + U.sum(wavering, o => faithOf(o)) * 2), weight: 3 });
   }
+  // the dragon
+  const dr = G.parties.find(p => p.kind === 'dragon' && !taken(p.id));
+  if (dr) offers.push({ type: 'bounty', targetId: dr.id, title: 'Slay the Ashwyrm', desc: `Every town in the Marches has emptied its coffers for this: kill the dragon last seen ${regionName(dr)}. It breathes fire and shrugs off arrows. Bring everyone.`, reward: 900, days: 30, weight: 5 });
   // vassal hosts and hired companies of your issuer's enemies
   for (const p of G.parties) {
     if (!(p.vassal || p.hired) || taken(p.id) || p.faction === f || diplo(f, p.faction) !== 'war' || U.dist(p, t) > 700) continue;
@@ -81,12 +84,14 @@ const escortedNearPlayer = p => p.escort && U.dist(p, G.player) < 70;
 
 /* ---------- spies ---------- */
 const SPY_COST = 150, SPY_DAYS = 40;
+const spyCost = () => hasCouncil('spymaster') ? SPY_COST / 2 : SPY_COST;
 const spyIn = t => (G.spies || []).find(s => s.townId === t.id && s.until > G.day);
 function placeSpy(t) {
   if (spyIn(t)) return 'You already have someone in ' + t.name + '.';
-  if (G.crowns < SPY_COST) return 'A spy costs ' + SPY_COST + ' crowns.';
-  if ((G.spies || []).filter(s => s.until > G.day).length >= 4) return 'Your spymaster can run four agents at most.';
-  G.crowns -= SPY_COST;
+  const cost = spyCost(), cap = hasCouncil('spymaster') ? 6 : 4;
+  if (G.crowns < cost) return 'A spy costs ' + cost + ' crowns.';
+  if ((G.spies || []).filter(s => s.until > G.day).length >= cap) return `You can run ${cap} agents at most.`;
+  G.crowns -= cost;
   G.spies = (G.spies || []).filter(s => s.until > G.day).concat({ townId: t.id, until: G.day + SPY_DAYS, name: U.pick(['the tanner\'s widow', 'a one-eyed ostler', 'the bishop\'s clerk', 'a laundress', 'a drunk scribe', 'the gatekeeper\'s nephew']) });
   addLog(`You leave an agent in ${t.name}. Reports will reach you for ${SPY_DAYS} days.`, 'company');
   return null;
@@ -113,5 +118,5 @@ function spyReports() {
 }
 function spyBox(t) {
   const s = spyIn(t);
-  return `<div class="pbox"><b>Leave an agent</b><p class="dim sm">${s ? `${U.esc(s.name)} reports from here for ${s.until - G.day} more days. Their reports are in the World tab.` : `For ${SPY_COST} crowns someone here will send word for ${SPY_DAYS} days: the garrison, prices, the notice board, and any hostile bands nearby (marked on your map). Agents in enemy towns may be caught.`}</p>${s ? '' : `<button class="btn tiny" id="tSpy" ${G.crowns >= SPY_COST ? '' : 'disabled'}>Place an agent (${SPY_COST})</button>`}</div>`;
+  return `<div class="pbox"><b>Leave an agent</b><p class="dim sm">${s ? `${U.esc(s.name)} reports from here for ${s.until - G.day} more days. Their reports are in the World tab.` : `For ${SPY_COST} crowns someone here will send word for ${SPY_DAYS} days: the garrison, prices, the notice board, and any hostile bands nearby (marked on your map). Agents in enemy towns may be caught.`}</p>${s ? '' : `<button class="btn tiny" id="tSpy" ${G.crowns >= spyCost() ? '' : 'disabled'}>Place an agent (${spyCost()})</button>`}</div>`;
 }

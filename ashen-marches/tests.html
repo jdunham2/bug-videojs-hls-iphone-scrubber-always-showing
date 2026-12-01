@@ -136,9 +136,11 @@ async function simRun(type, days) {
   assert(!v.fatal && v.fixes.length === 0, 'the world fails its own save validation: ' + (v.fatal || v.fixes.join(', ')));
   if (type === 'horde' && days >= 200) assert(G.crisis && (G.crisis.active || G.crisis.ended), 'the Horde never came');
   const owners = {}; for (const t of G.towns) owners[t.owner] = (owners[t.owner] || 0) + 1;
+  for (const f of w.MAJOR) if (!owners[f]) extinct[f] = (extinct[f] || 0) + 1;
   return `${Object.keys(starving).length ? 'short of goods sometimes: ' + Object.keys(starving).length + ' towns · ' : 'no shortages · '}day ${G.day}, ${G.parties.length} parties · towns ${Object.entries(owners).map(([k, n]) => k + ' ' + n).join(', ')} · ${Object.entries(counts).map(([k, n]) => k + ' ' + n).join(', ')} · save ${Math.round(JSON.stringify(G).length / 1024)} KB`;
 }
 
+let extinct = {};
 async function battleRun(s) {
   const w = W, G = w.G;
   w.UI.closeAll(); G.alert = null;
@@ -266,6 +268,130 @@ async function companyTests(g) {
     return 'game over screen and campaign summary with charts';
   });
 }
+async function phase8Tests(g) {
+  const w = W;
+  w.UI.closeAll(); w.Game.begin('Kingdom Company', 3, 'standard', false); w.UI.closeAll();
+  const G = w.G; G.crowns = 50000; G.food = 5000; G.renown = 600;
+  for (let i = 0; i < 4; i++) G.roster.push(w.makeMerc('sellsword', 4));
+  await test(g, 'Governor policies change taxes and loyalty', () => {
+    w.buyKeep(); for (const k in w.KEEP_UPGRADES) w.buildKeepUpgrade(k); w.raiseBanner();
+    const t = G.towns.find(o => o.kind === 'city' && o.owner !== 'player'); w.captureTown(t); w.ensureRealm(t);
+    const base = w.townTaxes(t); w.setPolicy(t, 'tariffs'); const tar = w.townTaxes(t);
+    w.setPolicy(t, 'festival'); const fest = w.townLoyaltyDrift(t); w.setPolicy(t, 'none'); const none = w.townLoyaltyDrift(t);
+    assert(tar > base && fest > none, `tariffs ${base}->${tar}, festival drift ${none.toFixed(2)}->${fest.toFixed(2)}`);
+    return `tariffs: taxes ${base} → ${tar}; festivals: loyalty ${none.toFixed(1)} → ${fest.toFixed(1)}/day`;
+  });
+  await test(g, 'Royal council seats veterans and grants bonuses', () => {
+    const vets = w.alive().filter(w.councilEligible); assert(vets.length >= 2, 'no veterans');
+    const t = w.myTowns()[0], before = w.townTaxes(t);
+    w.setCouncil('steward', vets[0]); w.setCouncil('spymaster', vets[1]);
+    assert(w.townTaxes(t) > before, 'steward added no taxes'); assert(w.spyCost() < w.SPY_COST, 'spymaster did not cut spy costs');
+    w.Council.open(); assert(w.document.querySelectorAll('[data-cn]').length > 4, 'council screen empty'); w.UI.closeAll();
+    return `steward ${vets[0].name}, spymaster ${vets[1].name}`;
+  });
+  await test(g, 'When the captain falls, an heir takes command', () => {
+    w.ensureCaptain(); const cap = w.captainOf(); assert(cap, 'no captain');
+    cap.alive = false; G.alert = null; w.checkSuccession();
+    const next = w.captainOf(); assert(next && next !== cap, 'nobody took command');
+    if (G.alert && G.alert.type === 'succession') { w.crown(w.mercById(G.alert.ids[0]), G.alert.old); G.alert = null; }
+    cap.alive = true;
+    return `${cap.name} fell; ${w.captainOf().name} leads`;
+  });
+  await test(g, 'Buy a ship, sail between harbours, and fight corsairs on deck', async () => {
+    const hs = w.harbours(); assert(hs.length >= 2, 'fewer than two harbours');
+    const from = hs.find(t => !w.hostile(t.owner, 'player')), to = hs.find(t => t !== from && !w.hostile(t.owner, 'player'));
+    assert(from && to, 'no friendly harbours');
+    G.player.x = from.x; G.player.y = from.y;
+    assert(!w.buyShip(from), 'could not buy a ship');
+    assert(!w.setSail(from, to), 'could not sail');
+    let hours = 0; while (G.voyage && hours < 24 * 30) { w.voyageTick(); for (const p of G.parties.slice()) if (p.corsair) w.removeParty(p); hours++; }
+    assert(!G.voyage && w.U.dist(G.player, to) < 10, 'never arrived');
+    assert(w.landedBySea(to), 'arrival by sea not recorded');
+    // a boarding fight
+    const c = w.addParty({ kind: 'raiders', faction: 'bandits', corsair: true, x: G.player.x + 2, y: G.player.y, strength: 5, speed: 0, bornH: 0 });
+    const done = w.Game.fight(c, false);
+    await new Promise(r => setTimeout(r, 400));
+    const B = w.Battle.B; assert(B.terrain === 'deck', 'not a deck battle: ' + B.terrain);
+    assert(B.tiles.flat().some(t => t.t === 'plank') && B.tiles.flat().some(t => t.t === 'mast'), 'no planks or masts');
+    w.document.getElementById('btEnd').click(); await new Promise(r => setTimeout(r, 200)); w.toggleAuto();
+    const t0 = Date.now(); while (!B.over) { if (Date.now() - t0 > 180000) throw new Error('deck battle never ended'); await new Promise(r => setTimeout(r, 100)); }
+    w.document.getElementById('btContinue') && w.document.getElementById('btContinue').click(); await new Promise(r => setTimeout(r, 200));
+    const ok = w.document.getElementById('amOk'); if (ok && !ok.disabled) ok.click(); await done.catch(() => {}); w.UI.closeAll();
+    return `${from.name} → ${to.name} in ${Math.round(hours / 24)} days; deck battle ${!w.live('E').length ? 'won' : 'lost'} in ${B.round} rounds, hull ${G.ship ? G.ship.hull : 0}%`;
+  });
+  await test(g, 'Facing, undo and the battle replay', async () => {
+    const q = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 5, y: G.player.y, strength: 5 });
+    G.voyage = null; const done = w.Game.fight(q, true, { terrain: 'plains', noAmbush: true });
+    await new Promise(r => setTimeout(r, 400));
+    const B = w.Battle.B, e = w.live('E')[0];
+    e.ang = 0; assert(w.facingArc(e, { x: e.x - 1, y: e.y }) === 'rear' && w.facingArc(e, { x: e.x + 1, y: e.y }) === 'front' && w.facingArc(e, { x: e.x, y: e.y + 1 }) === 'side', 'facing arcs wrong');
+    w.document.getElementById('btEnd').click(); await new Promise(r => setTimeout(r, 300));
+    let t0 = Date.now(); while (!(B.phase === 'P' && !B.busy) && !B.over) { if (Date.now() - t0 > 30000) break; await new Promise(r => setTimeout(r, 50)); }
+    let undone = 'no player turn came up';
+    if (B.phase === 'P' && !B.over) {
+      const u = B.active, n = [...B.reach.values()].find(n => !n.blocked && (n.x !== u.x || n.y !== u.y) && w.adjFoes(u, n.x, n.y).length) || [...B.reach.values()].find(n => !n.blocked && (n.x !== u.x || n.y !== u.y));
+      if (n) { const x0 = u.x, y0 = u.y; await w.playerClick(n.x, n.y); if (B.undo) { assert(w.undoMove(), 'undo refused'); assert(u.x === x0 && u.y === y0 && !u.moved, 'undo did not restore the soldier'); undone = 'move undone'; } else undone = 'move ended the turn (no undo offered)'; }
+    }
+    w.toggleAuto(); t0 = Date.now(); while (!B.over) { if (Date.now() - t0 > 180000) throw new Error('battle never ended'); await new Promise(r => setTimeout(r, 100)); }
+    w.document.getElementById('btContinue') && w.document.getElementById('btContinue').click(); await new Promise(r => setTimeout(r, 300));
+    const rb = w.document.getElementById('amReplay'); assert(rb, 'no replay button'); rb.click(); await new Promise(r => setTimeout(r, 300));
+    assert(w.document.getElementById('rpCv') && w.Replay.rep.replay.length > 3, 'replay empty');
+    w.document.getElementById('rpNext').click(); w.document.getElementById('rpOk').click();
+    const ok = w.document.getElementById('amOk'); if (ok && !ok.disabled) ok.click(); await done.catch(() => {}); w.UI.closeAll();
+    return `arcs ok · ${undone} · replay of ${w.Replay.rep.replay.length} turns`;
+  });
+  for (const key of ['comet', 'wedding', 'dragon', 'revolt']) await test(g, `World event: ${key}`, () => {
+    G.wevent = null; G.alert = null;
+    const E = w.startWorldEvent(key); assert(E, 'did not start');
+    const card = w.WORLD_EVENTS[key].card(E); assert(card.choices.length >= 2, 'no choices');
+    card.text(); for (const ch of card.choices) { (typeof ch.label === 'function' ? ch.label() : ch.label); }
+    card.choices[card.choices.length - 1].ok();
+    for (let d = 0; d < 5; d++) w.worldEventsDaily();
+    let extra = '';
+    if (key === 'dragon') { const p = w.partyById(E.partyId); assert(p, 'no dragon on the map'); const u = w.dragonUnit(); assert(u.mhp >= 300 && u.doll.kind === 'dragon', 'weak dragon'); extra = ` · dragon ${w.regionName(p)}`; }
+    if (key === 'revolt') extra = ` · in revolt: ${G.towns.filter(t => t.revolt).map(t => t.name).join(', ') || 'burnt out'}`;
+    E.until = G.day; w.worldEventsDaily(); G.alert = null;
+    return w.WORLD_EVENTS[key].name + extra;
+  });
+  await test(g, 'Fighting the dragon', async () => {
+    G.wevent = null; const E = w.startWorldEvent('dragon'); G.alert = null;
+    const p = w.partyById(E.partyId); G.player.x = p.x - 4; G.player.y = p.y;
+    for (const m of G.roster) if (m.alive) { m.hp = w.mstat(m, 'mhp'); m.injuries = []; }
+    const done = w.Game.fight(p, true, { terrain: 'plains' });
+    await new Promise(r => setTimeout(r, 400));
+    const B = w.Battle.B; assert(B.units.some(u => u.dragon), 'no dragon on the field');
+    w.document.getElementById('btEnd').click(); await new Promise(r => setTimeout(r, 200)); w.toggleAuto();
+    const t0 = Date.now(); while (!B.over) { if (Date.now() - t0 > 240000) throw new Error('dragon fight never ended'); await new Promise(r => setTimeout(r, 100)); }
+    const breathed = B.log.some(l => /breathes fire/.test(l)) || B.tiles.flat().some(t => t.fire || t.t === 'ash');
+    w.document.getElementById('btContinue') && w.document.getElementById('btContinue').click(); await new Promise(r => setTimeout(r, 300));
+    for (const sel of ['[data-pr=spare]', '[data-hang]']) { const b = w.document.querySelector(sel); if (b) b.click(); }
+    const ok = w.document.getElementById('amOk'); if (ok && !ok.disabled) ok.click(); await done.catch(() => {}); w.UI.closeAll();
+    if (G.over) { G.over = false; G.overShown = false; for (const m of G.roster) m.alive = true; }
+    return `${!w.live('E').length ? 'the dragon died' : 'the dragon won'} in ${B.round} rounds${breathed ? ', with fire breath' : ''}`;
+  });
+}
+async function soakTest(g) {
+  const w = W;
+  await test(g, '600 days: daily-tick time and save size within budget', async () => {
+    w.UI.closeAll(); w.Game.begin('Soak Company', 3, 'standard', false); w.UI.closeAll();
+    const G = w.G; G.food = 1e6; G.crowns = 1e6;
+    let worst = 0; const t0 = performance.now();
+    for (let d = 0; d < 600; d++) { const a = performance.now(); for (let h = 0; h < 24; h++) { w.tickHour(); if (G.alert && G.alert.type !== 'ending') G.alert = null; } worst = Math.max(worst, performance.now() - a); if (d % 25 === 0) await tick(); }
+    const avg = (performance.now() - t0) / 600, kb = JSON.stringify(G).length / 1024;
+    assert(avg < 40, `days take ${avg.toFixed(1)} ms on average (budget 40)`);
+    assert(kb < 400, `save is ${Math.round(kb)} KB (budget 400)`);
+    const v = w.validateSave(JSON.parse(JSON.stringify(G))); assert(!v.fatal && !v.fixes.length, 'day-600 save fails validation');
+    return `avg ${avg.toFixed(1)} ms/day (worst ${worst.toFixed(0)}), save ${Math.round(kb)} KB, ${G.parties.length} parties`;
+  });
+  await test(g, 'Map frame time within budget, with every layer on', async () => {
+    const w2 = W; w2.MapLayers.on = { trade: true, war: true, faith: true };
+    const frames = []; for (let i = 0; i < 40; i++) { const a = performance.now(); w2.OW.draw(); w2.MapLayers.draw(performance.now()); frames.push(performance.now() - a); if (i % 10 === 0) await tick(); }
+    frames.sort((a, b) => a - b); const med = frames[20], p90 = frames[36];
+    w2.MapLayers.on = { trade: false, war: false, faith: false };
+    assert(med < 120, `median frame ${med.toFixed(1)} ms (budget 120 in software rendering)`);
+    return `median ${med.toFixed(1)} ms, 90th percentile ${p90.toFixed(1)} ms, ${w2.MapLayers.stat.proj} projections, ${w2.MapLayers.stat.skipped} culled off-screen`;
+  });
+}
 async function renderTests(g) {
   const prefsKey = 'ashen-prefs', ls = window.localStorage, old = ls.getItem(prefsKey), wasOpen = $('frameBox').open;
   $('frameBox').open = true; // canvases need a size to draw
@@ -355,7 +481,13 @@ async function runAll() {
   await loadGame();
   const days = +$('days').value;
   const gs = group(`World simulations (${days} days each)`);
+  extinct = {};
   for (const type of ['none', 'plague', 'horde']) await test(gs, `Crisis: ${type}`, () => simRun(type, days));
+  await test(gs, 'Faction health: no house extinct in more than one of the three runs', () => {
+    const bad = Object.entries(extinct).filter(([, n]) => n > 1);
+    assert(!bad.length, bad.map(([f, n]) => `${f} died out in ${n} of 3 runs`).join(', '));
+    return Object.keys(extinct).length ? 'went extinct once: ' + Object.keys(extinct).join(', ') : 'all five houses alive in every run';
+  });
   const gb = group('Battles, played on Auto');
   W.UI.closeAll(); W.Game.begin('Battle Company', 3, 'standard', false); W.UI.closeAll();
   const setups = [
@@ -381,6 +513,10 @@ async function runAll() {
   for (const type of ['oath', 'drowned']) for (const branch of [0, 1]) await test(gq, `${type === 'oath' ? 'Broken oath' : 'The drowned map'}, choice ${branch + 1}`, () => questRun(type, branch));
   const gc = group('Company, intrigue and endgame');
   await companyTests(gc);
+  const gk = group('Kingdom, navy, battle tools and world events');
+  await phase8Tests(gk);
+  const gsoak = group('Soak test (600 days)');
+  await soakTest(gsoak);
   const gv = group('Saves and recovery');
   await saveTests(gv);
   const gr = group('Rendering');

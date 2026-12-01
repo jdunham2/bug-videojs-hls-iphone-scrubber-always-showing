@@ -110,6 +110,7 @@ const UI = {
     el.querySelectorAll('[data-merc]').forEach(b => b.onclick = () => this.open(c => this.mercSheet(c, mercById(+b.dataset.merc))));
     const mc = el.querySelector('#cMakeCamp'); if (mc) mc.onclick = () => Camp.open();
     const cb = el.querySelector('#cBonds'); if (cb) cb.onclick = () => Relations.open();
+    const cc = el.querySelector('#cCouncil'); if (cc) cc.onclick = () => Council.open();
     el.querySelectorAll('[data-gopt]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.gopt.split(',').map(Number); G.player.goal = { type: 'point' }; G.player.tx = x; G.player.ty = y; G.running = true; OW3.cam.follow = true; this.hud(); });
     el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
       const [type, id] = b.dataset.goto.split(':'); const P = G.player;
@@ -127,11 +128,11 @@ const UI = {
     for (const m of ms) {
       const mhp = mstat(m, 'mhp');
       h += `<button class="mrow" data-merc="${m.id}">${portraitImg(mercDoll(m), 44)}
-        <span class="mmain"><b>${U.esc(m.name)}</b>${m.perkPts ? '<em class="badge">Perk</em>' : ''}${m.reserve ? '<em class="badge" style="background:#6a6458">Reserve</em>' : ''}<span class="dim">L${m.level} ${BACKGROUNDS[m.bg].name}${m.injuries.length ? ' · <span class="neg">' + U.esc(m.injuries[0].name) + '</span>' : ''}</span>
+        <span class="mmain"><b>${U.esc(m.name)}</b>${captainOf() === m ? '<em class="badge" style="background:#d9a83a;color:#1b140e">Captain</em>' : ''}${Object.keys(COUNCIL).filter(k => councilOf(k) === m).map(k => `<em class="badge" style="background:#5a6f8a">${COUNCIL[k].name}</em>`).join('')}${m.perkPts ? '<em class="badge">Perk</em>' : ''}${m.reserve ? '<em class="badge" style="background:#6a6458">Reserve</em>' : ''}<span class="dim">L${m.level} ${BACKGROUNDS[m.bg].name}${m.injuries.length ? ' · <span class="neg">' + U.esc(m.injuries[0].name) + '</span>' : ''}</span>
         <span class="mbars">${bar(m.hp, mhp, 'hp')}<span class="dim sm">${moodWord(m.mood)}</span></span></span></button>`;
     }
     h += '</div>';
-    h += `<div class="row wrap" style="gap:6px;margin:8px 0"><button class="btn tiny" id="cMakeCamp" ${canCamp() ? '' : 'disabled'} title="${G.campDay === G.day ? 'Already camped today' : 'Halt for the night: watch, train, cook, tend wounds'}">Make camp</button><button class="btn tiny" id="cBonds">Relationships</button>${watchActive() ? '<span class="sm pos">Sentries posted</span>' : ''}</div>`;
+    h += `<div class="row wrap" style="gap:6px;margin:8px 0"><button class="btn tiny" id="cMakeCamp" ${canCamp() ? '' : 'disabled'} title="${G.campDay === G.day ? 'Already camped today' : 'Halt for the night: watch, train, cook, tend wounds'}">Make camp</button><button class="btn tiny" id="cBonds">Relationships</button><button class="btn tiny" id="cCouncil">${G.indep ? 'Captain and council' : 'Captain'}</button>${watchActive() ? '<span class="sm pos">Sentries posted</span>' : ''}</div>`;
     const cargo = GOOD_KEYS.filter(g => G.cargo[g] > 0).map(g => `${G.cargo[g]} ${GOODS[g].name}`).join(', ');
     h += `<div class="pbox"><div class="kv"><span>Cargo</span><b>${cargoUsed()}/${cargoCap()}</b></div><div class="dim sm">${cargo || 'Empty wagon'}</div>
       <div class="kv"><span>Stash</span><b>${G.stash.length} items</b></div><div class="dim sm">${G.stash.map(i => itemName(i)).join(', ') || 'Nothing spare'}</div></div>`;
@@ -178,6 +179,7 @@ const UI = {
         : `<div class="warnbox"><b>The Grey Plague</b> · ${G.towns.filter(t => t.plague).length} towns infected, ${G.parties.filter(p => p.kind === 'pit').length} plague pits remain. Burn the pits and the sickness fades.</div>`;
     } else if (G.crisis && !G.crisis.active) h += `<div class="okbox">The ${G.crisis.type === 'horde' ? 'Ashen Horde' : 'Grey Plague'} was overcome on day ${G.crisis.ended}.</div>`;
     else if (G.day >= CRISIS_DAY - 10) h += '<div class="warnbox">Something terrible is coming. The rumours grow every day.</div>';
+    h += worldEventBox();
     h += coalitionBox();
     h += spyReports();
     if (G.indep || keepTown()) {
@@ -377,6 +379,8 @@ const UI = {
   /* Alerts raised by the simulation: sieges, revolts, peace offers, quest scenes. */
   showAlert(a) {
     if (a.type === 'ending') { Sfx.play('win'); this.showEpilogue(a.key, true); return; }
+    if (a.type === 'succession') { Council.succession(a); return; }
+    if (a.type === 'wevent') { showWorldEvent(); return; }
     if (a.type === 'coalition') {
       const C = G.coalition; if (!C) return;
       this.open(c => { c.innerHTML = `<h2>A coalition rises against you</h2><p>${C.members.map(f => U.esc(FACTIONS[f].name)).join(', ')} have sworn to break ${U.esc(G.company)}. You hold too much of the Marches for their liking.</p><p class="dim sm">Their hosts will march on your towns every two weeks or so for the next ${C.until - G.day} days. Hold out, or lose enough towns that they feel safe again (${COALITION_AT - 3} or fewer), and the coalition will dissolve.</p><div class="row end"><button class="btn primary" id="coOk">To arms</button></div>`; e$('coOk').onclick = () => this.closeAll(); });
@@ -511,6 +515,7 @@ const UI = {
     h += `<div class="pbox"><b>Castellan</b><p class="dim sm">A mercenary who stays behind to hold the town. Loyal and pious castellans calm the people, greedy ones skim more tax, brave ones keep a bigger garrison, bloodthirsty ones crush revolts and are hated for it. They leave the fighting line while they serve.</p>
       <div class="acts">${cands.map(m => `<button class="btn tiny${c === m ? ' on' : ''}" data-cast="${m.id}">${U.esc(m.name)} <span class="dim">L${m.level} ${m.traits.map(x => TRAITS[x].name).join('/')}</span></button>`).join('')}${c ? '<button class="btn tiny ghost" data-cast="0">Recall</button>' : ''}</div></div>`;
     h += '<div class="items">' + Object.keys(TOWN_BUILDS).map(k => { const b = TOWN_BUILDS[k]; return `<div class="item"><b>${b.name}${t.builds[k] ? ' <span class="pos">· built</span>' : ''}</b><span class="dim sm">${b.desc}</span>${t.builds[k] ? '<span></span>' : `<button class="btn tiny" data-tb="${k}" ${G.crowns >= b.cost ? '' : 'disabled'}>Build ${b.cost}</button>`}</div>`; }).join('') + '</div>';
+    h += policyBox(t);
     h += this.industryBox(t, true);
     return h;
   },
@@ -550,6 +555,7 @@ const UI = {
       <span class="acts"><button class="btn tiny" data-food="5">+5</button><button class="btn tiny" data-food="10">+10</button><button class="btn tiny" data-food="25">+25</button></span></div>
       ${this.contraRow(t)}
       ${this.caravanBox(t)}
+      ${harbourBox(t)}
       ${t.owner === 'player' ? '' : this.industryBox(t, false)}
       <div class="pbox row sb wrap"><span><b>Wagons</b> <span class="dim">${G.wagons || 1} owned · each adds 15 cargo space and costs 6 crowns a week</span></span>
       <button class="btn tiny" id="tWagon" ${G.crowns >= WAGON_COST && (G.wagons || 1) < 5 ? '' : 'disabled'}>Buy a wagon (${WAGON_COST})</button></div>`;
@@ -643,6 +649,10 @@ const UI = {
     q('[data-cast]').forEach(b => b.onclick = () => { const id = +b.dataset.cast; setCastellan(t, id ? mercById(id) : null); this.rerender(); this.side(); });
     q('[data-tb]').forEach(b => b.onclick = () => { if (buildTownWork(t, b.dataset.tb)) Sfx.play('coin'); this.rerender(); });
     const sp = c.querySelector('#tSpy'); if (sp) sp.onclick = () => { const err = placeSpy(t); if (err) this.toast(err); else Sfx.play('coin'); this.rerender(); this.side(); };
+    const shp = c.querySelector('#tShip'); if (shp) shp.onclick = () => { const e = buyShip(t); if (e) this.toast(e); else Sfx.play('coin'); this.rerender(); this.hud(); };
+    const rep = c.querySelector('#tRepair'); if (rep) rep.onclick = () => { const cost = repairCost(); if (G.crowns >= cost) { G.crowns -= cost; G.ship.hull = 100; Sfx.play('coin'); } this.rerender(); this.hud(); };
+    q('[data-sail]').forEach(b => b.onclick = () => { const to = townById(+b.dataset.sail); this.closeAll(); const e = setSail(t, to); if (e) this.toast(e); else this.toast(`Sailing for ${to.name}.`); this.hud(); });
+    q('[data-pol]').forEach(b => b.onclick = () => { setPolicy(t, b.dataset.pol); this.rerender(); });
     q('[data-ind]').forEach(b => b.onclick = () => { if (buildIndustry(t, b.dataset.ind)) Sfx.play('coin'); this.rerender(); this.side(); });
     q('[data-cg]').forEach(b => b.onclick = () => { this.carSel.g = b.dataset.cg; this.rerender(); });
     q('[data-cq]').forEach(b => b.onclick = () => { this.carSel.qty = +b.dataset.cq; this.rerender(); });
@@ -721,8 +731,9 @@ const UI = {
           <div class="row end"><button class="btn tiny" data-pr="spare">Spare them</button><button class="btn tiny" data-pr="ransom">Ransom them</button><button class="btn danger tiny" data-pr="execute">Execute them</button></div></div>` : rep.prisoners && rep.prisoners.msg ? `<div class="pbox">${U.esc(rep.prisoners.msg)}</div>` : ''}
         ${(rep.captured || []).filter(r => r.captured).map(r => `<div class="warnbox"><b>${U.esc(r.name)}</b>, ${rivalTitle(r).toLowerCase()} (level ${r.level}), is your prisoner.
           <div class="row end"><button class="btn danger tiny" data-hang="${r.id}">Hang them</button><button class="btn tiny" data-recruit="${r.id}" ${alive().length >= rosterCap() ? 'disabled' : ''}>Make them swear to the company</button></div></div>`).join('')}
-        <div class="row end"><button class="btn primary" id="amOk" ${(rep.captured || []).some(r => r.captured) || (rep.prisoners && !rep.prisoners.decided) ? 'disabled title="Decide the prisoner\'s fate first"' : ''}>${G.over ? 'Read the last page' : 'Break camp'}</button></div>`;
+        <div class="row end">${rep.replay && rep.replay.length > 1 ? '<button class="btn" id="amReplay">Watch replay</button>' : ''}<button class="btn primary" id="amOk" ${(rep.captured || []).some(r => r.captured) || (rep.prisoners && !rep.prisoners.decided) ? 'disabled title="Decide the prisoner\'s fate first"' : ''}>${G.over ? 'Read the last page' : 'Break camp'}</button></div>`;
       e$('amOk').onclick = () => { this.closeAll(); if (G.over) this.gameOver(); };
+      if (e$('amReplay')) e$('amReplay').onclick = () => Replay.open(rep);
       c.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { rep.prisoners.msg = decidePrisoners(rep.prisoners, b.dataset.pr); this.rerender(); this.side(); });
       c.querySelectorAll('[data-hang]').forEach(b => b.onclick = () => { decideCaptive(rivalById(+b.dataset.hang), false); this.rerender(); this.side(); });
       c.querySelectorAll('[data-recruit]').forEach(b => b.onclick = () => { const m = decideCaptive(rivalById(+b.dataset.recruit), true); if (m) this.toast(`${m.name} joins the company, sullen and dangerous.`, 'company'); this.rerender(); this.side(); });

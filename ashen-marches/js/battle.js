@@ -7,6 +7,7 @@ const BT = {
   grass: { cost: 1, col: '#5d7a3a', h: 0.22 }, road: { cost: 1, col: '#9a8357', h: 0.2 }, forest: { cost: 2, col: '#3f5e2c', h: 0.24 },
   hill: { cost: 2, col: '#8a8a52', h: 0.62 }, mud: { cost: 2, col: '#5f4f36', h: 0.16 }, rock: { cost: 99, col: '#5d7a3a', h: 0.22 },
   water: { cost: 99, col: '#3b6077', h: 0.06 }, sand: { cost: 2, col: '#cdb47e', h: 0.16 }, rubble: { cost: 2, col: '#7f786b', h: 0.3 }, ruin: { cost: 99, col: '#8b8476', h: 0.24 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 }, gatec: { cost: 99, col: '#5a3d22', h: 0.24 }, rampart: { cost: 2, col: '#8a8275', h: 1.1 }, cover: { cost: 99, col: '#5f7d3b', h: 0.22 }, ash: { cost: 1, col: '#3d3833', h: 0.2 },
+  deck: { cost: 1, col: '#8a6a42', h: 0.5 }, plank: { cost: 1, col: '#6d5434', h: 0.42 }, mast: { cost: 99, col: '#8a6a42', h: 0.5 },
   ford: { cost: 3, col: '#4f7f93', h: 0.1 }, bridge: { cost: 1, col: '#7a5a36', h: 0.3 }, house: { cost: 99, col: '#6d5a44', h: 0.22 }, snow: { cost: 2, col: '#d4dadd', h: 0.22 },
 };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -68,14 +69,25 @@ function genBattleMap(terrain, w, h) {
       blob('mud', 3, 5, 3, wx - 2); scatter('rock', 2, wx - 2); blob('hill', 1, 4, 3, wx - 3);
       break;
     }
+    case 'deck': {
+      // two ships side by side; boarding planks bridge the gap
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) tiles[y][x].t = 'water';
+      for (const [x0, x1] of [[0, 5], [8, 13]]) for (let y = 1; y < h - 1; y++) for (let x = x0; x <= x1; x++) if (!((y === 1 || y === h - 2) && (x === x0 || x === x1))) tiles[y][x].t = 'deck';
+      const rows = U.shuffle([2, 3, 4, 5, 6, 7]).slice(0, 2);
+      for (const y of rows) for (const x of [6, 7]) tiles[y][x].t = 'plank';
+      for (const mx of [3, 10]) tiles[U.ri(4, 5)][mx].t = 'mast';
+      for (let i = 0; i < 3; i++) { const x = U.pick([2, 4, 9, 11]), y = U.ri(2, h - 3); if (tiles[y][x].t === 'deck') { tiles[y][x].t = 'cover'; tiles[y][x].hp = 50; tiles[y][x].kind = 'crates'; } }
+      for (const row of tiles) for (const t of row) t.lv = 0;
+      return tiles;
+    }
     case 'river': {
       // a river cuts the field; one bridge and two fords cross it
+      blob('forest', 2, 4); blob('mud', 2, 3, 4, 9); scatter('rock', 2);
       let rx = U.ri(6, 7);
       const cols = [];
       for (let y = 0; y < h; y++) { const wide = U.chance(0.55); tiles[y][rx].t = 'water'; if (wide) tiles[y][rx + 1].t = 'water'; cols.push([rx, wide]); if (U.chance(0.3)) rx = U.clamp(rx + U.pick([-1, 1]), 5, 8); }
       const rows = U.shuffle([...Array(h).keys()]).slice(0, 3);
       rows.forEach((y, i) => { const [cx, wide] = cols[y]; for (const x of wide ? [cx, cx + 1] : [cx]) tiles[y][x].t = i === 0 ? 'bridge' : 'ford'; });
-      blob('forest', 2, 4); blob('mud', 2, 3, 4, 9); scatter('rock', 2);
       break;
     }
     case 'village': {
@@ -210,6 +222,7 @@ function unitFromRival(r) {
   return u;
 }
 function enemyUnitsFor(p) {
+  if (p.kind === 'dragon') return [dragonUnit()];
   const n = U.clamp(Math.round(p.strength * (p.kind === 'camp' ? 0.7 : 0.85) * (DIFFICULTY[G.diff || 'standard'].enemy)), 2, 11);
   let comp;
   if (p.kind === 'wolves' || p.kind === 'den') comp = [['wolf', 1]];
@@ -253,6 +266,7 @@ Battle.start = function (opts) {
       else if (terrain === 'mountain' && (inRidge(p.x, p.y) || U.chance(0.4))) terrain = 'pass';
       else if (['plains', 'forest', 'road'].includes(terrain) && U.chance(0.18)) terrain = 'river';
     }
+    if (p.corsair) terrain = 'deck';
     if (opts.terrain) terrain = opts.terrain;
     const B = Battle.B = {
       w, h, tiles: genBattleMap(terrain, w, h), terrain, units: [], round: 1, phase: 'D', sel: null, abil: null, busy: false,
@@ -270,6 +284,7 @@ Battle.start = function (opts) {
     const ys = spread(squad.length, h);
     squad.forEach((m, i) => { const u = unitFromMerc(m); u.x = defend ? 5 + (i % 2 ? 2 : 1) : (squad.length > 5 && i % 2 ? 0 : 1) + (tact ? 1 : 0); u.y = ys[i]; u.ang = defend ? Math.PI : 0; place(u); });
     if (squad.some(m => m.perks.includes('inspiring'))) for (const u of B.units) u.resolve += 6;
+    kingdomBattleBonus(B, squad);
     if (G.relic) for (const u of B.units) u.resolve += 5;
     // enemies
     const foes = enemyUnitsFor(p);
@@ -304,6 +319,7 @@ Battle.start = function (opts) {
       ram.hp = ram.mhp; ram.doll = { kind: 'ram' }; ram.x = 2; ram.y = Math.floor(h / 2); place(ram);
     }
     addHelpers(B, p, h);
+    B.tiles0 = B.tiles.map(r => r.map(t => ({ t: t.t, v: t.v, lv: t.lv || 0, stairs: !!t.stairs }))); B.replay = [];
     setupAmbush(B, p, opts, !!(defend || siegeTown));
     setupReinforcements(B, p, squad);
     for (const u of B.units) { u.px = u.x; u.py = u.y; if (u.team !== 'A' && !u.noncombat) B.initial[u.team]++; u.mor = U.clamp(Math.round(50 + u.resolve / 2), 40, 100); u.mor0 = u.mor; }
@@ -318,6 +334,7 @@ Battle.start = function (opts) {
     if (B.night) blog('Night battle: you only see enemies near your soldiers, and arrows fly blind (-10).');
     if (B.weather === 'rain') blog('Rain: arrows -10 to hit, and fire will not spread.');
     if (B.weather === 'fog') blog('Fog: bows reach only 4 tiles, and you only see enemies close by.');
+    if (terrain === 'deck') blog('Boarding action! Cross the planks or shoot across the water.');
     if (terrain === 'river') blog('River crossing: water blocks the way except at the bridge and the fords. Soldiers wading a ford are easier to hit (+10).');
     if (terrain === 'village') blog('The village is burning. Fire spreads from house to house; burnt houses collapse into rubble.');
     if (terrain === 'pass') blog('Mountain pass: cliffs funnel both sides through a narrow choke. Hold the ledges for height.');
@@ -468,6 +485,8 @@ function hitChance(att, def, abil, from) {
   if (!ranged) {
     const flankers = Battle.B.units.filter(o => !o.gone && o !== att && !isFoe(att, o) && cheb(o, def) === 1 && !(o.x === pos.x && o.y === pos.y)).length;
     if (flankers) { const m = Math.min(3, flankers) * 8; v += m; parts.push([`Flanked by ${flankers}`, m]); }
+    const arc = facingArc(def, pos);
+    if (arc === 'rear') { v += 10; parts.push(['From behind', 10]); } else if (arc === 'side') { v += 5; parts.push(['From the side', 5]); }
     if (cheb(pos, def) === 2) { v -= 5; parts.push(['Reach', -5]); }
   } else {
     const d = cheb(pos, def);
@@ -560,6 +579,7 @@ function tweenTo(u, x, y) {
 
 async function attack(att, def, abil, opt) {
   opt = opt || {};
+  Battle.B.undo = null;
   const A = ABILITIES[abil] || ABILITIES.strike;
   att.facing = def.x >= att.x ? 1 : -1;
   att.ang = Math.atan2(def.y - att.y, def.x - att.x);
@@ -743,7 +763,8 @@ async function nextTurn() {
   while (B.qi < B.queue.length && B.queue[B.qi].gone) B.qi++;
   if (B.qi >= B.queue.length) { B.round++; startRound(); return; }
   const u = B.queue[B.qi];
-  B.active = u;
+  B.active = u; B.undo = null;
+  recordReplay(u);
   if (u.turnRound !== B.round) { refreshUnit(u); u.turnRound = B.round; u.moved = false; u.acted = false; }
   if (u.team === 'P' && !u.noncombat && u.mor < 12 && U.chance(0.5)) {
     u.done = true; floater(u, 'Panics!', '#c9a7ff'); bark(u, 'fear'); blog(`${u.name} panics and cowers.`);
@@ -783,6 +804,7 @@ function waitUnit() {
 const selectNext = waitUnit;
 function selectUnit(u) { const B = Battle.B; if (B.phase === 'D' && u && u.team === 'P') { B.sel = u; BattleUI.refresh(); } }
 function finishUnit(u) {
+  Battle.B.undo = null;
   u.acted = true; u.moved = true; u.done = true;
   if (u.st.pinned) u.st.pinned = false;
   if (checkEnd()) return;
@@ -860,9 +882,11 @@ async function playerClick(tx, ty) {
   const node = B.reach && B.reach.get(tx + ',' + ty);
   if (node && !node.blocked && !u.moved && !(tx === u.x && ty === u.y)) {
     B.busy = true; BattleUI.refresh();
+    const snap = { u, x: u.x, y: u.y, ang: u.ang, facing: u.facing, fat: u.fat, hp: u.hp, chargeDist: u.chargeDist, hidden: live('E').filter(o => o.hidden).length };
     await moveUnit(u, pathTo(B.reach, tx, ty));
     B.busy = false;
     if (u.gone) { advanceAfterLoss(); return; }
+    B.undo = u.hp === snap.hp && live('E').filter(o => o.hidden).length === snap.hidden ? snap : null;
     B.reach = reachable(u);
     const canAct = u.abil.some(a => ABILITIES[a].target === 'self' && a !== 'sweep' && canAfford(u, a)) || foesOf(u).some(f => u.abil.some(a => canTarget(u, f, a)));
     if (!canAct) finishUnit(u); else BattleUI.refresh();
@@ -948,6 +972,8 @@ async function aiAct(u) {
   if (!foes.length) return;
   if (u.fat + 12 > u.mfat) { floater(u, 'Catches breath', '#cfd6dd'); u.fat = Math.max(0, u.fat - 10); return; }
   if (u.arch && await archetypeAct(u)) return;
+  if (u.dragon) await dragonBreath(u);
+  if (u.gone || Battle.B.over) return;
   const reach = reachable(u);
   const tiles = [...reach.values()].filter(n => !n.blocked);
   const ranged = isRanged(u);
@@ -1048,7 +1074,7 @@ function endBattle(victory, retreated) {
   for (const u of B.units) if (u.leader && !u.gone && !victory) B.rivals.push({ id: u.rivalId, fate: 'won' });
   const res = {
     partyId: p.id, partyName: partyLabel(p), partyKind: p.kind, faction: p.faction, victory, retreated: !!retreated,
-    kills: B.lost.E, terrain: B.terrain, siegeOf: null, rivals: B.rivals, round: B.round,
+    kills: B.lost.E, terrain: B.terrain, naval: B.terrain === 'deck', replay: (recordReplay(null, victory), B.replay), tiles0: B.tiles0, siegeOf: null, rivals: B.rivals, round: B.round,
     units: B.units.filter(u => u.team === 'P').map(u => ({ ref: u.ref, hp: Math.max(0, u.hp), downed: !!u.downed, xp: u.xp, kills: u.kills, leftBehind: !victory && !!u.downed, x: u.x, y: u.y })),
     slain: B.units.filter(u => u.team === 'E' && u.dead),
     objective: B.obj ? { type: B.obj.type, done: !!B.obj.done } : null, wagonLost: !!(B.obj && B.obj.type === 'escort' && B.obj.lost),
@@ -1313,7 +1339,7 @@ async function archetypeAct(u) {
 
 /* ---------- phase 7: ambushes and reinforcements ---------- */
 function setupAmbush(B, p, opts, siege) {
-  if (opts.initiated !== false || siege || opts.noAmbush || !['raiders', 'rival', 'wolves', 'camp'].includes(p.kind)) return;
+  if (opts.initiated !== false || siege || opts.noAmbush || p.corsair || B.terrain === 'deck' || !['raiders', 'rival', 'wolves', 'camp'].includes(p.kind)) return;
   if (typeof watchActive === 'function' && watchActive()) { B.spotted = true; return; }
   B.ambush = true; B.deployMax = 1;
   const spots = [];
@@ -1333,7 +1359,7 @@ function flushAmbush() {
   for (const u of live('E')) if (u.hidden && live().some(o => o.team !== 'E' && cheb(o, u) <= 1)) revealUnit(u, false);
 }
 function setupReinforcements(B, p, squad) {
-  const big = p.strength >= 12 || p.kind === 'warband' || p.coalition;
+  const big = (p.strength >= 12 || p.kind === 'warband' || p.coalition) && p.kind !== 'dragon';
   if (big && !B.defend) {
     const extra = enemyUnitsFor(Object.assign({}, p, { rivalId: null, strength: Math.min(7, Math.ceil(p.strength / 3)) })).slice(0, 4);
     B.reinfE = { round: U.ri(3, 4), units: extra };
@@ -1357,4 +1383,41 @@ function reinforcementsTick() {
     arrive(ms.map(m => unitFromMerc(m)), 'P', 0); B.reinfP = null;
     if (ms.length) { BattleUI.banner('Your stragglers arrive!'); blog(`${ms.map(m => m.name.split(' ')[0]).join(', ')} catch up and join the fight!`); for (const u of live('P')) changeMor(u, 6); }
   }
+}
+
+/* ---------- phase 8: facing, undo, replay ---------- */
+/* Which arc of the defender the attacker stands in: front, side or rear. */
+function facingArc(def, pos) {
+  if (def.noncombat) return 'front';
+  const fa = def.ang != null ? def.ang : (def.team === 'E' ? Math.PI : 0);
+  const dx = pos.x - def.x, dy = pos.y - def.y, d = Math.hypot(dx, dy) || 1;
+  const dot = (Math.cos(fa) * dx + Math.sin(fa) * dy) / d;
+  return dot < -0.6 ? 'rear' : dot < 0.3 ? 'side' : 'front';
+}
+/* Tiles behind a unit (its rear arc), for the grid hint. */
+function rearTiles(u) {
+  const out = [];
+  for (const [dx, dy] of DIRS) { const x = u.x + dx, y = u.y + dy; if (passable(x, y) && facingArc(u, { x, y }) === 'rear') out.push({ x, y }); }
+  return out;
+}
+function undoMove() {
+  const B = Battle.B, s = B && B.undo;
+  if (!s || B.busy || B.phase !== 'P' || B.active !== s.u || s.u.acted) return false;
+  const u = s.u;
+  Object.assign(u, { x: s.x, y: s.y, px: s.x, py: s.y, ang: s.ang, facing: s.facing, fat: s.fat, chargeDist: s.chargeDist, moved: false });
+  B.undo = null; B.reach = reachable(u);
+  blog(`${u.name} steps back.`);
+  BattleUI.refresh();
+  return true;
+}
+function recordReplay(u, end) {
+  const B = Battle.B; if (!B || !B.replay) return;
+  if (B.replay.length > 400) return;
+  B.replay.push({ r: B.round, who: u ? u.full : (end == null ? '' : end ? 'Victory' : 'Defeat'), team: u ? u.team : '', log: B.log.slice(0, 2), units: B.units.filter(o => !o.gone).map(o => [o.x, o.y, o.team, Math.round(100 * Math.max(0, o.hp) / o.mhp), o === u ? 1 : 0, o.name]), fire: B.tiles.flatMap((r, y) => r.map((t, x) => t.fire ? x + y * B.w : -1)).filter(i => i >= 0) });
+}
+function rearSet(u) {
+  const out = new Set();
+  if (!u || u.team !== 'P' || isRanged(u)) return out;
+  for (const e of live('E')) if (playerSees(e) && !e.noncombat) for (const t of rearTiles(e)) out.add(t.x + ',' + t.y);
+  return out;
 }

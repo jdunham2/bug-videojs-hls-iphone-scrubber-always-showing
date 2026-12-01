@@ -10,7 +10,7 @@ const castellanOf = t => t.castellan ? mercById(t.castellan) : null;
 function townTaxes(t) {
   ensureRealm(t);
   if (t.siege || t.plague) return 0;
-  let v = t.prosperity * 1.4 * TAX_LEVELS[t.tax].mult * (t.builds.market ? 1.25 : 1);
+  let v = t.prosperity * 1.4 * TAX_LEVELS[t.tax].mult * (t.builds.market ? 1.25 : 1) * policyTaxMult(t) * (hasCouncil('steward') ? 1.15 : 1);
   const c = castellanOf(t);
   if (c && c.traits.includes('greedy')) v *= 1.2;
   return Math.round(v);
@@ -20,7 +20,7 @@ function realmTaxes() { return U.sum(myTowns(), townTaxes); }
 /* Daily loyalty drift; low loyalty and a thin garrison breed revolt. */
 function townLoyaltyDrift(t) {
   ensureRealm(t);
-  let d = TAX_LEVELS[t.tax].loyalty + (t.prosperity > 50 ? 0.3 : -0.2) + (t.builds.temple ? 0.5 : 0);
+  let d = TAX_LEVELS[t.tax].loyalty + (t.prosperity > 50 ? 0.3 : -0.2) + (t.builds.temple ? 0.5 : 0) + policyLoyalty(t);
   const c = castellanOf(t);
   if (c) {
     if (c.traits.includes('loyal') || c.traits.includes('pious')) d += 0.4;

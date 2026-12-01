@@ -17,6 +17,7 @@ const BattleUI = {
     document.getElementById('btEnd').onclick = () => endPlayerTurn();
     document.getElementById('btNext').onclick = () => waitUnit();
     document.getElementById('btSkip').onclick = () => endPlayerTurn();
+    document.getElementById('btUndo').onclick = () => undoMove();
     document.getElementById('btAuto').onclick = () => toggleAuto();
     document.getElementById('btFree').onclick = e => { BT3.free = !BT3.free; e.currentTarget.setAttribute('aria-pressed', BT3.free); if (!BT3.free) BT3.resetFree(); };
     document.getElementById('btRetreat').onclick = () => UI.confirm('Retreat from the field?', 'Every soldier next to an enemy takes a parting blow, and anyone already down is left behind.', 'Retreat', () => retreat());
@@ -102,6 +103,7 @@ const BattleUI = {
         ctx.fillStyle = adjFoes(u, n.x, n.y).length ? 'rgba(242,201,76,.22)' : 'rgba(95,196,166,.24)';
         ctx.fillRect(n.x * T + 1, n.y * T + 1, T - 2, T - 2);
       }
+      if (!u.moved && B.reach) { const rear = rearSet(u); for (const k of rear) { const n = B.reach.get(k); if (!n || n.blocked) continue; ctx.strokeStyle = 'rgba(255,122,42,.9)'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(n.x * T + 3, n.y * T + 3, T - 6, T - 6); ctx.setLineDash([]); } }
       // path preview
       const h = B.hover;
       if (h && B.reach && !u.moved) {
@@ -187,6 +189,7 @@ const BattleUI = {
     ctx.strokeStyle = ring; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.ellipse(X, Y + T * .34, T * .34, T * .12, 0, 0, Math.PI * 2); ctx.stroke();
     if (o.leader) { ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(X, Y + T * .34, T * .42, T * .16, 0, 0, Math.PI * 2); ctx.stroke(); }
+    if (!o.noncombat) { const a = o.ang != null ? o.ang : (o.team === 'E' ? Math.PI : 0), cx = X + Math.cos(a) * T * .4, cy = Y + T * .34 + Math.sin(a) * T * .15; ctx.fillStyle = ring; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 6, cy + Math.sin(a) * 3); ctx.lineTo(cx + Math.cos(a + 2.4) * 5, cy + Math.sin(a + 2.4) * 3); ctx.lineTo(cx + Math.cos(a - 2.4) * 5, cy + Math.sin(a - 2.4) * 3); ctx.fill(); }
     const facing = o.facing || (o.team === 'E' ? -1 : 1);
     drawFigure(ctx, X, Y - T * .04, T * .92, o.doll, { facing });
     if (o.flash && now - o.flash < 180) { ctx.fillStyle = 'rgba(255,80,60,.35)'; ctx.beginPath(); ctx.arc(X, Y - T * .1, T * .35, 0, Math.PI * 2); ctx.fill(); }
@@ -253,13 +256,14 @@ const BattleUI = {
     document.getElementById('btRetreat').disabled = !myTurn;
     document.getElementById('btRound').textContent = deploy ? 'Deployment' : `Round ${B.round}`;
     if (deploy) {
-      document.getElementById('btNext').disabled = true; document.getElementById('btSkip').disabled = true;
+      document.getElementById('btNext').disabled = true; document.getElementById('btSkip').disabled = true; document.getElementById('btUndo').disabled = true;
       card.innerHTML = `<div class="bt-idle">Deployment: click a soldier, then a highlighted tile (or another soldier to swap). ${u ? '<b>' + U.esc(u.full) + '</b> selected.' : ''}</div>`;
       ab.innerHTML = '';
       return;
     }
     document.getElementById('btNext').disabled = !myTurn || !u || u.waited || u.moved || u.acted;
     document.getElementById('btSkip').disabled = !myTurn || !u;
+    document.getElementById('btUndo').disabled = !(B.undo && myTurn && B.active === B.undo.u);
     if (!u) { card.innerHTML = '<div class="bt-idle">…</div>'; ab.innerHTML = ''; return; }
     if (B.phase !== 'P') {
       card.innerHTML = `${portraitImg(u.doll, 52, 'pt bt-pt')}<div class="bt-info"><b>${U.esc(u.full)}</b><span class="dim sm">${u.team === 'E' ? 'Enemy' : u.team === 'A' ? 'Ally' : 'Your soldier (auto)'} is acting…</span></div>`;
@@ -295,8 +299,10 @@ const BattleUI = {
   renderQueue() {
     const B = Battle.B, el = document.getElementById('btQueue');
     if (!B.queue || B.phase === 'D') { el.innerHTML = '<span class="dim sm">Initiative is rolled when the battle begins.</span>'; return; }
-    const q = B.queue.slice(B.qi).filter(u => !u.gone && playerSees(u));
-    el.innerHTML = q.map((u, i) => `<span class="q q-${u.team}${i === 0 ? ' now' : ''}" title="${U.esc(u.full)} (initiative ${u.init})">${portraitImg(u.doll, 32, 'pt')}</span>`).join('') + '<span class="q-next dim sm">next round</span>';
+    const q = B.queue.slice(B.qi).filter(u => !u.gone && playerSees(u)).slice(0, 6);
+    const nxt = q.length < 6 ? live().filter(u => playerSees(u)).sort((a, b) => ((b.init || 95) - b.fat * 0.25) - ((a.init || 95) - a.fat * 0.25)).slice(0, 6 - q.length) : [];
+    const chip = (u, i, later) => `<span class="q q-${u.team}${i === 0 && !later ? ' now' : ''}${later ? ' later' : ''}" title="${U.esc(u.full)} (initiative ${u.init})${later ? ', next round (predicted)' : ''}">${portraitImg(u.doll, 32, 'pt')}</span>`;
+    el.innerHTML = q.map((u, i) => chip(u, i)).join('') + (nxt.length ? '<span class="q-next dim sm">next round</span>' + nxt.map((u, i) => chip(u, i, true)).join('') : '');
   },
   renderLog() {
     const B = Battle.B;
@@ -364,6 +370,13 @@ function drawTile(ctx, tile, x, y, T) {
       break;
     case 'cover':
       ctx.fillStyle = '#7a5530'; ctx.fillRect(X + T * .15, Y + T * .3, T * .7, T * .45); ctx.fillStyle = '#4a3420'; ctx.fillRect(X + T * .15, Y + T * .48, T * .7, 3);
+      break;
+    case 'deck': case 'mast':
+      ctx.strokeStyle = 'rgba(40,25,10,.45)'; ctx.lineWidth = 1; for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(X, Y + i * T / 4); ctx.lineTo(X + T, Y + i * T / 4); ctx.stroke(); }
+      if (tile.t === 'mast') { ctx.fillStyle = '#4a3220'; ctx.beginPath(); ctx.arc(X + T / 2, Y + T / 2, T * .16, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(232,226,214,.85)'; ctx.fillRect(X + T * .44, Y + T * .05, T * .12, T * .9); }
+      break;
+    case 'plank':
+      ctx.fillStyle = '#3b6077'; ctx.fillRect(X, Y, T, T); ctx.fillStyle = '#8a6a42'; ctx.fillRect(X, Y + T * .25, T, T * .5); ctx.strokeStyle = 'rgba(40,25,10,.5)'; ctx.strokeRect(X + .5, Y + T * .25, T - 1, T * .5);
       break;
     case 'ford':
       ctx.fillStyle = 'rgba(140,120,90,.55)'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse(X + T * (.2 + r(i) * .6), Y + T * (.2 + r(i + 7) * .6), T * .09, T * .06, 0, 0, 7); ctx.fill(); }

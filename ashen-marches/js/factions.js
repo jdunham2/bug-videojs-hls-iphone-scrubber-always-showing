@@ -16,6 +16,7 @@ function fm() {
 }
 const furyMult = f => f === 'blackmaw' && G.fmech ? 1 + G.fmech.blackmaw.fury * 0.025 : 1;
 function onFactionWin(f, big) {
+  if (f === 'blackmaw' && G.factions.blackmaw) G.factions.blackmaw.treasury += big ? 160 : 45; // plunder
   if (f !== 'blackmaw') return;
   const M = fm().blackmaw, before = Math.floor(M.fury);
   M.fury = Math.min(10, M.fury + (big ? 2 : 0.3));

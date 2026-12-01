@@ -375,6 +375,7 @@ const OW3 = {
     const g = new THREE.Group();
     const ban = M3.banner(PLAYER_COLOR, false, 2.2); ban.position.set(-0.4, 0, 0); g.add(ban);
     g.userData.ban = ban; g.userData.figs = [];
+    const boat = new THREE.Group(); boat.add(M3.mesh(M3.box(2.4, 0.5, 1), M3.mat('#6d4c2c'), 0, 0.05, 0)); boat.add(M3.mesh(M3.box(0.5, 0.45, 0.8), M3.mat('#5a3d22'), 1.3, 0.1, 0)); boat.add(M3.mesh(M3.cyl(0.05, 0.06, 2.6, 5), M3.mat('#4a3220'), 0.2, 1.3, 0)); const sl = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.3), M3.mat('#e8e2d6', { double: true })); sl.position.set(0.2, 1.6, 0); sl.rotation.y = Math.PI / 2; boat.add(sl); boat.visible = false; g.add(boat); g.userData.boat = boat;
     this.root.add(g);
     this.refreshPlayerFigures(g);
     return g;
@@ -470,6 +471,7 @@ const OW3 = {
     this.camera.lookAt(this.cam.x, gy, this.cam.z);
     // player
     const pg = this.player;
+    if (pg.userData.boat) pg.userData.boat.visible = !!G.voyage;
     const key = alive().slice(0, 3).map(m => m.id + (m.weapon && m.weapon.base) + (m.armor && m.armor.base) + (m.helmet && m.helmet.base) + (m.shield && m.shield.base)).join('|');
     if (key !== pg.userData.key) this.refreshPlayerFigures(pg);
     const moving = G.running && P.tx != null;

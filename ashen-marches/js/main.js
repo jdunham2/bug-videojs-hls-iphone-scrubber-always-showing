@@ -141,8 +141,10 @@ const Tutorial = {
 };
 
 function processAftermath(res) {
-  const rep = { victory: res.victory, retreated: res.retreated, partyName: res.partyName, place: res.place, mercs: [], crowns: 0, items: [], lines: [], cargo: null };
+  const rep = { replay: res.replay, tiles0: res.tiles0, victory: res.victory, retreated: res.retreated, partyName: res.partyName, place: res.place, mercs: [], crowns: 0, items: [], lines: [], cargo: null };
   const deaths = [];
+  ensureCaptain();
+  navalAftermath(res); for (const p of G.parties.slice()) if (p.corsair) removeParty(p);
   for (const u of res.units) {
     const m = mercById(u.ref); if (!m) continue;
     const row = { m, xp: 0, kills: u.kills, levels: 0 };

@@ -18,7 +18,7 @@ function snowLevel() {
   if (!G) return 0;
   const i = seasonIdx(), dayIn = (G.day - 1) % SEASON_DAYS + G.hour / 24;
   if (i === 3) return Math.min(1, dayIn / 6);
-  if (i === 0) return Math.max(0, 1 - dayIn / 5);
+  if (i === 0 && G.day > YEAR_DAYS) return Math.max(0, 1 - dayIn / 5);
   return 0;
 }
 const seasonSpeed = () => 1 - 0.22 * snowLevel();
@@ -63,9 +63,15 @@ const MapLayers = {
     b.querySelectorAll('[data-layer]').forEach(x => x.onchange = () => { this.on[x.dataset.layer] = x.checked; this.save(); });
   },
   proj(x, y) {
-    if (typeof OW3 !== 'undefined' && OW3.on) { const s = OW3.project(x, OW3.heightAt(x, y) + 3, y); return s.vis ? s : null; }
-    return OW.toScreen(x, y);
+    let s;
+    if (typeof OW3 !== 'undefined' && OW3.on) { s = OW3.project(x, OW3.heightAt(x, y) + 3, y); if (!s.vis) return null; }
+    else s = OW.toScreen(x, y);
+    this.stat.proj++;
+    return s;
   },
+  /* cheap cull before projecting: skip anything far outside the view */
+  near(p) { const c = (typeof OW3 !== 'undefined' && OW3.on) ? { x: OW3.cam.x, y: OW3.cam.z } : OW.cam; const r = this.viewR || 2000; return Math.abs(p.x - c.x) < r && Math.abs(p.y - c.y) < r; },
+  stat: { proj: 0, skipped: 0 },
   sample() {
     const h = hourAbs();
     if (h === this.lastHour) return;
@@ -90,10 +96,14 @@ const MapLayers = {
     if (document.body.classList.contains('photo')) return;
     this.sample();
     const t = now / 1000;
+    this.stat = { proj: 0, skipped: 0 };
+    this.viewR = (typeof OW3 !== 'undefined' && OW3.on) ? 260 + 1400 / Math.max(0.4, OW3.cam.zoom) : (Math.max(W, H) / OW.scale()) * 0.75 + 60;
+    const anyLayer = this.on.trade || this.on.war || this.on.faith;
     // trails: always on, animated dashes along the path behind each caravan and ship
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const p of G.parties) {
       if ((p.kind !== 'caravan' && p.kind !== 'ship') || !OW.visible(p)) continue;
+      if (!this.near(p)) { this.stat.skipped++; continue; }
       const tr = (this.trails.get(p.id) || []).concat({ x: p.x, y: p.y }).map(q => this.proj(q.x, q.y)).filter(Boolean);
       if (tr.length < 2) continue;
       ctx.strokeStyle = p.own ? PLAYER_COLOR : p.kind === 'ship' ? 'rgba(200,225,255,.7)' : 'rgba(230,200,140,.6)';
@@ -101,7 +111,8 @@ const MapLayers = {
       ctx.globalAlpha = 0.85; ctx.beginPath(); tr.forEach((s, i) => i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y)); ctx.stroke();
     }
     ctx.setLineDash([]); ctx.globalAlpha = 1;
-    const line = (a, b, col, w, dash) => { const A = this.proj(a.x, a.y), Bp = this.proj(b.x, b.y); if (!A || !Bp) return; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(Bp.x, Bp.y); ctx.stroke(); ctx.setLineDash([]); };
+    if (!anyLayer) { if (G.day !== this.boxDay) { this.boxDay = G.day; if (this.open) this.renderBox(); } return; }
+    const line = (a, b, col, w, dash) => { if (!this.near(a) && !this.near(b)) { this.stat.skipped++; return; } const A = this.proj(a.x, a.y), Bp = this.proj(b.x, b.y); if (!A || !Bp) return; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(Bp.x, Bp.y); ctx.stroke(); ctx.setLineDash([]); };
     if (this.on.trade) {
       for (const p of G.parties) if ((p.kind === 'caravan' || p.kind === 'ship') && (OW.visible(p) || p.own)) { const d = townById(p.dest); if (d) line(p, d, p.own ? PLAYER_COLOR : FACTIONS[p.faction].color, p.own ? 2.2 : 1.2, [6, 5]); }
     }
@@ -164,5 +175,55 @@ const Summary = {
       <div class="pbox sm">${best ? `Deadliest blade: <b>${U.esc(best.name)}</b> with ${best.kills} kills. ` : ''}Rivals defeated: ${G.rivals.filter(r => !r.alive).length}. Towns you hold: ${myTowns().length}. Quests completed: ${(G.quests || []).filter(q => q.status === 'done').length}.${G.coalition ? ` A coalition rose against ${U.esc(coalitionName(G.coalition.target))} on day ${G.coalition.since}.` : ''}</div>
       <div class="row end"><button class="btn primary" id="smOk">Close</button></div>`;
     e$('smOk').onclick = () => UI.back();
+  },
+};
+
+/* ---------- post-battle replay (phase 8) ---------- */
+const Replay = {
+  open(rep) {
+    if (!rep || !rep.replay || rep.replay.length < 2 || !rep.tiles0) { UI.toast('No replay for this battle.'); return; }
+    this.rep = rep; this.i = 0; this.playing = false;
+    UI.open(c => this.render(c), { cls: 'wide' });
+  },
+  render(c) {
+    const R = this.rep.replay;
+    c.innerHTML = `<h2>Battle replay</h2><p class="dim sm">Step through the fight turn by turn. The ring marks whoever is acting; bars show health.</p>
+      <div class="replay"><canvas id="rpCv" aria-label="Battle replay map"></canvas><div class="sm" id="rpCap" aria-live="polite"></div>
+      <div class="rpbar"><button class="btn tiny" id="rpPrev" aria-label="Previous turn">◀</button><button class="btn tiny" id="rpPlay">Play</button><button class="btn tiny" id="rpNext" aria-label="Next turn">▶</button><input type="range" id="rpSlider" min="0" max="${R.length - 1}" value="0" aria-label="Turn"><span class="dim sm" id="rpPos"></span></div></div>
+      <div class="row end"><button class="btn primary" id="rpOk">Close</button></div>`;
+    const go = i => { this.i = U.clamp(i, 0, R.length - 1); e$('rpSlider').value = this.i; this.draw(); };
+    e$('rpPrev').onclick = () => go(this.i - 1); e$('rpNext').onclick = () => go(this.i + 1);
+    e$('rpSlider').oninput = e => go(+e.target.value);
+    e$('rpPlay').onclick = () => { this.playing = !this.playing; e$('rpPlay').textContent = this.playing ? 'Pause' : 'Play'; if (this.playing) this.tick(); };
+    e$('rpOk').onclick = () => { this.playing = false; UI.back(); };
+    requestAnimationFrame(() => this.draw());
+  },
+  tick() {
+    if (!this.playing || !e$('rpCv')) return;
+    if (this.i >= this.rep.replay.length - 1) { this.playing = false; const b = e$('rpPlay'); if (b) b.textContent = 'Play'; return; }
+    this.i++; e$('rpSlider').value = this.i; this.draw();
+    setTimeout(() => this.tick(), 420);
+  },
+  draw() {
+    const cv = e$('rpCv'); if (!cv) return;
+    const tiles = this.rep.tiles0, h = tiles.length, w = tiles[0].length;
+    const box = cv.parentElement.clientWidth || 560, T = Math.max(14, Math.floor(Math.min(box / w, 420 / h)));
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = w * T * dpr; cv.height = h * T * dpr; cv.style.width = w * T + 'px'; cv.style.height = h * T + 'px';
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const f = this.rep.replay[this.i];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { try { drawTile(ctx, tiles[y][x], x, y, T); } catch (e) { ctx.fillStyle = '#5d7a3a'; ctx.fillRect(x * T, y * T, T, T); } if (tiles[y][x].lv) { ctx.fillStyle = `rgba(255,240,200,${0.08 * tiles[y][x].lv})`; ctx.fillRect(x * T, y * T, T, T); } }
+    ctx.strokeStyle = 'rgba(0,0,0,.25)'; for (let x = 0; x <= w; x++) { ctx.beginPath(); ctx.moveTo(x * T, 0); ctx.lineTo(x * T, h * T); ctx.stroke(); } for (let y = 0; y <= h; y++) { ctx.beginPath(); ctx.moveTo(0, y * T); ctx.lineTo(w * T, y * T); ctx.stroke(); }
+    for (const i of f.fire || []) { const x = i % w, y = Math.floor(i / w); ctx.fillStyle = 'rgba(255,120,40,.45)'; ctx.fillRect(x * T, y * T, T, T); }
+    ctx.font = `600 ${Math.max(9, T * 0.28)}px system-ui, sans-serif`; ctx.textAlign = 'center';
+    for (const [x, y, team, hp, act, name] of f.units) {
+      const X = (x + .5) * T, Y = (y + .5) * T, col = team === 'P' ? PLAYER_COLOR : team === 'A' ? '#6fa8ff' : '#e0554a';
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X, Y, T * .3, 0, 7); ctx.fill();
+      ctx.fillStyle = '#1b140e'; ctx.fillRect(X - T * .35, Y + T * .34, T * .7, 4); ctx.fillStyle = hp > 50 ? '#7fbf6a' : hp > 25 ? '#d9a83a' : '#e0554a'; ctx.fillRect(X - T * .35, Y + T * .34, T * .7 * hp / 100, 4);
+      if (act) { ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X, Y, T * .42, 0, 7); ctx.stroke(); }
+      if (T >= 30) { ctx.fillStyle = '#1b140e'; ctx.fillText(String(name || '').slice(0, 1), X, Y + T * .1); }
+    }
+    e$('rpCap').innerHTML = `<b>Round ${f.r}</b> · ${U.esc(f.who || '')}${f.log && f.log[0] ? ` · <span class="dim">${U.esc(f.log[0])}</span>` : ''}`;
+    e$('rpPos').textContent = `${this.i + 1}/${this.rep.replay.length}`;
   },
 };

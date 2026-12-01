@@ -246,6 +246,7 @@ const OW = {
     const P = G.player;
     ctx.save(); ctx.translate(P.x, P.y); ctx.scale(iz * 1.25, iz * 1.25);
     ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(0, 6, 9, 3, 0, 0, 7); ctx.fill();
+    if (G.voyage) { ctx.fillStyle = '#6d4c2c'; ctx.beginPath(); ctx.moveTo(-14, 2); ctx.lineTo(16, 2); ctx.lineTo(11, 9); ctx.lineTo(-10, 9); ctx.closePath(); ctx.fill(); ctx.fillStyle = 'rgba(232,226,214,.9)'; ctx.beginPath(); ctx.moveTo(2, -16); ctx.lineTo(2, 0); ctx.lineTo(-9, 0); ctx.closePath(); ctx.fill(); }
     ctx.strokeStyle = '#1a140e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(0, -20); ctx.stroke();
     const wave = Math.sin(now / 260) * 1.5;
     ctx.fillStyle = PLAYER_COLOR; ctx.beginPath(); ctx.moveTo(0, -20); ctx.quadraticCurveTo(7, -21 + wave, 14, -19); ctx.lineTo(11, -14); ctx.lineTo(14, -9); ctx.quadraticCurveTo(7, -11 + wave, 0, -10); ctx.fill(); if (G.banner && G.banner.sigil !== 'none') drawSigil(ctx, G.banner.sigil, 7, -15 + wave * 0.5, 8, inkFor(PLAYER_COLOR));
