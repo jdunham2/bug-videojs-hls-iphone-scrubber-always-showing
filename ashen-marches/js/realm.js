@@ -13,6 +13,8 @@ function townTaxes(t) {
   let v = t.prosperity * 1.4 * TAX_LEVELS[t.tax].mult * (t.builds.market ? 1.25 : 1) * policyTaxMult(t) * (hasCouncil('steward') ? 1.15 : 1);
   const c = castellanOf(t);
   if (c && c.traits.includes('greedy')) v *= 1.2;
+  if (typeof tradeTaxBonus === 'function') v *= tradeTaxBonus(t);
+  if (typeof reeveTaxMult === 'function') v *= reeveTaxMult(t);
   return Math.round(v);
 }
 function realmTaxes() { return U.sum(myTowns(), townTaxes); }
@@ -132,7 +134,7 @@ function payTribute(f) {
   if (pstate(f) === 'war') setPState(f, 'peace', `for ${amt} crowns a week`);
   return amt;
 }
-function declareOn(f) { setPState(f, 'war'); changeRep(f, -20); }
+function declareOn(f) { if (typeof breakTreaties === 'function') breakTreaties(f, 'you declared war'); setPState(f, 'war'); changeRep(f, -20); }
 const canPropose = f => !G.lastProposal || !G.lastProposal[f] || G.day - G.lastProposal[f] >= 5;
 
 /* A noble-born mercenary can marry into a faction: a lasting alliance and a dowry. */
@@ -155,7 +157,8 @@ function realmDiplomacy() {
   for (const f of MAJOR) {
     if (G.factions[f].dead) continue;
     const st = pstate(f), L = leaderOf(f).trait;
-    if (st === 'peace' && G.rep[f] < -45 && U.chance(L === 'ambitious' ? 0.3 : 0.12)) setPState(f, 'war', `on the orders of ${leaderOf(f).name}`);
+    const napOn = typeof hasTreaty === 'function' && hasTreaty(f, 'nap'), distrust = typeof trustOf === 'function' && trustOf(f) < 25 ? 1.5 : 1;
+    if (st === 'peace' && !napOn && G.rep[f] < -45 && U.chance((L === 'ambitious' ? 0.3 : 0.12) * distrust)) setPState(f, 'war', `on the orders of ${leaderOf(f).name}`);
     if (st === 'alliance') {
       if (G.rep[f] < 0 || (L === 'treacherous' && U.chance(0.04) && !alive().some(m => m.married === f))) setPState(f, 'war', L === 'treacherous' ? 'in a sudden betrayal' : '');
       // allies who share an enemy with you join your wars

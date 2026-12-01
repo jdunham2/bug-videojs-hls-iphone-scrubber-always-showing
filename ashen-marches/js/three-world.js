@@ -319,6 +319,10 @@ const OW3 = {
       if (t.kind === 'port') { add(new THREE.CylinderGeometry(0.4, 0.4, 16, 5), V(new THREE.MeshLambertMaterial({ color: '#5b4632' })), 15, 8, 6); const sail = add(new THREE.PlaneGeometry(7, 9), V(new THREE.MeshLambertMaterial({ color: '#e8e2d6', side: THREE.DoubleSide })), 18, 10, 6); sail.rotation.y = Math.PI / 2; }
       add(new THREE.CylinderGeometry(1.5, 1.5, 3, 8), stone, 0, 1.5, 0);
     }
+    // outskirts that grow with prosperity, or ruins when the town decays
+    const stg = t.kind === 'keep' ? 0 : townStage(t);
+    for (let i = 0; i < Math.max(0, stg) * 3; i++) { const a = i * 2.1 + t.id * 0.7, r = 24 + (i % 3) * 5; house(Math.cos(a) * r, Math.sin(a) * r, 0.65 + (i % 2) * 0.15, a); }
+    if (stg < 0) { const rub = V(new THREE.MeshLambertMaterial({ color: '#5e574e' })); for (let i = 0; i < 6; i++) { const a = i * 1.1 + t.id; add(new THREE.BoxGeometry(4, 1.2 + (i % 3), 1.2), rub, Math.cos(a) * 12, 0.8, Math.sin(a) * 12, a); } }
     const lights = new THREE.Group(); g.add(lights);
     const lm = M3.mat('#ffcf6a', { basic: true });
     for (let i = 0; i < (t.kind === 'city' ? 9 : 5); i++) { const a = i * 2.3 + t.id, r = 4 + (i % 3) * 3.5; const lt = new THREE.Mesh(M3.box(1.1, 1.1, 1.1), lm); lt.position.set(Math.cos(a) * r, 2.5 + (i % 2) * 2, Math.sin(a) * r); lights.add(lt); }
@@ -330,7 +334,7 @@ const OW3 = {
     for (let i = 0; i < 4; i++) { const sp = new THREE.Mesh(M3.sph(3, 6), M3.mat('#4a4540', { basic: true, opacity: 0.5 })); smoke.add(sp); }
     this.root.add(g);
     const el = document.createElement('div'); el.className = 'tl3'; el.textContent = t.name; this.labelBox.appendChild(el);
-    return { g, ban, owner: t.owner, fire, smoke, el, top: top + 8, lights };
+    return { g, ban, owner: t.owner, fire, smoke, el, top: top + 8, lights, stage: stg };
   },
 
   onTownAdded(t) {
@@ -393,7 +397,13 @@ const OW3 = {
   partyModel(p) {
     const g = new THREE.Group();
     const col = FACTIONS[p.faction].color;
-    if (p.kind === 'ship' || p.fleet) {
+    if (p.beachhead) {
+      const wood = M3.mat('#4a3420');
+      for (let a = 0; a < 6.28; a += 0.45) { const st = M3.mesh(M3.cyl(0.12, 0.14, 1.4, 5), wood, Math.cos(a) * 2.2, 0.7, Math.sin(a) * 2.2, false); g.add(st); }
+      g.add(M3.mesh(M3.cone(0.9, 1.3, 4), M3.mat('#8a7a5a'), -0.4, 0.65, 0.2, false));
+      const hull = M3.mesh(M3.box(3, 0.6, 1), M3.mat('#5b3e24'), 0.8, 0.3, -1.6, false); hull.rotation.z = 0.12; g.add(hull);
+      g.scale.setScalar(5);
+    } else if (p.kind === 'ship' || p.fleet) {
       const hull = new THREE.Group(); g.add(hull);
       hull.add(M3.mesh(M3.box(2.6, 0.7, 1), M3.mat('#5b3e24'), 0, 0.35, 0, false));
       const bow = M3.mesh(M3.cone(0.5, 0.9, 4), M3.mat('#5b3e24'), 1.6, 0.35, 0, false); bow.rotation.z = -Math.PI / 2; hull.add(bow);
@@ -461,7 +471,8 @@ const OW3 = {
     const sky = new THREE.Color('#0e1220').lerp(new THREE.Color(wx === 'fog' ? '#3a3c3a' : '#1a1510'), D);
     this.scene.background = sky; this.uni.uFog.value.copy(wx === 'fog' ? new THREE.Color('#5a5c58').multiplyScalar(0.4 + 0.6 * D) : sky);
     const cd = this.dist(); this.terrain.material.uniforms.uFogNear.value = wx === 'fog' ? 150 : cd * 1.1; this.terrain.material.uniforms.uFogFar.value = wx === 'fog' ? 620 : cd * 2.6;
-    this.rain.visible = wx === 'rain';
+    this.rain.visible = wx === 'rain' && Wx.kind() === 'rain';
+    Wx3.update(this, t);
     if (this.rain.visible) { this.rain.position.set(this.cam.x, this.heightAt(this.cam.x, this.cam.z) - ((t * 260) % 140), this.cam.z); }
     if (this.cam.follow) { this.cam.x += (P.x - this.cam.x) * 0.1; this.cam.z += (P.y - this.cam.z) * 0.1; }
     this.cam.yaw += (this.cam.tyaw - this.cam.yaw) * 0.12;
@@ -485,7 +496,8 @@ const OW3 = {
     if (P.tx != null) { this.dest.position.set(P.tx, this.heightAt(P.tx, P.ty) + 1.5, P.ty); this.dest.scale.setScalar(1 + Math.sin(t * 4) * 0.1); }
     // towns
     for (const tw of G.towns) {
-      const o = this.towns[tw.id]; if (!o) continue;
+      let o = this.towns[tw.id]; if (!o) continue;
+      if (tw.kind !== 'keep' && o.stage !== townStage(tw)) { this.root.remove(o.g); o.el.remove(); o = this.towns[tw.id] = this.buildTown(tw); }
       if (o.owner !== tw.owner) { o.ban.userData.flag.material = Banner.flagMat(FACTIONS[tw.owner].color); o.owner = tw.owner; }
       M3.waveFlag(o.ban.userData.flag, t, tw.id);
       o.fire.visible = !!tw.siege;
@@ -498,7 +510,7 @@ const OW3 = {
       o.el.classList.toggle('besieged', !!tw.siege);
       o.el.style.setProperty('--c', FACTIONS[tw.owner].color);
       o.el.classList.toggle('plague', !!tw.plague);
-      if (o.lights) o.lights.visible = D < 0.45;
+      if (o.lights) o.lights.visible = D < 0.45 && o.stage >= 0;
       // siege engines batter besieged towns
       if (tw.siege) {
         if (!o.siegeG) { o.siegeG = this.siegeModel(); this.root.add(o.siegeG); }

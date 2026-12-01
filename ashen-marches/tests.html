@@ -37,6 +37,7 @@ details{margin-top:8px}
   <p>Runs the world simulations, a set of auto-played battles and the save-recovery checks inside a copy of the game. Your own saves are not touched: the test copy never writes to your save slots.</p>
   <div class="bar">
     <button class="primary" id="run">Run all tests</button>
+    <a id="dlBase" download="tests-baseline.json" hidden>Download new baseline</a>
     <label>Sim length <select id="days"><option value="120">120 days</option><option value="300" selected>300 days</option></select></label>
     <label><input type="checkbox" id="show"> Show the game while testing</label>
     <span id="summary"></span>
@@ -92,7 +93,7 @@ function loadGame() {
         set(t, k, v) { if (k in t) t[k] = v; else { t.__v = v; t.eval(k + ' = window.__v'); } return true; },
       });
       win.__errs = [];
-      win.addEventListener('error', e => win.__errs.push(e.message));
+      win.addEventListener('error', e => win.__errs.push(e.message + (e.error && e.error.stack ? ' @ ' + e.error.stack.split('\n').slice(1, 4).join(' < ').replace(/https?:\/\/[^/]+\//g, '') : '')));
       win.addEventListener('unhandledrejection', e => win.__errs.push(String(e.reason && e.reason.message || e.reason)));
       // the copy under test must never write to the player's save slots
       W.Game.save = () => {};
@@ -387,7 +388,7 @@ async function fightAuto(p, extra, before) {
       if (cur.phase === 'D') w.document.getElementById('btEnd').click();
       else if (!cur.auto) w.toggleAuto();
     } else { const res = w.document.getElementById('btResult'), bc = w.document.getElementById('btContinue'); if (bc && res && !res.hidden) bc.click(); }
-    if (Date.now() - t0 > 300000) throw new Error('the battle never ended (round ' + cur.round + ')');
+    if (Date.now() - t0 > 300000) throw new Error(`the battle never ended (${cur.terrain}, round ${cur.round}, ${cur.units.filter(u => u.team === 'P' && !u.gone).length} vs ${cur.units.filter(u => u.team === 'E' && !u.gone && !u.noncombat).length})`);
     await new Promise(r => setTimeout(r, 150));
   }
   await done;
@@ -401,6 +402,21 @@ async function fightAuto(p, extra, before) {
 }
 function healAll(n) { const w = W, G = w.G; for (const m of G.roster) if (m.alive) { m.hp = w.mstat(m, 'mhp'); m.injuries = []; } while (w.alive().length < (n || 7)) G.roster.push(w.makeMerc('sellsword', 4)); }
 
+
+/* Baseline tooling: record fingerprints for the seeded worlds and the bot, and offer the JSON as a download. */
+async function recordBaseline(base) {
+  const w = W, days = base ? base.days : 90, seeds = base ? Object.keys(base.runs).map(Number) : [11, 22, 33];
+  const runs = {}; for (const sd of seeds) { runs[sd] = w.Sim.run(sd, days); await tick(); }
+  const bseed = base && base.bot ? base.bot.seed : 9, bdays = base && base.bot ? base.bot.days : 300;
+  const br = w.Bot.run(bseed, bdays);
+  return { version: w.SAVE_VERSION, days, runs, bot: { seed: bseed, days: bdays, botHash: br.botHash, day: br.day, crowns: br.crowns, roster: br.roster }, note: 'Fingerprints of seeded worlds and of the play-through bot. Regenerate when a change to the simulation is intended: use "Download new baseline" in tests.html, or run node tools/update-baseline.js.' };
+}
+function offerBaseline(json) {
+  const a = $('dlBase'); if (!a) return;
+  a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.hidden = false;
+}
+window.makeBaseline = async () => { if (!W) await loadGame(); return JSON.stringify(await recordBaseline(null), null, 1); };
+
 async function robustTests(g) {
   const w = W;
   await test(g, 'Seeded simulations are deterministic', () => {
@@ -409,16 +425,25 @@ async function robustTests(g) {
     assert(a.hash !== c.hash, 'different seeds gave the same world');
     return `seed 7 → ${a.hash} twice; seed 8 → ${c.hash}`;
   });
-  await test(g, 'Regression: seeded runs match the stored baselines', async () => {
+  await test(g, 'Regression: seeded worlds and the play-through bot match the stored baselines', async () => {
     let base = null;
     try { const r = await fetch('tests-baseline.json?' + Date.now()); if (r.ok) base = await r.json(); } catch (e) { /* none */ }
-    const runs = {}; const days = base ? base.days : 90, seeds = base ? Object.keys(base.runs).map(Number) : [11, 22, 33];
-    for (const sd of seeds) { runs[sd] = w.Sim.run(sd, days); await tick(); }
-    window.__baseline = JSON.stringify({ version: w.SAVE_VERSION, days, runs });
-    assert(base, 'no tests-baseline.json yet. Recorded: ' + window.__baseline);
-    const diff = seeds.filter(sd => runs[sd].hash !== base.runs[sd].hash).map(sd => `seed ${sd}: ${base.runs[sd].hash} → ${runs[sd].hash} (towns ${JSON.stringify(runs[sd].owners)})`);
-    assert(!diff.length, 'the simulation changed. If intended, store the new baseline. ' + diff.join('; ') + ' · new baseline: ' + window.__baseline);
-    return `${seeds.length} seeds × ${days} days match (${seeds.map(sd => runs[sd].hash).join(', ')})`;
+    const rec = await recordBaseline(base);
+    window.__baseline = JSON.stringify(rec, null, 1);
+    offerBaseline(window.__baseline);
+    assert(base, 'no tests-baseline.json yet; use "Download new baseline" and save it next to tests.html');
+    const diff = Object.keys(rec.runs).filter(sd => !base.runs[sd] || rec.runs[sd].hash !== base.runs[sd].hash).map(sd => `seed ${sd}: ${base.runs[sd] ? base.runs[sd].hash : 'none'} → ${rec.runs[sd].hash}`);
+    if (!base.bot || base.bot.botHash !== rec.bot.botHash) diff.push(`bot seed ${rec.bot.seed}: ${base.bot ? base.bot.botHash : 'none'} → ${rec.bot.botHash}`);
+    assert(!diff.length, 'the simulation changed (' + diff.join('; ') + '). If the change was intended, use "Download new baseline" and replace tests-baseline.json.');
+    return `${Object.keys(rec.runs).length} seeds × ${rec.days} days and the ${rec.bot.days}-day bot match (${Object.values(rec.runs).map(r => r.hash).join(', ')}; bot ${rec.bot.botHash})`;
+  });
+  await test(g, 'The play-through bot plays 300 days by itself, the same way every time', () => {
+    const a = w.Bot.run(9, 300), b = w.Bot.run(9, 300);
+    assert(a.botHash === b.botHash, `same seed, different play-throughs: ${a.botHash} vs ${b.botHash}`);
+    assert(a.day >= 300, `the bot's company did not last: game over on day ${a.day}`);
+    assert(a.bot.towns > 20 && a.bot.fights > 3 && a.bot.taken > 2, 'the bot made too few decisions: ' + JSON.stringify(a.bot));
+    assert(isFinite(a.crowns) && a.roster > 0, 'the bot ended broken');
+    return `day ${a.day}: ${a.bot.towns} town visits, ${a.bot.taken} contracts taken (${a.bot.paid} paid), ${a.bot.won}/${a.bot.fights} fights won, ${a.bot.fled} avoided, traded ${a.bot.sold} crowns of goods; ${a.roster} mercenaries, ${a.crowns} crowns, renown ${a.renown}`;
   });
   await test(g, 'Old saves of every format upgrade and keep running', async () => {
     w.UI.closeAll(); w.Game.begin('Upgrade Company', 3, 'standard', false); w.UI.closeAll();
@@ -427,6 +452,7 @@ async function robustTests(g) {
       'format 1 (phase 1)': g => { for (const k of ['v2', 'v3', 'v4', 'notables', 'sv', 'endings', 'quests', 'legends', 'timeline', 'leaders', 'spies', 'hist', 'weventsDone', 'ship', 'talks', 'houses', 'renown', 'stakes', 'wagons']) delete g[k]; g.towns = g.towns.filter(t => t.x < 1265); delete g.factions.northmen; delete g.factions.redtide; delete g.factions.paleflame; },
       'format 4': g => { delete g.notables; delete g.sv; delete g.endings; delete g.spies; delete g.hist; delete g.talks; delete g.houses; delete g.factions.northmen; },
       'format 8 (no version stamp)': g => { delete g.sv; delete g.talks; delete g.houses; delete g.factions.northmen; },
+      'format 9': g => { g.sv = 9; delete g.treaties; delete g.trust; delete g.memory; delete g.formations; delete g.loadouts; },
     };
     const out = [];
     for (const [name, strip] of Object.entries(shapes)) {
@@ -642,6 +668,198 @@ async function phase9Tests(g) {
   });
 }
 
+
+/* ---------- Phase 10 ---------- */
+async function phase10Tests(g) {
+  const w = W;
+  w.UI.closeAll(); w.Game.begin('Phase Ten Company', 3, 'standard', false); w.UI.closeAll();
+  const G = w.G; G.crowns = 80000; G.food = 5000; G.renown = 900;
+  healAll(9);
+  for (const m of w.alive()) { m.level = Math.max(m.level, 6); m.hp = w.mstat(m, 'mhp'); }
+  w.buyKeep(); for (const k in w.KEEP_UPGRADES) w.buildKeepUpgrade(k); if (!G.indep) w.raiseBanner();
+  await test(g, 'The invasion deepens: a beachhead, raiding bases and danegeld', () => {
+    G.day = w.INVASION_DAY; G.invasion = null; w.invasionDaily(); G.alert = null;
+    G.invasion.nextWave = G.day; w.invasionDaily(); // second wave
+    assert(G.invasion.waves >= 2, 'fewer than two waves');
+    w.invasionDaily();
+    const bh = w.partyById(G.invasion.beachheadId); assert(bh && bh.beachhead && bh.stageMaps.length === 3, 'no three-stage beachhead');
+    // a Reaver-held town raids its neighbours
+    const t = G.towns.find(o => o.kind !== 'keep' && o.owner !== 'player' && G.roads.some(([a, b]) => a === o.id || b === o.id));
+    const old = t.owner; t.owner = 'northmen';
+    let hit = null; for (let i = 0; i < 20 && !hit; i++) { for (const o of G.towns) o.raidedUntil = 0; hit = w.reaverRaid(t); }
+    t.owner = old;
+    assert(hit, 'a Reaver-held town never raided a neighbour');
+    // danegeld
+    const c0 = G.crowns, cost = w.danegeldCost();
+    assert(w.hostile('northmen', 'player'), 'Reavers not hostile before danegeld');
+    assert(!w.payDanegeld() && G.crowns === c0 - cost, 'danegeld not paid');
+    assert(!w.hostile('northmen', 'player') && w.hostile('northmen', w.MAJOR[0]) !== undefined, 'danegeld did not stop the Reavers');
+    G.invasion.truce = G.day - 1; assert(w.hostile('northmen', 'player'), 'the truce never ended');
+    return `beachhead at strength ${bh.strength} · Reavers from ${t.name} raided ${hit.name} · danegeld ${cost} crowns bought peace until it lapsed`;
+  });
+  await test(g, 'Storm the jarl\'s beachhead in three stages', async () => {
+    healAll(10); for (const m of w.alive()) { m.level = Math.max(m.level, 7); m.hp = w.mstat(m, 'mhp'); }
+    const bh = w.partyById(G.invasion.beachheadId); bh.strength = 5;
+    G.player.x = bh.x - 4; G.player.y = bh.y;
+    const r = await fightAuto(bh);
+    const terrains = r.battles.map(b => b.terrain);
+    assert(terrains[0] === 'siege', 'stage one was not the palisade: ' + terrains[0]);
+    if (r.battles.length > 1) assert(terrains[1] === 'village', 'stage two was not the camp');
+    if (r.battles.length > 2) assert(terrains[2] === 'deck', 'stage three was not the longship');
+    if (r.won && r.battles.length === 3) assert(G.invasion.beachheadDown && G.invasion.broken, 'storming the beachhead did not break the invasion');
+    return `${terrains.join(' → ')}: ${r.won && r.battles.length === 3 ? 'the jarl is dead, the invasion broken' : 'the assault stalled at stage ' + r.battles.length}`;
+  });
+  await test(g, 'Treaties: a pact, a broken promise, trust and memory', () => {
+    const f = w.MAJOR.find(x => !G.factions[x].dead && G.towns.some(t => t.owner === x && t.kind !== 'keep'));
+    const other = w.MAJOR.find(x => x !== f && !G.factions[x].dead);
+    G.rep[f] = 70; G.trust = {}; G.memory = {}; G.treaties = []; G.pdiplo[f] = 'peace';
+    const odds = w.treatyOdds(f, 'nap', { days: 60 });
+    let r = null; for (let i = 0; i < 40 && !(r && r.ok); i++) { G.lastProposal = {}; r = w.proposeTreaty(f, 'nap', { days: 60 }); }
+    assert(r.ok && w.hasTreaty(f, 'nap'), 'the pact was never signed');
+    const t0 = w.trustOf(f), o0 = w.trustOf(other);
+    // attacking their troops breaks it
+    const p = w.addParty({ kind: 'patrol', faction: f, x: G.player.x + 3, y: G.player.y, strength: 2 });
+    w.applyBattleOutcome({ partyId: p.id, partyKind: 'patrol', faction: f, victory: true, retreated: false, initiated: true, kills: 2, units: [], rivals: [], slain: [] });
+    assert(!w.hasTreaty(f, 'nap'), 'attacking their troops did not break the pact');
+    assert(w.trustOf(f) <= t0 - 30 && w.trustOf(other) < o0, `trust did not fall (${t0} → ${w.trustOf(f)}; others ${o0} → ${w.trustOf(other)})`);
+    assert(G.memory[f].some(m => /broke your word/.test(m.text)) && G.memory[other].some(m => /betrayed/.test(m.text)), 'the houses did not remember');
+    const after = w.treatyOdds(f, 'nap', { days: 60 });
+    assert(after < odds, `a broken promise did not make them warier (${odds}% → ${after}%)`);
+    return `pact signed at ${odds}% · broken by an attack · trust ${t0} → ${w.trustOf(f)}, ${w.FACTIONS[other].short} ${o0} → ${w.trustOf(other)} · odds now ${after}%`;
+  });
+  await test(g, 'Treaties: tribute, a town swap, a trade pact, and keeping your word', () => {
+    const f = w.MAJOR.find(x => !G.factions[x].dead && G.towns.some(t => t.owner === x && t.kind !== 'keep'));
+    G.pdiplo[f] = 'peace'; G.rep[f] = 80; G.trust[f] = 100; G.treaties = [];
+    let r = null; for (let i = 0; i < 40 && !(r && r.ok); i++) { G.lastProposal = {}; r = w.proposeTreaty(f, 'tribute', { dir: 'us', amount: 60, days: 30 }); }
+    assert(r.ok && G.tribute[f] === -60, 'tribute treaty not in force');
+    const mine = w.myTowns()[0] || (() => { const t = G.towns.find(o => o.kind === 'farm' && o.owner !== 'player'); w.captureTown(t); return t; })();
+    mine.prosperity = 95; mine.garrison = 12;
+    const theirs = G.towns.filter(t => t.owner === f && t.kind !== 'keep').sort((a, b) => w.townWorth(a) - w.townWorth(b))[0];
+    let s = null; for (let i = 0; i < 40 && !(s && s.ok); i++) { G.lastProposal = {}; s = w.proposeTreaty(f, 'swap', { give: mine.id, take: theirs.id }); }
+    assert(s.ok && mine.owner === f && theirs.owner === 'player', 'town swap did not happen');
+    let tp = null; for (let i = 0; i < 40 && !(tp && tp.ok); i++) { G.lastProposal = {}; tp = w.proposeTreaty(f, 'trade', {}); }
+    assert(tp.ok && w.tradeTaxBonus(theirs) > 1, 'trade pact gave no tax bonus');
+    const tr0 = w.trustOf(f); G.day += 31; w.diplomacyDaily();
+    assert(!G.tribute[f] && w.trustOf(f) > tr0 - 1 && G.memory[f].some(m => /kept your word/.test(m.text)), 'expiry not honoured');
+    w.Diplomacy.open(); assert(w.document.querySelectorAll('.dip').length >= 3 && w.document.querySelector('[data-dprop]'), 'diplomacy screen empty'); w.UI.closeAll();
+    return `tribute 60/week · swapped ${mine.name} for ${theirs.name} · trade pact +10% taxes · tribute expired, word kept (trust ${w.trustOf(f)})`;
+  });
+  await test(g, 'Specialisations, loadouts and the quartermaster', () => {
+    const m = w.alive()[0]; m.level = 8; m.spec = null;
+    const mel = w.mstat(m, 'melee'); assert(w.chooseSpec(m, 'champion') && w.mstat(m, 'melee') === mel + 10, 'champion bonus missing');
+    const s2 = w.alive()[1]; s2.level = 8; s2.spec = null; w.chooseSpec(s2, 'quartermaster');
+    assert(w.hasSpec('quartermaster') && w.qmFee() === 0, 'quartermaster spec not counted');
+    // loadouts
+    const a = w.alive()[2]; a.weapon = w.makeItem('sword'); G.stash.push(w.makeItem('axe'));
+    const wid = a.weapon.id; w.saveLoadout('A');
+    const axe = G.stash.find(x => x.base === 'axe'); w.equip(a, axe.id);
+    assert(a.weapon.base === 'axe', 'equip failed'); w.applyLoadout('A');
+    assert(a.weapon.id === wid, 'loadout did not restore the sword');
+    // quartermaster
+    const t = G.towns.find(o => !w.hostile(o.owner, 'player') && o.kind !== 'keep');
+    G.qm = { on: true, days: 10 }; G.food = 0; const c0 = G.crowns;
+    const out = w.quartermasterVisit(t); assert(G.food >= 10 * w.alive().length && G.crowns < c0, 'quartermaster bought no food');
+    return `champion +10 melee · quartermaster serves free · loadout A restored · ${out.join('; ')}`;
+  });
+  await test(g, 'Formations are remembered per kind of battle', async () => {
+    healAll(8); G.formations = {};
+    const p1 = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 3 });
+    let spot = null;
+    await fightAuto(p1, { terrain: 'plains', noAmbush: true }, async B => {
+      const u = w.live('P').find(x => x.ref);
+      for (let y = 0; y < B.h && !spot; y++) for (let x = 0; x <= B.deployMax && !spot; x++) if (w.passable(x, y) && !w.unitAt(x, y)) spot = { x, y };
+      w.deployClick(u.x, u.y); w.deployClick(spot.x, spot.y);
+      spot.ref = u.ref; assert(u.x === spot.x && u.y === spot.y, 'deploy move failed');
+      w.document.getElementById('btForm').click();
+      assert(G.formations.field && G.formations.field[u.ref], 'formation not saved');
+    });
+    healAll(8);
+    const p2 = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 3 });
+    let placed = false, n = 0;
+    await fightAuto(p2, { terrain: 'plains', noAmbush: true }, async B => { const u = B.units.find(x => x.ref === spot.ref); n = B.formationApplied; placed = !u || (u.x === spot.x && u.y === spot.y) || !w.passable(spot.x, spot.y); });
+    assert(n > 0 && placed, `formation not applied (${n} placed)`);
+    return `saved for the open field; ${n} soldiers back in place next battle`;
+  });
+  await test(g, 'Living towns: growth, ruin, elections and fairs', () => {
+    const t = G.towns.find(o => o.kind === 'farm' && w.notablesOf(o).length);
+    t.stage = 0; t.prosperity = 95; for (let i = 0; i < 6; i++) w.growthDaily();
+    const grown = t.stage;
+    t.prosperity = 8; for (let i = 0; i < 6; i++) w.growthDaily();
+    const ruined = t.stage; t.prosperity = 60; t.stage = null;
+    assert(grown >= 2 && ruined === -1, `growth ${grown}, ruin ${ruined}`);
+    t.election = null; t.nextElection = G.day; w.electionsDaily(); assert(t.election, 'no election called');
+    const cand = t.election.cands[0]; assert(!w.backCandidate(t, cand.id), 'could not back a candidate');
+    G.day = t.election.day; w.electionsDaily(); assert(t.reeve && !t.election, 'no reeve elected');
+    t.fair = { kind: 'festival', day: G.day, until: G.day + 3 }; assert(w.fairOn(t), 'fair not on');
+    const card = w.fairCard(t); assert(card.choices.length === 3, 'fair card wrong'); const res = card.choices[1].ok();
+    const f2 = { kind: 'fair', day: G.day, until: G.day + 3 }; t.fair = f2; const c2 = w.fairCard(t); c2.choices[2].ok();
+    assert(/Town government/.test(w.electionBox(t)) && /festival|fair/i.test(w.fairBox(t)), 'town boxes missing');
+    t.fair = null;
+    return `${t.name}: stage ${grown} at prosperity 95, ruin at 8 · ${t.reeve.name} elected reeve (${t.reeve.trait}${t.reeve.backed ? ', backed by you' : ''}) · festival: "${res}"`;
+  });
+  for (const branch of [0, 1]) await test(g, `Local story: three troubles in one town, choice ${branch + 1}`, () => {
+    healAll(8); G.alert = null;
+    const t = G.towns.find(o => w.canHearTroubles(o) && o.owner !== 'player');
+    const q = w.startLocalStory(t); assert(q, 'no local story'); G.alert.card.choices[0].ok(); G.alert = null;
+    const steps = [];
+    for (let guard = 0; q.status === 'active' && guard < 6; guard++) {
+      const p = w.partyById(q.partyId); assert(p, 'the story band is missing at part ' + (q.stage + 1));
+      w.questOnBattle({ victory: true, partyId: q.partyId }); w.removeParty(p); steps.push('battle ' + (steps.length + 1));
+      if (G.alert && G.alert.type === 'quest' && G.alert.id === q.id) { G.alert.card.choices[branch].ok(); G.alert = null; }
+      w.questsDaily(); G.alert = null;
+    }
+    assert(q.status === 'done' && t.storyDone, 'the story ended as ' + q.status);
+    assert(/settled/.test(w.storyBox(t)), 'town box not updated');
+    return `${t.name}: ${steps.join(' → ')} → done`;
+  });
+  await test(g, 'Presentation: snow and fog on the map, battle effects, battle music', async () => {
+    G.day = 200; G.hour = 12; G.weather = { t: 'rain', until: G.day + 2 };
+    assert(w.Wx.kind() === 'snow', 'winter rain is not snow: ' + w.Wx.kind());
+    for (let i = 0; i < 3; i++) { w.OW.draw && w.OW.draw(); await new Promise(r => setTimeout(r, 60)); }
+    if (w.OW3.on && w.OW3.built) { w.Wx3.update(w.OW3, 1); assert(w.Wx3.snow.visible, '3D snow not shown'); }
+    G.weather = { t: 'fog', until: G.day + 2 }; w.OW.draw && w.OW.draw();
+    if (w.OW3.on && w.OW3.built) { w.Wx3.update(w.OW3, 2); assert(w.Wx3.fog.visible, '3D fog banks not shown'); }
+    G.day = 20; G.weather = { t: 'clear', until: G.day + 2 };
+    healAll(8); w.ensureCaptain();
+    const p = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 6 });
+    let mom = 0, fx = 0;
+    await fightAuto(p, { terrain: 'river', noAmbush: true }, async B => {
+      const cap = B.units.find(u => u.captain); for (const u of B.units) if (u.team === 'P' && u !== cap) { u.hp = 0; u.gone = true; } w.lastStandCheck(cap);
+      w.BattleFx.add('torch', 3, 3); fx = w.BattleFx.list.length;
+      await new Promise(r => setTimeout(r, 300));
+      mom = w.battleMomentum();
+    });
+    assert(fx > 0 && mom > 0 && mom < 1, `effects ${fx}, momentum ${mom}`);
+    return `snow in winter rain, fog banks, last-stand ring and torch effects drawn · battle momentum ${(mom * 100).toFixed(0)}% for the company`;
+  });
+  await test(g, 'The phone battle camera keeps the whole grid on screen', async () => {
+    if (!w.BT3.on && !w.Prefs.three) return 'skipped in 2D (the 2D view scales to fit)';
+    healAll(8);
+    const p = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 3 });
+    let worst = 0, aspect = 0;
+    await fightAuto(p, { terrain: 'plains', noAmbush: true }, async B => {
+      if (!w.BT3.on) return;
+      const st = w.document.getElementById('btStage'), keep = st.style.cssText;
+      st.style.width = '390px'; st.style.height = '560px'; st.style.flex = 'none';
+      w.BT3.resize(); w.BT3.fitCamera(); w.BT3.render();
+      aspect = w.BT3.cv.clientWidth / w.BT3.cv.clientHeight;
+      const V = w.THREE.Vector3;
+      for (const [x, z] of [[0, 0], [B.w, 0], [0, B.h], [B.w, B.h]]) { const v = new V(x, 0, z).project(w.BT3.camera); worst = Math.max(worst, Math.abs(v.x), Math.abs(v.y)); }
+      st.style.cssText = keep; w.BT3.resize();
+    });
+    if (!aspect) return '3D unavailable here';
+    assert(worst <= 1, `a grid corner falls off screen (|ndc| ${worst.toFixed(2)}) at aspect ${aspect.toFixed(2)}`);
+    return `portrait ${aspect.toFixed(2)}: every grid corner on screen (max |ndc| ${worst.toFixed(2)})`;
+  });
+  await test(g, 'Frame-time HUD', async () => {
+    w.FrameHud.set(true); await new Promise(r => setTimeout(r, 1200));
+    const s = w.FrameHud.stats(), txt = w.document.getElementById('fpsHud').textContent;
+    w.FrameHud.set(false);
+    assert(s.fps > 0 && /fps/.test(txt), 'no frame stats');
+    return txt;
+  });
+}
+
 async function soakTest(g) {
   const w = W;
   await test(g, '600 days: daily-tick time and save size within budget', async () => {
@@ -789,6 +1007,8 @@ async function runAll() {
   await phase8Tests(gk);
   const gl = group('Late game, story and accessibility');
   await phase9Tests(gl);
+  const g10 = group('Invasion, diplomacy, company, towns, presentation');
+  await phase10Tests(g10);
   const grob = group('Determinism, regression and save upgrades');
   await robustTests(grob);
   const gsoak = group('Soak test (600 days)');
@@ -803,7 +1023,7 @@ async function runAll() {
   window.__done = { pass, fail };
 }
 $('run').onclick = runAll;
-window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else await robustTests(g); window.__done = { pass, fail }; };
+window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else if (name === 'p10') await phase10Tests(g); else await robustTests(g); window.__done = { pass, fail }; };
 if (location.search.includes('auto')) runAll();
 </script>
 </body>

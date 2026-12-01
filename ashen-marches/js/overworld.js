@@ -154,7 +154,8 @@ const OW = {
     const D = daylight(), wx = G.weather && G.weather.t;
     if (D < 1) { ctx.fillStyle = `rgba(10,16,40,${0.45 * (1 - D)})`; ctx.fillRect(0, 0, WORLD_W, WORLD_H); }
     if (wx === 'fog') { ctx.fillStyle = 'rgba(160,160,150,.22)'; ctx.fillRect(0, 0, WORLD_W, WORLD_H); }
-    if (wx === 'rain') { ctx.strokeStyle = 'rgba(170,190,210,.35)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = 0; i < 120; i++) { const x = (i * 97 + now / 3) % WORLD_W, y = (i * 53 + now / 1.5) % WORLD_H; ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 12); } ctx.stroke(); }
+    Wx.draw2d(ctx, now);
+    if (wx === 'rain' && Wx.kind() === 'rain') { ctx.strokeStyle = 'rgba(170,190,210,.35)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = 0; i < 120; i++) { const x = (i * 97 + now / 3) % WORLD_W, y = (i * 53 + now / 1.5) % WORLD_H; ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 12); } ctx.stroke(); }
     ctx.restore();
   },
 
@@ -183,6 +184,10 @@ const OW = {
       if (t.kind === 'lumber') { ctx.fillStyle = '#7a5530'; ctx.fillRect(-14, 6, 10, 3); ctx.fillRect(-13, 3, 10, 3); }
       if (t.kind === 'port') { ctx.strokeStyle = '#e8e2d6'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(14, 8); ctx.lineTo(14, -10); ctx.stroke(); ctx.fillStyle = '#e8e2d6'; ctx.beginPath(); ctx.moveTo(14, -10); ctx.lineTo(20, 0); ctx.lineTo(14, 0); ctx.fill(); }
     }
+    // growth and decline: outskirts of new houses, or ruin
+    const stg = t.kind === 'keep' ? 0 : townStage(t);
+    if (stg > 0) for (let i = 0; i < stg * 2; i++) { const a = i * 2.4 + t.id, r = 21 + (i % 2) * 4, hx = Math.cos(a) * r, hy = Math.sin(a) * r * 0.45 + 3; ctx.fillStyle = stone; ctx.fillRect(hx - 3.5, hy - 1.5, 7, 6); ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(hx - 5, hy - 1); ctx.lineTo(hx, hy - 6); ctx.lineTo(hx + 5, hy - 1); ctx.fill(); }
+    if (stg < 0) { ctx.fillStyle = 'rgba(30,26,22,.55)'; ctx.beginPath(); ctx.ellipse(0, 2, 19, 10, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#6b6258'; ctx.lineWidth = 2; for (let i = 0; i < 4; i++) { const x = -12 + i * 8; ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x + 2, 1 - (i % 2) * 4); ctx.stroke(); } }
     // banner
     ctx.strokeStyle = '#2a211a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(0, -32); ctx.stroke();
     ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, -32); ctx.lineTo(11, -29); ctx.lineTo(0, -25); ctx.fill();
@@ -211,6 +216,14 @@ const OW = {
       if (p.faction === 'northmen') { ctx.strokeStyle = '#5b3e24'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(14, 1); ctx.quadraticCurveTo(19, -4, 16, -8); ctx.stroke(); }
       ctx.strokeStyle = '#2a1e12'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -16); ctx.stroke();
       ctx.fillStyle = col; ctx.fillRect(-7, -15, 13, 11); ctx.strokeStyle = dk; ctx.lineWidth = 1; ctx.strokeRect(-7, -15, 13, 11);
+      ctx.restore(); return;
+    }
+    if (p.beachhead) {
+      // the jarl's beachhead: a ring of stakes around tents, a beached longship behind
+      ctx.fillStyle = '#5b3e24'; ctx.beginPath(); ctx.moveTo(-16, 8); ctx.lineTo(12, 8); ctx.quadraticCurveTo(18, 2, 15, -2); ctx.lineTo(-14, 4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8a7a5a'; ctx.beginPath(); ctx.moveTo(-8, 4); ctx.lineTo(-2, -8); ctx.lineTo(4, 4); ctx.fill();
+      ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = 2; for (let a = 0; a < 6.28; a += 0.5) { const x = Math.cos(a) * 13, y = Math.sin(a) * 7 - 1; ctx.beginPath(); ctx.moveTo(x, y + 3); ctx.lineTo(x, y - 5); ctx.stroke(); }
+      ctx.fillStyle = col; ctx.fillRect(1, -18, 9, 6); ctx.strokeStyle = '#2a1e12'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(1, -18); ctx.lineTo(1, -6); ctx.stroke();
       ctx.restore(); return;
     }
     if (p.kind === 'camp') {

@@ -79,6 +79,31 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 - **Accessibility and UX**: full keyboard play. On the map, arrow keys march, `[` and `]` pick a town, `C` travels there and `H` describes the surroundings. In battle, arrow keys move a grid cursor, `C` acts on it, `T` torches, `U` undoes and `H` describes the battle. All of these can be rebound. Screen readers get a live region that reads the battle log, tile descriptions (terrain, unit, health, hit chance, flank) and map summaries, and the map and battle canvases carry up-to-date labels. First-time tips explain ships, the council, camp, the battle tools, vassal houses and the invasion (switchable in Settings). After three or more days of travel, a digest lists what changed: towns that changed hands, wars and peace, deaths and recruits, world events, treasury and price moves.
 - **Robustness**: `Sim.run(seed, days)` runs a seeded, synchronous simulation and returns a fingerprint, so the same seed always gives the same world. `tests-baseline.json` stores fingerprints for three seeds; tests.html fails when they change, and prints the new baseline to paste in if the change was intended. Saves carry a format version (`sv`, now 9). Every older format upgrades step by step, and the load message lists what was upgraded. A save from a newer build is refused with a clear message instead of crashing.
 
+## Phase 10
+- **Invasion depth**: the Reavers now send six fleets, every 14–20 days. After the second, the jarl lands and builds a beachhead that sends out war bands and grows stronger. Storming it is a three-stage battle (palisade, camp, then the jarl's longship) that breaks the invasion; the great houses may also storm it after it has stood 45 days. Reaver-held towns raid their neighbours along the roads. You can pay the jarl danegeld for 60 days of peace (World tab), and the houses sometimes buy him off too.
+- **Diplomacy**: a Diplomacy screen (World tab) shows each house's leader, standing, trust in you, treaties and memory, plus the state of every pair of houses and recent changes. Under your own banner you can propose treaties with terms:
+  - a non-aggression pact for 30, 60 or 90 days;
+  - tribute either way, at a chosen amount for a fixed term;
+  - a town swap (the screen shows what each town is worth);
+  - a trade pact (+10% taxes for 90 days);
+  - a marriage alliance.
+
+  The odds are shown before you propose. Keeping your word raises trust when a treaty expires. Attacking a house's troops or declaring war during a pact breaks it: that house's trust falls by 35, every other house hears of it, and all of it shows in their memory and lowers your odds. A treacherous lord who grows strong may tear up a pact. Houses that distrust you declare war more readily.
+- **Company management**: save a deployment formation for each kind of battle (open field, assaults, defending walls, boarding actions), and it is applied the next time. Save two gear loadouts for the whole company and swap between them. A quartermaster (3 crowns a day) buys food up to a chosen number of days and repairs the ship in every friendly town. At level 8 a veteran can specialise:
+  - **Champion**: +10 melee, resolve and hitpoints.
+  - **Tactician**: a deeper deployment zone and +8 initiative.
+  - **Quartermaster**: 15% less food, 5% lower wages, and free quartermaster duties.
+  - **Surgeon**: fallen soldiers are 40% less likely to die.
+- **Living towns**: towns grow new houses on their outskirts as they prosper and fall into ruin below prosperity 18, on both maps. Every 60 days each town elects a reeve from its notables and a challenger. Each reeve's temperament has a lasting effect, and you can back a candidate for 120 crowns. Market fairs and harvest festivals are announced ahead and can be attended: rare goods, a tourney, drinking with the townsfolk, alms. Every town has a three-part local story (a wolf pack, the brigand chief behind it, then his brothers' revenge raid), started from the town screen.
+- **Presentation**: rain turns to snow in deep winter. Drifting fog banks and snowfall appear on the 2D and 3D maps, and towns light up at night. In battle, torching bursts into flame, soldiers hop across boarding planks, and a cornered captain gets a pulsing gold ring. The battle music speeds up as the fight swings either way, drops in key and adds drums when you are losing, and adds a high line when you are winning.
+- **Quality**:
+  - **Phone battle camera**: it now finds the closest view that keeps every corner of the grid on screen, so the left and right columns are no longer cut off.
+  - **Frame time**: a frame-time HUD (Settings, Help) shows fps and the median and 95th-percentile frame time. If the 3D view stays slower than 40 ms a frame, it lowers its resolution in steps and says so. On an emulated phone with a 6× slower CPU, the 3D map rose from 20 to 30 fps.
+  - **Play-through bot**: `Bot.run(seed, days)` plays a whole campaign by itself and fingerprints the result. It buys food, hires, trades, takes and turns in bounties, hunts weak bands, flees strong ones, and resolves fights with a quick resolver through the real aftermath code.
+  - **Stalemates**: a battle that stalls past round 60 (usually a wall nobody can break) ends with the company falling back.
+  - **Baselines**: `tests-baseline.json` now also holds the bot's fingerprint. When the simulation changes on purpose, use the bench's "Download new baseline" link or run `node tools/update-baseline.js` against a local server.
+  - **Save format**: now 10.
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
@@ -113,6 +138,12 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 | `lategame.js` | The Reaver invasion by sea, fleets, AI councils, counter-intelligence, legendary sets, vassal houses |
 | `story.js` | Campfire conversations, personal endings, the dragon, revolt and sea quest chains |
 | `access.js` | Keyboard play, screen-reader descriptions, first-time tips, the travel digest |
+| `diplomacy.js` | Treaties with terms, trust and memory, the diplomacy screen |
+| `company.js` | Specialisations, formations, loadouts, the quartermaster |
+| `towns.js` | Town growth and ruin, elections and reeves, fairs and festivals, local stories |
+| `fx.js` | Map weather (snow, fog banks), battle animations, battle-momentum music |
+| `bot.js` | The seeded play-through bot and the frame-time HUD with adaptive 3D resolution |
+| `../tools/update-baseline.js` | Regenerates `tests-baseline.json` in headless Chromium |
 | `ui.js` | HUD, panels, town screens, sheets, aftermath |
 | `sprites.js` | Paper-doll figures (swappable helmet/armour/weapon/shield) |
 | `main.js` | Boot, save slots, migration, clock, battle aftermath, tutorial |

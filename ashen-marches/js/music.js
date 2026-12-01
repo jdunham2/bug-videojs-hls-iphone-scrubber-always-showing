@@ -58,7 +58,8 @@ const Music = {
         this.note(M.root - 12 + M.scale[chord % M.scale.length], t, sec * 15, 'sine', 0.07);
         if (M.pad) for (const k of [0, 2, 4]) this.note(M.root + M.scale[(chord + k) % M.scale.length], t, sec * 15, 'sine', 0.018);
       }
-      if (M.drums) { if (s % 4 === 0) this.drum(t, true); if (s % 8 === 6) this.drum(t, false); }
+      if (M.drums) { if (s % 4 === 0) this.drum(t, true); if (s % 8 === 6) this.drum(t, false); if ((this.momentum || 0.5) < 0.38 && s % 2 === 1) this.drum(t, false); }
+      if (this.mode === 'battle' && (this.momentum || 0.5) > 0.62 && s % 4 === 2) this.note(M.root + 24 + M.scale[(chord + 4) % M.scale.length], t, sec * 0.8, 'triangle', 0.025);
       else if (this.mode === 'town' && s % 8 === 4) this.note(M.root + 24, t, 0.05, 'square', 0.01);
       this.step++; this.next += sec;
     }

@@ -218,10 +218,23 @@ const BT3 = {
   fitCamera() {
     const B = Battle.B; if (!B) return;
     const aspect = this.cv.clientWidth / Math.max(1, this.cv.clientHeight);
-    this.cam.pitch = aspect < 0.9 ? 1.18 : 0.92;
-    const f = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const needW = (B.w + 0.5) / (2 * f * aspect), needH = (B.h + 2) / (2 * f) * 0.78;
-    this.cam.dist = Math.max(needW, needH) * 0.96;
+    this.cam.pitch = aspect < 0.9 ? 1.24 : 0.92;
+    if (!this.camera || !this.center) { const f = Math.tan(THREE.MathUtils.degToRad(40 / 2)); this.cam.dist = Math.max((B.w + 0.5) / (2 * f * aspect), (B.h + 2) / (2 * f) * 0.78) * 0.96; return; }
+    // fit numerically: the closest camera that keeps every corner of the grid (and the tops of the
+    // units standing on it) on screen. Perspective makes the near rows wider than the far ones,
+    // which a formula on the centre distance misses on tall phone screens.
+    this.camera.aspect = aspect; this.camera.updateProjectionMatrix();
+    const pts = [];
+    for (const [x, z] of [[0, 0], [B.w, 0], [0, B.h], [B.w, B.h], [B.w / 2, 0], [B.w / 2, B.h]]) { pts.push(new THREE.Vector3(x, 0, z)); pts.push(new THREE.Vector3(x, 1.5, z)); }
+    const c = this.center, yaw = this.cam.tyaw, pitch = this.cam.pitch, v = new THREE.Vector3();
+    const fits = d => {
+      this.camera.position.set(c.x + Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d, c.z + Math.cos(yaw) * Math.cos(pitch) * d);
+      this.camera.lookAt(c.x, 0.2, c.z + 0.4); this.camera.updateMatrixWorld();
+      return pts.every(p => { v.copy(p).project(this.camera); return Math.abs(v.x) <= 0.97 && Math.abs(v.y) <= 0.93 && v.z < 1; });
+    };
+    let lo = 2, hi = 120;
+    for (let i = 0; i < 28; i++) { const m = (lo + hi) / 2; if (fits(m)) hi = m; else lo = m; }
+    this.cam.dist = hi;
   },
   resize() {
     if (!this.on) return;
@@ -345,8 +358,10 @@ const BT3 = {
       seen.add(u.id);
       const vis = !B.night && B.weather !== 'fog' || playerSees(u);
       const e = this.unitEntry(u);
-      const y = this.th(u.px, u.py) + 0.06;
+      const y = this.th(u.px, u.py) + 0.06 + BattleFx.hop(u, now);
       e.g.position.set(u.px + 0.5, y, u.py + 0.5);
+      if (u.lastStand && !e.ls) { e.ls = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 6, 24), M3.mat('#ffd36a', { basic: true })); e.ls.rotation.x = -Math.PI / 2; e.ls.position.y = 0.06; e.g.add(e.ls); }
+      if (e.ls) e.ls.scale.setScalar(1 + Math.sin(now / 220) * 0.08);
       const target = -(u.ang ?? (u.team === 'E' ? Math.PI : 0));
       let dy = target - e.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
       e.yaw += dy * 0.25; e.fig.rotation.y = e.yaw;
@@ -502,3 +517,4 @@ BattleHooks.onStance = () => Sfx.play('stance');
 BattleHooks.onEnd = v => Sfx.play(v ? 'win' : 'lose');
 BattleHooks.onTile = (x, y) => { if (BT3.on) BT3.tileChanged(x, y); };
 BattleHooks.onWeather = () => { if (BT3.on && Battle.B) BT3.applyWeather(Battle.B); };
+BattleHooks.onTorch = (u, tg) => { if (BT3.on) { BT3.burst({ px: tg.x, py: tg.y }, '#ff8a3a', 26); BT3.burst(u, '#ffd36a', 10); } Sfx.play('hit'); };

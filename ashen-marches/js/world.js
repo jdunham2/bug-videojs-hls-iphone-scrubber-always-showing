@@ -59,6 +59,7 @@ function modsOf(m) {
   for (const s of m.scars) list.push(s.mods);
   for (const g of gearMods(m)) list.push(g);
   if (typeof setBonuses === 'function') for (const b of setBonuses(m)) list.push(b);
+  if (typeof specMods === 'function') for (const b of specMods(m)) list.push(b);
   return list;
 }
 function mstat(m, stat) {
@@ -223,11 +224,13 @@ function hostile(a, b) {
   if (a === b) return false;
   if (a === 'player' || b === 'player') {
     const o = a === 'player' ? b : a;
-    if (o === 'bandits' || o === 'beasts' || o === 'thehorde' || o === 'blight' || o === 'northmen') return true;
+    if (o === 'northmen') return !(typeof northTruce === 'function' && northTruce('player'));
+    if (o === 'bandits' || o === 'beasts' || o === 'thehorde' || o === 'blight') return true;
     if (G.indep && G.pdiplo && G.pdiplo[o]) return G.pdiplo[o] === 'war';
     return (G.rep[o] || 0) <= -40;
   }
-  if (a === 'thehorde' || b === 'thehorde' || a === 'blight' || b === 'blight' || a === 'northmen' || b === 'northmen') return true;
+  if (a === 'northmen' || b === 'northmen') return !(typeof northTruce === 'function' && northTruce(a === 'northmen' ? b : a));
+  if (a === 'thehorde' || b === 'thehorde' || a === 'blight' || b === 'blight') return true;
   if ((a === 'bandits' && b === 'beasts') || (a === 'beasts' && b === 'bandits')) return false;
   if (a === 'bandits' || b === 'bandits' || a === 'beasts' || b === 'beasts') return true;
   return diplo(a, b) === 'war';
@@ -236,6 +239,7 @@ function setDiplo(a, b, state, why) {
   const k = pairKey(a, b), old = G.diplo[k] || 'peace';
   if (old === state) return;
   G.diplo[k] = state;
+  if (typeof recordDiplo === 'function') recordDiplo(a, b, state);
   const A = FACTIONS[a].name, B = FACTIONS[b].name;
   if (state === 'war') { G.rel[k] = Math.min(G.rel[k], -50); G.warSince[k] = G.day; addLog(`${A} has declared war on ${B}${why ? ' ' + why : ''}.`, 'war', true); }
   else if (state === 'peace') { G.rel[k] = -10; addLog(`${A} and ${B} have signed a truce.`, 'war', true); }
@@ -909,6 +913,7 @@ function dailyTick() {
   rumorsDaily();
   campaignsDaily();
   realmDiplomacy();
+  diplomacyDaily();
   questsDaily();
   timelineDaily();
   economyDaily();
@@ -916,6 +921,7 @@ function dailyTick() {
   endgameDaily();
   kingdomDaily();
   lateGameDaily();
+  townsDaily();
   worldEventsDaily();
   crisisDaily();
   checkContractsDaily();
@@ -1102,7 +1108,7 @@ function companyDaily() {
   if (!ms.length) { checkWipeout('desertion'); return; }
   const inTown = G.player.goal && G.player.goal.type === 'town' && U.dist(townById(G.player.goal.id), G.player) < 8;
   // food
-  G.food -= ms.length;
+  G.food -= Math.ceil(ms.length * (typeof hasSpec === 'function' && hasSpec('quartermaster') ? 0.85 : 1));
   if (G.food < 0) {
     G.food = 0;
     for (const m of ms) { changeMood(m, -12); m.hp = Math.max(1, m.hp - 6); }
@@ -1115,7 +1121,7 @@ function companyDaily() {
     for (const id of G.stakes || []) { const t = townById(id); if (t && !hostile(t.owner, 'player') && !t.siege) income += Math.round(t.prosperity * 0.7); }
     if (income) { G.crowns += income; G.stats.earned += income; addLog(`Your workshop stakes paid ${income} crowns.`, 'trade'); }
     realmPayday();
-    const total = Math.round(U.sum(ms, m => m.wage) * (hasCouncil('steward') ? 0.9 : 1)) + (G.ship ? SHIP_UPKEEP : 0) + ((G.wagons || 1) - 1) * 6 + keepUpkeep();
+    const total = Math.round(U.sum(ms, m => m.wage) * (hasCouncil('steward') ? 0.9 : 1) * (hasSpec('quartermaster') ? 0.95 : 1)) + (G.ship ? SHIP_UPKEEP : 0) + ((G.wagons || 1) - 1) * 6 + keepUpkeep() + qmFee();
     if (G.crowns >= total) { G.crowns -= total; addLog(`Paid ${total} crowns in wages.`, 'company'); }
     else {
       const paid = G.crowns; G.crowns = 0;
@@ -1149,12 +1155,13 @@ function applyBattleOutcome(res) {
   G.stats.battles++;
   if (res.victory) { G.stats.wins++; gainRenown(p && (p.kind === 'warband' || p.kind === 'camp') ? 12 : 5, 'victory'); }
   G.stats.kills += res.kills;
+  if (p && MAJOR.includes(p.faction) && G.indep && res.initiated) breakTreaties(p.faction, 'you attacked their troops');
   if (p) {
     if (res.victory) {
       onFactionLoss(p.faction, true);
       if (p.kind === 'preacher') preacherBeaten(p);
       if (p.kind === 'camp' || p.kind === 'den' || p.kind === 'pit') onLairCleared(p, 'player');
-      if (p.kind === 'garrison' && p.stage !== 1) captureTown(townById(p.townId));
+      if (p.kind === 'garrison' && (!p.stageMaps || p.stage >= p.stageMaps.length)) { captureTown(townById(p.townId)); if (p.beachhead && G.invasion) beachheadDestroyed(true); }
       if (p.faction === 'thehorde' && G.crisis) G.crisis.playerWins = (G.crisis.playerWins || 0) + 1;
       if (p.faction === 'northmen' && G.invasion) { G.invasion.playerWins++; if (p.jarl) { grantLegend('skarn', 'taken from the jarl\'s sea-chest'); addLog(`${G.invasion.jarl} is dead. The Reavers lose heart.`, 'war', true); } }
       if (p.kind === 'dragon') { grantLegend('ashwyrm', 'cut from the Ashwyrm\'s hoard'); if (G.chainDragon) G.chainDragon = 'slain'; }

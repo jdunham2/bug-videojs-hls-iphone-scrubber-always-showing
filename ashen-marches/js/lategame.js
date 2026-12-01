@@ -21,16 +21,77 @@ function launchFleet(o) {
   p.x = o.path[0].x; p.y = o.path[0].y;
   return p;
 }
+const INVASION_WAVES = 6;
 function invasionDaily() {
   if (G.day === INVASION_DAY - 12) addLog('Fishermen on the eastern shore speak of sails on the northern horizon: dragon-prowed longships, dozens of them.', 'rumor', true);
   if (!G.invasion && G.day >= INVASION_DAY) startInvasion();
   const I = G.invasion;
   if (!I || !I.active) return;
   const parties = G.parties.filter(p => p.faction === 'northmen'), towns = G.towns.filter(t => t.owner === 'northmen');
-  if (I.waves < 4 && G.day >= I.nextWave) invasionWave(I.waves === 3);
-  // held towns pay the Reavers, who send out new war bands from them
-  for (const t of towns) { if (U.chance(0.04) && !G.parties.some(p => p.faction === 'northmen' && !p.fleet && p.home === t.id)) { const tg = pickWarTarget('northmen', t); if (tg) addParty({ kind: 'warband', faction: 'northmen', x: t.x, y: t.y, strength: U.ri(14, 20), target: { type: 'town', id: tg.id }, home: t.id, name: 'Reaver war band' }); } }
-  if (I.waves >= 4 && !parties.length && !towns.length) endInvasion();
+  if (I.waves < INVASION_WAVES && G.day >= I.nextWave && !I.broken) invasionWave(false);
+  // after the second wave the jarl lands and fortifies a beachhead
+  if (I.waves >= 2 && !I.beachheadId && !I.beachheadDown) buildBeachhead();
+  const bh = I.beachheadId && partyById(I.beachheadId);
+  if (I.beachheadId && !bh && !I.beachheadDown) beachheadDestroyed(false);
+  if (bh) {
+    if (G.day % 10 === 0 && bh.strength < 24) bh.strength += 2;
+    // the great houses may storm it themselves, once it has stood a while
+    if (G.day - (I.bhSince || G.day) > 45 && U.chance(0.015)) {
+      const f = MAJOR.filter(x => !G.factions[x].dead && G.factions[x].treasury > 600 && !northTruce(x)).sort((a, b) => powerOf(b) - powerOf(a))[0];
+      if (f) { G.factions[f].treasury -= 400; if (powerOf(f) * U.rf(0.5, 1.2) > bh.strength * 2) { addLog(`${FACTIONS[f].name} storms the Reaver beachhead and burns the jarl's longship!`, 'war', true); removeParty(bh); beachheadDestroyed(false); return; } addLog(`${FACTIONS[f].name} threw its men at the Reaver beachhead and was beaten back.`, 'war', true); }
+    }
+    if (G.day >= (I.nextSortie || 0)) { const tg = pickWarTarget('northmen', bh); if (tg) addParty({ kind: 'warband', faction: 'northmen', x: bh.x, y: bh.y, strength: U.ri(12, 18), target: { type: 'town', id: tg.id }, home: null, name: 'Reaver war band' }); I.nextSortie = G.day + U.ri(10, 16); }
+  }
+  // held towns become raiding bases: they send war bands and burn their neighbours
+  for (const t of towns) {
+    if (U.chance(0.04) && !G.parties.some(p => p.faction === 'northmen' && !p.fleet && p.home === t.id)) { const tg = pickWarTarget('northmen', t); if (tg) addParty({ kind: 'warband', faction: 'northmen', x: t.x, y: t.y, strength: U.ri(14, 20), target: { type: 'town', id: tg.id }, home: t.id, name: 'Reaver war band' }); }
+    if (U.chance(0.06)) reaverRaid(t);
+  }
+  // houses with coin may buy the Reavers off for a while
+  for (const f of MAJOR) if (!G.factions[f].dead && G.factions[f].treasury > 1500 && !(I.paid && I.paid[f] > G.day) && G.towns.some(t => t.owner === f && coastalTowns().includes(t)) && U.chance(0.01)) {
+    G.factions[f].treasury -= 700; I.paid = I.paid || {}; I.paid[f] = G.day + 60;
+    addLog(`${FACTIONS[f].name} pays the Reavers 700 crowns in silver to leave its lands alone for a season.`, 'war', true);
+  }
+  if (!I.broken ? (I.waves >= INVASION_WAVES && I.beachheadDown && !parties.length && !towns.length) : (!parties.length && !towns.length)) endInvasion();
+}
+/* A Reaver-held town raids a neighbour along the roads. */
+function reaverRaid(t) {
+  const ns = G.roads.filter(([a, b]) => a === t.id || b === t.id).map(([a, b]) => townById(a === t.id ? b : a)).filter(o => o && o.owner !== 'northmen' && hostile(o.owner, 'northmen') && o.raidedUntil <= G.day && o.kind !== 'keep');
+  if (!ns.length) return null;
+  const o = U.pick(ns);
+  o.raidedUntil = G.day + 5; o.prosperity = Math.max(5, o.prosperity - 6);
+  for (const g of GOOD_KEYS) o.stock[g] = Math.max(0, o.stock[g] * 0.7);
+  G.factions.northmen.treasury = (G.factions.northmen.treasury || 0) + 60;
+  addLog(`Reavers out of ${t.name} raided ${o.name}, burning barns and carrying off what they could.`, 'war', o.owner === 'player' || U.dist(o, G.player) < 300);
+  return o;
+}
+/* The jarl's fortified beachhead: a three-stage assault (palisade, camp, longship). */
+function buildBeachhead() {
+  const I = G.invasion;
+  const tg = landingTargets('northmen').sort((a, b) => a.garrison - b.garrison)[0] || coastalTowns()[0];
+  const pt = (tg && landingNear(tg)) || { x: tg.x + 25, y: tg.y + 10 };
+  const p = addParty({ kind: 'garrison', faction: 'northmen', x: pt.x, y: pt.y, strength: 14, speed: 0, townId: null, name: `${I.jarl}'s beachhead`, beachhead: true, stage: 1, stageMaps: ['siege', 'village', 'deck'], revealed: true });
+  I.beachheadId = p.id; I.nextSortie = G.day + 8; I.bhSince = G.day;
+  addLog(`${I.jarl} has come ashore near ${tg.name} and thrown up a palisaded beachhead. While it stands, the Reavers will keep coming.`, 'war', true);
+  return p;
+}
+function beachheadDestroyed(byPlayer) {
+  const I = G.invasion; I.beachheadDown = G.day; I.broken = true; I.beachheadId = null;
+  let fled = 0;
+  for (const p of G.parties.slice()) if (p.faction === 'northmen' && (p.fleet || U.chance(0.5))) { removeParty(p); fled++; }
+  addLog(byPlayer ? `${G.company} has stormed the beachhead and ${I.jarl} is dead! ${fled} Reaver bands take to their ships and flee.` : `The Reaver beachhead has fallen. ${fled} Reaver bands flee for their ships.`, 'war', true);
+  if (byPlayer) { gainRenown(60, 'storming the jarl\'s beachhead'); for (const m of alive()) addHistory(m, 'Stormed the Reaver beachhead'); }
+}
+/* Danegeld: pay the jarl to leave the company and its towns alone for 60 days. */
+const danegeldCost = () => 600 + 200 * ((G.invasion && G.invasion.waves) || 0);
+function northTruce(f) { const I = G.invasion; if (!I || !I.active) return false; if (f === 'player') return (I.truce || 0) > G.day; return !!(I.paid && I.paid[f] > G.day); }
+function payDanegeld() {
+  const I = G.invasion; if (!I || !I.active || northTruce('player')) return 'There is nobody to pay.';
+  const c = danegeldCost(); if (G.crowns < c) return `The jarl wants ${c} crowns.`;
+  G.crowns -= c; I.truce = G.day + 60; I.danegeld = (I.danegeld || 0) + c;
+  for (const p of G.parties) if (p.faction === 'northmen' && p.chasing) p.chasing = false;
+  addLog(`${G.company} pays ${I.jarl} ${c} crowns in silver. The Reavers will leave you and your towns alone until day ${I.truce}.`, 'war', true);
+  return null;
 }
 function startInvasion() {
   G.invasion = { active: true, start: G.day, waves: 0, nextWave: G.day, playerWins: 0, jarl: U.pick(JARL_NAMES) };
@@ -43,12 +104,12 @@ function startInvasion() {
 function invasionWave(jarl) {
   const I = G.invasion;
   const tg = landingTargets('northmen');
-  if (!tg.length) { I.waves = 4; return; }
+  if (!tg.length) { I.waves = INVASION_WAVES; return; }
   const t = U.pick(tg.sort((a, b) => a.garrison - b.garrison).slice(0, 3));
   const from = northSeaPoint();
   const path = [from, coastPoint(t), { x: t.x, y: t.y }];
-  launchFleet({ faction: 'northmen', strength: jarl ? 34 : U.ri(22, 28), target: { type: 'town', id: t.id }, path, name: jarl ? `${I.jarl}'s fleet` : 'Reaver longships', jarl: !!jarl, revealed: true });
-  I.waves++; I.nextWave = G.day + U.ri(10, 16);
+  launchFleet({ faction: 'northmen', strength: jarl ? 34 : U.ri(20, 28), target: { type: 'town', id: t.id }, path, name: jarl ? `${I.jarl}'s fleet` : 'Reaver longships', jarl: !!jarl, revealed: true });
+  I.waves++; I.nextWave = G.day + U.ri(14, 20);
   addLog(`${jarl ? I.jarl + ' himself' : 'A Reaver fleet'} sails for ${t.name}.`, 'war', true);
 }
 function endInvasion() {
@@ -254,6 +315,12 @@ function lateGameDaily() {
 function invasionBox() {
   const I = G.invasion;
   if (!I) return G.day >= INVASION_DAY - 12 ? '<div class="warnbox">Sails have been seen on the northern sea. Fishermen are frightened.</div>' : '';
-  if (I.active) return `<div class="warnbox"><b>The Skarn Reavers</b> · led by ${U.esc(I.jarl)}. ${I.waves} of 4 fleets launched; ${G.parties.filter(p => p.faction === 'northmen').length} bands in the field (${G.parties.filter(p => p.faction === 'northmen' && p.fleet).length} still at sea), ${G.towns.filter(t => t.owner === 'northmen').length} towns taken. Catch fleets at sea with your ship, or fight them where they land.</div>`;
-  return `<div class="okbox sm">The Reavers were thrown back into the sea on day ${I.ended}.</div>`;
+  if (I.active) {
+    const bh = I.beachheadId && partyById(I.beachheadId);
+    const truce = northTruce('player') ? `<div class="sm pos">Your danegeld holds until day ${I.truce}.</div>` : `<button class="btn tiny" id="wDanegeld" ${G.crowns >= danegeldCost() ? '' : 'disabled'}>Pay danegeld (${danegeldCost()} crowns): 60 days of peace with the Reavers</button>`;
+    return `<div class="warnbox"><b>The Skarn Reavers</b> · led by ${U.esc(I.jarl)}. ${I.waves} of ${INVASION_WAVES} fleets launched; ${G.parties.filter(p => p.faction === 'northmen').length} bands in the field (${G.parties.filter(p => p.faction === 'northmen' && p.fleet).length} still at sea), ${G.towns.filter(t => t.owner === 'northmen').length} towns taken.
+      ${bh ? `<div class="sm">The jarl's beachhead stands ${regionName(bh)} (strength ${bh.strength}). Storm it in three stages, palisade, camp and longship, to break the invasion. <button class="lnk" data-goto="party:${bh.id}">March on it</button></div>` : I.beachheadDown ? '<div class="sm pos">The beachhead has fallen; the Reavers are broken.</div>' : ''}
+      <div class="sm">Catch fleets at sea with your ship, or fight them where they land.</div>${truce}</div>`;
+  }
+  return `<div class="okbox sm">The Reavers were thrown back into the sea on day ${I.ended}${I.danegeld ? `, after taking ${I.danegeld} crowns of your silver` : ''}.</div>`;
 }

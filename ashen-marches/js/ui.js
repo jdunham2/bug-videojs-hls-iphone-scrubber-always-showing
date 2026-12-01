@@ -111,6 +111,9 @@ const UI = {
     const mc = el.querySelector('#cMakeCamp'); if (mc) mc.onclick = () => Camp.open();
     const cb = el.querySelector('#cBonds'); if (cb) cb.onclick = () => Relations.open();
     const cc = el.querySelector('#cCouncil'); if (cc) cc.onclick = () => Council.open();
+    const dg = el.querySelector('#wDanegeld'); if (dg) dg.onclick = () => { const e = payDanegeld(); if (e) this.toast(e); this.side(); this.hud(); };
+    const wd = el.querySelector('#wDiplo'); if (wd) wd.onclick = () => Diplomacy.open();
+    if (typeof bindCompanyTools === 'function') bindCompanyTools(el, this);
     el.querySelectorAll('[data-gopt]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.gopt.split(',').map(Number); G.player.goal = { type: 'point' }; G.player.tx = x; G.player.ty = y; G.running = true; OW3.cam.follow = true; this.hud(); });
     el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
       const [type, id] = b.dataset.goto.split(':'); const P = G.player;
@@ -133,6 +136,7 @@ const UI = {
     }
     h += '</div>';
     h += `<div class="row wrap" style="gap:6px;margin:8px 0"><button class="btn tiny" id="cMakeCamp" ${canCamp() ? '' : 'disabled'} title="${G.campDay === G.day ? 'Already camped today' : 'Halt for the night: watch, train, cook, tend wounds'}">Make camp</button><button class="btn tiny" id="cBonds">Relationships</button><button class="btn tiny" id="cCouncil">${G.indep ? 'Captain and council' : 'Captain'}</button>${watchActive() ? '<span class="sm pos">Sentries posted</span>' : ''}</div>`;
+    h += companyToolsBox();
     const cargo = GOOD_KEYS.filter(g => G.cargo[g] > 0).map(g => `${G.cargo[g]} ${GOODS[g].name}`).join(', ');
     h += `<div class="pbox"><div class="kv"><span>Cargo</span><b>${cargoUsed()}/${cargoCap()}</b></div><div class="dim sm">${cargo || 'Empty wagon'}</div>
       <div class="kv"><span>Stash</span><b>${G.stash.length} items</b></div><div class="dim sm">${G.stash.map(i => itemName(i)).join(', ') || 'Nothing spare'}</div></div>`;
@@ -179,6 +183,7 @@ const UI = {
         : `<div class="warnbox"><b>The Grey Plague</b> · ${G.towns.filter(t => t.plague).length} towns infected, ${G.parties.filter(p => p.kind === 'pit').length} plague pits remain. Burn the pits and the sickness fades.</div>`;
     } else if (G.crisis && !G.crisis.active) h += `<div class="okbox">The ${G.crisis.type === 'horde' ? 'Ashen Horde' : 'Grey Plague'} was overcome on day ${G.crisis.ended}.</div>`;
     else if (G.day >= CRISIS_DAY - 10) h += '<div class="warnbox">Something terrible is coming. The rumours grow every day.</div>';
+    h += `<div class="row end"><button class="btn tiny" id="wDiplo">Diplomacy</button></div>`;
     h += invasionBox();
     h += worldEventBox();
     h += coalitionBox();
@@ -291,12 +296,14 @@ const UI = {
       return `<div class="slot"><span class="dim sm">${SLOT_NAMES[slot]}</span><b class="q${qOf(it)}">${d ? U.esc(d.name) : '—'}</b><span class="dim sm">${d ? itemStats(it) : ''}</span>
         ${hiring ? '' : `<div class="slot-acts">${alts.map(a => `<button class="btn tiny q${qOf(a)}" data-equip="${a.id}">${U.esc(itemName(a))}</button>`).join('')}${it ? `<button class="btn tiny ghost" data-unequip="${slot}">Unequip</button>` : ''}</div>`}</div>`;
     }).join('')}</div></div>`;
+    if (!hiring) h += specBox(m);
     h += `<div class="row end">${hiring ? `<button class="btn" id="msBack">Back</button>` : `<button class="btn danger ghost" id="msDismiss">Dismiss</button>${canRetire(m) ? '<button class="btn" id="msRetire">Retire with honour</button>' : ''}<button class="btn" id="msReserve" ${m.castellan != null ? 'disabled title="Serving as castellan"' : ''}>${m.castellan != null ? 'Castellan of ' + U.esc(townById(m.castellan).name) : m.reserve ? 'Bring into the line' : 'Move to reserve'}</button><button class="btn primary" id="msBack">Done</button>`}</div>`;
     c.innerHTML = h;
     e$('msBack').onclick = () => this.back();
     if (!hiring) {
       e$('msDismiss').onclick = () => this.confirm(`Dismiss ${m.name}?`, 'They leave the company for good and take their equipped gear.', 'Dismiss', () => { removeMerc(m, 'was dismissed from the company'); this.back(); });
       e$('msReserve').onclick = () => { if (m.castellan != null) return; m.reserve = !m.reserve; this.rerender(); };
+      c.querySelectorAll('[data-spec]').forEach(b => b.onclick = () => { chooseSpec(m, b.dataset.spec); this.rerender(); this.side(); });
       const rt = e$('msRetire'); if (rt) rt.onclick = () => this.confirm(`Retire ${m.name}?`, 'They leave the company for good and join the hall of legends. Everyone else learns from them (+60 experience) and your renown grows.', 'Retire them', () => { retireMerc(m); this.back(); });
       const rs = e$('msRespec'); if (rs) rs.onclick = () => this.confirm(`Retrain ${m.name}?`, `All perks are forgotten and the points returned, for ${respecCost(m)} crowns.`, 'Retrain', () => { G.crowns -= respecCost(m); respec(m); this.rerender(); });
       c.querySelectorAll('[data-perk]').forEach(b => b.onclick = () => {
@@ -474,6 +481,7 @@ const UI = {
     let h = `${TownView.init() ? '<div class="town3d-host" id="t3host"></div>' : ''}<div class="town-head" style="--c:${FACTIONS[t.owner].color}"><div><h2>${U.esc(t.name)}</h2><div class="row wrap">${fchip(t.owner)}<span class="dim">${TOWN_KINDS[t.kind].label}</span><span class="dim">Garrison ${t.garrison}</span><span class="dim">Prosperity ${Math.round(t.prosperity)}</span><span class="dim">${fameWord(t)}</span>${infamyWord(t) ? `<span class="neg">${infamyWord(t)}</span>` : ''}${st.join('')}${t.plague ? '<span class="neg">Plague</span>' : ''}</div></div><span class="row">${canAssault(t) ? '<button class="btn danger" id="tAssault">Assault the walls</button>' : ''}<button class="btn" id="tClose">Leave town</button></span></div>`;
     if (this.townMsgs.length) h += `<div class="okbox">${this.townMsgs.map(U.esc).join('<br>')}</div>`;
     if (due.length) h += `<div class="okbox">${due.map(k => `<div class="row sb"><span>${U.esc(k.title)}: complete</span><button class="btn primary tiny" data-collect="${k.id}">Collect ${k.reward} crowns</button></div>`).join('')}</div>`;
+    h += fairBox(t) + storyBox(t) + electionBox(t);
     h += `<div class="ttabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" class="${this.townTab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tbody">`;
     h += this['town_' + this.townTab](t);
     h += '</div>';
@@ -484,6 +492,9 @@ const UI = {
     if (as) as.onclick = () => this.confirm(`Assault ${t.name}?`, `${FACTIONS[t.owner].name} will treat it as war. The garrison (${t.garrison}) will fight from behind its walls. Win, and the town is yours.`, 'Storm the gates', () => { this.closeAll(); Game.fight(assaultParty(t), true); });
     c.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { this.townTab = b.dataset.ttab; this.townMsgs = []; this.rerender(); });
     c.querySelectorAll('[data-collect]').forEach(b => b.onclick = () => { turnIn(G.contracts.find(k => k.id === +b.dataset.collect)); Sfx.play('coin'); Tutorial.on('paid'); this.rerender(); });
+    const tf = c.querySelector('#tFair'); if (tf) tf.onclick = () => this.showEvent(fairCard(t), {});
+    const ts = c.querySelector('#tStory'); if (ts) ts.onclick = () => { if (startLocalStory(t)) { this.closeAll(); this.showAlert(G.alert); G.alert = null; } };
+    c.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { const e = backCandidate(t, +b.dataset.back); if (e) this.toast(e); this.rerender(); this.hud(); });
     this.bindTown(c, t);
   },
 

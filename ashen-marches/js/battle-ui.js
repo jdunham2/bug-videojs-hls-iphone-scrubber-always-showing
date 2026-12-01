@@ -19,6 +19,7 @@ const BattleUI = {
     document.getElementById('btSkip').onclick = () => endPlayerTurn();
     document.getElementById('btUndo').onclick = () => undoMove();
     document.getElementById('btTorch').onclick = () => playerTorch();
+    document.getElementById('btForm').onclick = () => { const n = saveFormation(); this.flashTip(`Formation saved for ${FORMATION_KINDS[battleKind(Battle.B)].toLowerCase()} (${n} soldiers)`); };
     document.getElementById('btAuto').onclick = () => toggleAuto();
     document.getElementById('btFree').onclick = e => { BT3.free = !BT3.free; e.currentTarget.setAttribute('aria-pressed', BT3.free); if (!BT3.free) BT3.resetFree(); };
     document.getElementById('btRetreat').onclick = () => UI.confirm('Retreat from the field?', 'Every soldier next to an enemy takes a parting blow, and anyone already down is left behind.', 'Retreat', () => retreat());
@@ -160,6 +161,7 @@ const BattleUI = {
       for (const [lx, ly, r] of lights) { const g = dc.createRadialGradient((lx + .5) * T, (ly + .5) * T, T * .5, (lx + .5) * T, (ly + .5) * T, T * (r + .5)); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); dc.fillStyle = g; dc.fillRect(0, 0, dark.width, dark.height); }
       ctx.drawImage(dark, 0, 0, B.w * T, B.h * T);
     }
+    BattleFx.draw2d(ctx, T, now);
     // objective zone and speech bubbles
     if (B.obj && B.obj.type === 'hill') { ctx.strokeStyle = '#ffcf6a'; ctx.lineWidth = 3; for (const z of B.obj.zone) ctx.strokeRect(z.x * T + 3, z.y * T + 3, T - 6, T - 6); }
     B.barks = B.barks.filter(bk => now - bk.t0 < 2600);
@@ -257,11 +259,12 @@ const BattleUI = {
     document.getElementById('btRetreat').disabled = !myTurn;
     document.getElementById('btRound').textContent = deploy ? 'Deployment' : `Round ${B.round}`;
     if (deploy) {
-      document.getElementById('btNext').disabled = true; document.getElementById('btSkip').disabled = true; document.getElementById('btUndo').disabled = true; document.getElementById('btTorch').disabled = true;
+      document.getElementById('btNext').disabled = true; document.getElementById('btSkip').disabled = true; document.getElementById('btUndo').disabled = true; document.getElementById('btTorch').disabled = true; document.getElementById('btForm').hidden = false;
       card.innerHTML = `<div class="bt-idle">Deployment: click a soldier, then a highlighted tile (or another soldier to swap). ${u ? '<b>' + U.esc(u.full) + '</b> selected.' : ''}</div>`;
       ab.innerHTML = '';
       return;
     }
+    document.getElementById('btForm').hidden = true;
     document.getElementById('btNext').disabled = !myTurn || !u || u.waited || u.moved || u.acted;
     document.getElementById('btSkip').disabled = !myTurn || !u;
     document.getElementById('btUndo').disabled = !(B.undo && myTurn && B.active === B.undo.u);

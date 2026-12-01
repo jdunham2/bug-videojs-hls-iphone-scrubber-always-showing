@@ -221,5 +221,6 @@ function accessInit() {
   // the battle log is read out to screen readers as it fills
   const rl = BattleUI.renderLog; BattleUI.renderLog = function (...a) { const r = rl.apply(this, a); const B = Battle.B; if (B && B.log[0] && B.log[0] !== this.lastSaid) { this.lastSaid = B.log[0]; SR.say(B.log[0]); } return r; };
   setTimeout(() => Tips.show('keys'), 4000);
+  setTimeout(() => { FrameHud.start(); if (Prefs.fps) FrameHud.set(true); }, 600);
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', accessInit); else accessInit();

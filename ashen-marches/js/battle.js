@@ -176,7 +176,7 @@ function unitFromMerc(m) {
     hp: Math.max(1, m.hp), mhp: mstat(m, 'mhp'), melee: mstat(m, 'melee'), ranged: mstat(m, 'ranged'), def: mstat(m, 'def'),
     resolve: mstat(m, 'resolve'), move: mstat(m, 'move'), armor: mstat(m, 'armor'), helm: mstat(m, 'helm'), shieldDef: mstat(m, 'shield'),
     mfat: mstat(m, 'mfat'), fat: 0,
-    init: 95 + (m.traits.includes('quick') ? 8 : 0) + m.level * 2 - Math.round(gearWeight(weapon, m.armor && m.armor.base, m.helmet && m.helmet.base, m.shield && m.shield.base) / 2),
+    init: 95 + (m.traits.includes('quick') ? 8 : 0) + (m.spec === 'tactician' ? 8 : 0) + m.level * 2 - Math.round(gearWeight(weapon, m.armor && m.armor.base, m.helmet && m.helmet.base, m.shield && m.shield.base) / 2),
     weapon, shield: m.shield ? m.shield.base : null, perks: m.perks.slice(), traits: m.traits.slice(),
     friends: Object.keys(bonds).filter(k => bonds[k] >= 30).map(k => 'm' + k),
     doll: mercDoll(m), abil: abilitiesFor(weapon, m.shield, m.perks), st: {}, xp: 0, kills: 0, hits: 0,
@@ -279,7 +279,7 @@ Battle.start = function (opts) {
     if (typeof seasonBattle === 'function') seasonBattle(B);
     // player
     const squad = alive().filter(m => !m.reserve).slice(0, 8);
-    const tact = squad.some(m => m.perks.includes('tactician'));
+    const tact = squad.some(m => m.perks.includes('tactician') || m.spec === 'tactician');
     if (tact) B.deployMax = 3;
     const ys = spread(squad.length, h);
     squad.forEach((m, i) => { const u = unitFromMerc(m); u.x = defend ? 5 + (i % 2 ? 2 : 1) : (squad.length > 5 && i % 2 ? 0 : 1) + (tact ? 1 : 0); u.y = ys[i]; u.ang = defend ? Math.PI : 0; place(u); });
@@ -288,7 +288,7 @@ Battle.start = function (opts) {
     if (G.relic) for (const u of B.units) u.resolve += 5;
     // enemies
     const foes = enemyUnitsFor(p);
-    const assault = p.kind === 'garrison' && p.stage !== 2;
+    const assault = p.kind === 'garrison' && (p.stage || 1) === 1;
     const fx = defend ? 1 : assault ? w - 2 : siegeTown ? w - 6 : w - 2;
     const fy = spread(foes.length, h);
     foes.forEach((u, i) => {
@@ -319,6 +319,7 @@ Battle.start = function (opts) {
       ram.hp = ram.mhp; ram.doll = { kind: 'ram' }; ram.x = 2; ram.y = Math.floor(h / 2); place(ram);
     }
     addHelpers(B, p, h);
+    applyFormation(B);
     B.tiles0 = B.tiles.map(r => r.map(t => ({ t: t.t, v: t.v, lv: t.lv || 0, stairs: !!t.stairs }))); B.replay = [];
     setupAmbush(B, p, opts, !!(defend || siegeTown));
     setupReinforcements(B, p, squad);
@@ -749,6 +750,8 @@ async function startRound() {
     const swarm = Math.max(0, adjFoes(u).length - 1);
     changeMor(u, 6 - swarm * 5 + (u.team === 'E' && live('E').some(o => o.bearer && cheb(o, u) <= 3) ? 5 : 0));
   }
+  // a stalemate (usually a wall nobody can break) ends with the exhausted company falling back
+  if (B.round > 60) { blog('Both sides are spent. Your company falls back, carrying its wounded.'); endBattle(false, true); return; }
   weatherShift();
   if (await hazardsTick()) return;
   reinforcementsTick();
@@ -1075,7 +1078,7 @@ function endBattle(victory, retreated) {
   const p = B.party;
   for (const u of B.units) if (u.leader && !u.gone && !victory) B.rivals.push({ id: u.rivalId, fate: 'won' });
   const res = {
-    partyId: p.id, partyName: partyLabel(p), partyKind: p.kind, faction: p.faction, victory, retreated: !!retreated,
+    partyId: p.id, partyName: partyLabel(p), partyKind: p.kind, faction: p.faction, victory, retreated: !!retreated, initiated: B.opts.initiated !== false,
     kills: B.lost.E, terrain: B.terrain, naval: B.terrain === 'deck', replay: (recordReplay(null, victory), B.replay), tiles0: B.tiles0, siegeOf: null, rivals: B.rivals, round: B.round,
     units: B.units.filter(u => u.team === 'P').map(u => ({ ref: u.ref, hp: Math.max(0, u.hp), downed: !!u.downed, xp: u.xp, kills: u.kills, leftBehind: !victory && !!u.downed, x: u.x, y: u.y })),
     slain: B.units.filter(u => u.team === 'E' && u.dead),
@@ -1484,6 +1487,7 @@ function playerTorch() {
   const tg = torchTarget(u); if (!tg) return false;
   if (!ignite(tg.x, tg.y, u)) return false;
   B.torched = (B.torched || 0) + 1;
+  BattleFx.add('torch', tg.x, tg.y); hook('onTorch', u, tg);
   finishUnit(u);
   return true;
 }

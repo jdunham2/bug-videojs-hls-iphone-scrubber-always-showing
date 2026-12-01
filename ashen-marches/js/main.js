@@ -102,18 +102,23 @@ const Game = {
     Music.setMode('battle');
     let res = await Battle.start(Object.assign({ party: p, initiated: initiated !== false }, extra || {}));
     let rep = processAftermath(res);
-    // two-stage assaults: the wall is broken, now the streets
-    if (res.victory && p.kind === 'garrison' && p.stage === 1 && alive().some(m => !m.reserve)) {
-      const t = townById(p.townId);
-      if (t && t.owner !== 'player') {
-        const streets = addParty({ kind: 'garrison', faction: t.owner, x: t.x, y: t.y, strength: Math.max(3, Math.ceil(t.garrison * 0.6) + 1), townId: t.id, speed: 0, name: `${t.name} street defenders`, stage: 2 });
-        UI.toast(`The wall of ${t.name} is broken! The defenders fall back into the burning streets.`, 'war');
-        addLog(`The wall of ${t.name} is broken. Its garrison falls back to fight street by street.`, 'war', true);
-        const first = rep;
-        res = await Battle.start({ party: streets, initiated: true, terrain: 'village', noAmbush: true, stage: 2 });
-        rep = processAftermath(res);
-        rep.stage1 = first; rep.twoStage = true;
-      }
+    // multi-stage assaults: the wall, then the streets (and for the jarl's beachhead, his longship)
+    let cur = p; const stages = [];
+    while (res.victory && cur.kind === 'garrison' && cur.stageMaps && cur.stage < cur.stageMaps.length && alive().some(m => !m.reserve)) {
+      const t = townById(cur.townId);
+      if (t && t.owner === 'player') break;
+      const n = cur.stage + 1, last = n === cur.stageMaps.length, terr = cur.stageMaps[cur.stage];
+      const what = terr === 'deck' ? 'longship' : terr === 'village' ? (cur.beachhead ? 'camp' : 'streets') : 'walls';
+      const base = t ? t.garrison : cur.strength;
+      const next = addParty({ kind: 'garrison', faction: cur.faction, x: cur.x, y: cur.y, strength: Math.max(3, Math.ceil(base * (terr === 'deck' ? 0.5 : 0.6)) + 1), townId: cur.townId, speed: 0,
+        name: cur.beachhead ? (terr === 'deck' ? `${G.invasion ? G.invasion.jarl : 'The jarl'}'s longship` : 'The Reaver camp') : `${t ? t.name : 'The'} street defenders`, stage: n, stageMaps: cur.stageMaps, beachhead: cur.beachhead, jarl: cur.beachhead && last });
+      const msg = cur.beachhead ? (terr === 'deck' ? 'The camp is burning! The jarl retreats to his longship on the shingle. Board it!' : 'The palisade is down! The Reavers fall back into their camp.') : `The wall of ${t.name} is broken! The defenders fall back into the burning streets.`;
+      UI.toast(msg, 'war'); addLog(msg, 'war', true);
+      stages.push(rep);
+      res = await Battle.start({ party: next, initiated: true, terrain: terr, noAmbush: true, stage: n });
+      rep = processAftermath(res);
+      rep.stage1 = stages[0]; rep.twoStage = true; rep.stages = stages.length + 1; rep.lines = (rep.lines || []); rep.lines.unshift(`Stage ${stages.length + 1} of ${cur.stageMaps.length}: the ${what}.`);
+      cur = next;
     }
     UI.showAftermath(rep);
     UI.side(); UI.hud();
@@ -127,6 +132,7 @@ const Game = {
       G.player.goal = { type: 'town', id: t.id, arrived: true };
       G.player.tx = G.player.ty = null;
       const msgs = arriveTownContracts(t);
+      const qm = quartermasterVisit(t); if (qm.length && Array.isArray(msgs)) msgs.push('Quartermaster: ' + qm.join('; ') + '.');
       UI.townTab = t.board.length || G.contracts.some(c => c.townId === t.id && c.status === 'done') ? 'board' : 'market';
       if (t.owner === 'player') UI.townTab = t.kind === 'keep' ? 'keep' : 'rule';
       UI.openTown(t, msgs);
@@ -171,6 +177,7 @@ function processAftermath(res) {
       let dc = (res.victory ? 0.25 : res.retreated ? 0.55 : 0.45) * DIFFICULTY[G.diff || 'standard'].death;
       if (hasT(m, 'lucky')) dc -= 0.15;
       if (m.perks.includes('survivor')) dc *= 0.5;
+      if (hasSpec('surgeon') && m.spec !== 'surgeon') dc *= 0.6;
       if (U.chance(Math.max(0.05, dc))) {
         row.died = true; deaths.push(m);
         m.alive = false;
