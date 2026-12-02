@@ -306,7 +306,7 @@ function townDaily(t) {
   // refresh services
   if (G.day >= t.boardDay) { genBoard(t); t.boardDay = G.day + U.ri(5, 7); }
   if (G.day >= t.shopDay) { genShop(t); t.shopDay = G.day + U.ri(6, 9); }
-  if (G.day >= t.recruitDay) { genRecruits(t); t.recruitDay = G.day + U.ri(6, 8); }
+  if (G.day >= t.recruitDay && (t.owner === 'player' || U.dist(t, G.player) < 350)) { genRecruits(t); t.recruitDay = G.day + U.ri(6, 8); } // far towns draw recruits on your next visit
 }
 
 function spawnCaravan(t) {
@@ -677,6 +677,7 @@ function partyAI(p) {
     if (ratio < 0.5 && U.dist(p, P) < 90) { const a = Math.atan2(p.y - P.y, p.x - P.x); stepToward(p, p.x + Math.cos(a) * 40, p.y + Math.sin(a) * 40, p.speed); p.chasing = false; return; }
   }
   p.chasing = false;
+  if (typeof aiFlee === 'function' && aiFlee(p)) return;
   switch (p.kind) {
     case 'caravan': {
       const d = townById(p.dest);
@@ -806,11 +807,13 @@ function pickWarTarget(f, from) {
 
 function resolveAIEncounters() {
   const ps = G.parties;
+  const claimed = contractTargets(); // a band someone has a contract on is left for them to collect
   for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
     const a = ps[i], b = ps[j];
     if (!a || !b || !G.parties.includes(a) || !G.parties.includes(b)) continue;
     if (!hostile(a.faction, b.faction)) continue;
     if (a.fleet || b.fleet) continue;
+    if (claimed.has(a.id) || claimed.has(b.id)) continue;
     if (a.kind === 'caravan' && b.kind === 'caravan') continue;
     if ((a.kind === 'den' || b.kind === 'den') && !(a.kind === 'patrol' || b.kind === 'patrol')) continue;
     if (a.state === 'siege' && b.kind === 'caravan' || b.state === 'siege' && a.kind === 'caravan') continue;
@@ -922,6 +925,11 @@ function dailyTick() {
   kingdomDaily();
   lateGameDaily();
   townsDaily();
+  arcsDaily();
+  if (typeof aiDaily === 'function') aiDaily();
+  if (typeof socialDaily === 'function') socialDaily();
+  if (typeof journalDaily === 'function') journalDaily();
+  if (typeof dietDaily === 'function') dietDaily();
   worldEventsDaily();
   crisisDaily();
   checkContractsDaily();
@@ -1017,7 +1025,7 @@ function diplomacy() {
   for (let i = 0; i < MAJOR.length; i++) for (let j = i + 1; j < MAJOR.length; j++) {
     const a = MAJOR[i], b = MAJOR[j], k = pairKey(a, b);
     if (G.factions[a].dead || G.factions[b].dead) continue;
-    if (coalitionLocks(a, b)) continue;
+    if (coalitionLocks(a, b) || (typeof aiNap === 'function' && aiNap(a, b))) continue;
     const st = diplo(a, b);
     let drift = 0;
     if (a === 'blackmaw' || b === 'blackmaw') drift -= 4;
@@ -1156,6 +1164,7 @@ function applyBattleOutcome(res) {
   if (res.victory) { G.stats.wins++; gainRenown(p && (p.kind === 'warband' || p.kind === 'camp') ? 12 : 5, 'victory'); }
   G.stats.kills += res.kills;
   if (p && MAJOR.includes(p.faction) && G.indep && res.initiated) breakTreaties(p.faction, 'you attacked their troops');
+  if (p) crownWarOnBattle(p, res.victory);
   if (p) {
     if (res.victory) {
       onFactionLoss(p.faction, true);

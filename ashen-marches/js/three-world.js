@@ -14,9 +14,10 @@ const OW3 = {
     if (!M3.available() || !Prefs.three) return (this.on = false);
     try {
       this.cv = document.getElementById('map3');
-      this.r = new THREE.WebGLRenderer({ canvas: this.cv, antialias: true });
+      this.phone = window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
+      this.r = new THREE.WebGLRenderer({ canvas: this.cv, antialias: !this.phone });
     } catch (e) { console.warn('WebGL unavailable', e); return (this.on = false); }
-    this.r.setPixelRatio(Prefs.perf ? 1 : Math.min(2, window.devicePixelRatio || 1));
+    this.r.setPixelRatio(Prefs.perf ? 1 : Math.min(this.phone ? 1.5 : 2, window.devicePixelRatio || 1));
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#1a1510');
     this.camera = new THREE.PerspectiveCamera(42, 1, 1, 4000);

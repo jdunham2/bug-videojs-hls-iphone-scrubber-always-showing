@@ -82,7 +82,7 @@ function writeSlot(key, g) {
 /* ---------- Phase 9: save-format versions ----------
    Every save carries `sv`. Older saves (no sv, or a lower one) run through each upgrade step in
    order; a save written by a newer build is refused with a clear message instead of crashing. */
-const SAVE_VERSION = 10;
+const SAVE_VERSION = 11;
 const SAVE_UPGRADES = [
   // [version reached, what it adds, step]
   [2, 'renown, wagons and leaders', g => migrate(g)],
@@ -97,6 +97,7 @@ const SAVE_UPGRADES = [
     g.talks = g.talks || {}; g.houses = g.houses || [];
   }],
   [10, 'treaties, trust, formations, loadouts and living towns', g => { g.treaties = g.treaties || []; g.trust = g.trust || {}; g.memory = g.memory || {}; g.formations = g.formations || {}; g.loadouts = g.loadouts || {}; }],
+  [11, 'succession wars, families, house treaties and the journal', g => { g.children = g.children || []; g.feuds = g.feuds || []; g.journal = g.journal || []; g.atreaties = g.atreaties || []; g.htrust = g.htrust || {}; }],
 ];
 function saveVersionOf(g) {
   if (g.sv) return g.sv;

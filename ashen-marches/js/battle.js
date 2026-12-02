@@ -8,7 +8,7 @@ const BT = {
   hill: { cost: 2, col: '#8a8a52', h: 0.62 }, mud: { cost: 2, col: '#5f4f36', h: 0.16 }, rock: { cost: 99, col: '#5d7a3a', h: 0.22 },
   water: { cost: 99, col: '#3b6077', h: 0.06 }, sand: { cost: 2, col: '#cdb47e', h: 0.16 }, rubble: { cost: 2, col: '#7f786b', h: 0.3 }, ruin: { cost: 99, col: '#8b8476', h: 0.24 }, wall: { cost: 99, col: '#7d766a', h: 1.5 }, gate: { cost: 1, col: '#6d5434', h: 0.24 }, gatec: { cost: 99, col: '#5a3d22', h: 0.24 }, rampart: { cost: 2, col: '#8a8275', h: 1.1 }, cover: { cost: 99, col: '#5f7d3b', h: 0.22 }, ash: { cost: 1, col: '#3d3833', h: 0.2 },
   deck: { cost: 1, col: '#8a6a42', h: 0.5 }, plank: { cost: 1, col: '#6d5434', h: 0.42 }, mast: { cost: 99, col: '#8a6a42', h: 0.5 },
-  ford: { cost: 3, col: '#4f7f93', h: 0.1 }, bridge: { cost: 1, col: '#7a5a36', h: 0.3 }, house: { cost: 99, col: '#6d5a44', h: 0.22 }, snow: { cost: 2, col: '#d4dadd', h: 0.22 },
+  ladder: { cost: 3, col: '#8a6a3a', h: 1.2 }, ford: { cost: 3, col: '#4f7f93', h: 0.1 }, bridge: { cost: 1, col: '#7a5a36', h: 0.3 }, house: { cost: 99, col: '#6d5a44', h: 0.22 }, snow: { cost: 2, col: '#d4dadd', h: 0.22 },
 };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -273,6 +273,7 @@ Battle.start = function (opts) {
       floaters: [], fx: [], barks: [], log: [], party: p, resolve, over: false, hover: null, initial: { P: 0, E: 0 }, lost: { P: 0, E: 0 },
       rivals: [], downed: [], allyName: null, siege: null, opts, deployMax: 2, deployMin: 0, corpses: [],
     };
+    if (WORLD_SHAPED.includes(terrain) && !opts.terrain && !p.corsair && !p.fleet) shapeFromWorld(B, p);
     if (defend) { B.defend = siegeTown.name; B.deployMin = 5; B.deployMax = w - 1; }
     B.night = daylight() < 0.35; B.weather = G.weather ? G.weather.t : 'clear';
     if (opts.night != null) B.night = opts.night;
@@ -285,6 +286,7 @@ Battle.start = function (opts) {
     squad.forEach((m, i) => { const u = unitFromMerc(m); u.x = defend ? 5 + (i % 2 ? 2 : 1) : (squad.length > 5 && i % 2 ? 0 : 1) + (tact ? 1 : 0); u.y = ys[i]; u.ang = defend ? Math.PI : 0; place(u); });
     if (squad.some(m => m.perks.includes('inspiring'))) for (const u of B.units) u.resolve += 6;
     kingdomBattleBonus(B, squad);
+    socialBattleBonus(B);
     if (G.relic) for (const u of B.units) u.resolve += 5;
     // enemies
     const foes = enemyUnitsFor(p);
@@ -316,7 +318,9 @@ Battle.start = function (opts) {
     if (assault) {
       for (const row of B.tiles) for (const t of row) if (t.t === 'gate') { t.t = 'gatec'; t.hp = 110; }
       const ram = unitFromTroop('militia', 'P', 'player', { name: 'Ram', full: 'Battering ram', kind: 'ram', noncombat: true, mhp: 140, armor: 14, helm: 14, move: 3, weapon: 'ram', abil: [], init: 70 });
+      if (G.engines && G.engines.ram) { ram.mhp = 220; ram.armor = ram.helm = 20; ram.full = 'Iron-shod ram'; }
       ram.hp = ram.mhp; ram.doll = { kind: 'ram' }; ram.x = 2; ram.y = Math.floor(h / 2); place(ram);
+      useSiegeEngines(B);
     }
     addHelpers(B, p, h);
     applyFormation(B);
@@ -502,6 +506,7 @@ function hitChance(att, def, abil, from) {
   if (def.st.wavering) { v += 10; parts.push(['Target wavering', 10]); }
   if (att.st.rallied) { v += 10; parts.push(['Rallied', 10]); }
   if (att.mounted && !ranged && (att.chargeDist || 0) >= 3) { v += 10; parts.push(['Charge', 10]); }
+  if (lanceCharge(att, def)) { v += 5; parts.push(['Lance charge', 5]); }
   if (att.fat > att.mfat * 0.85) { v -= 8; parts.push(['Exhausted', -8]); }
   if (shield) parts.push([def.st.shieldwall ? 'Shieldwall' : 'Shield', -shield]);
   return { v: U.clamp(Math.round(v), 5, 95), parts };
@@ -518,6 +523,7 @@ function dmgRange(att, def, abil) {
   if (abil === 'shieldbash') mult -= 0.5;
   if (abil === 'backstab' && flanked(att, def)) mult += 0.6;
   if (att.mounted && !W.range && (att.chargeDist || 0) >= 3) mult += 0.4;
+  if (lanceCharge(att, def)) mult += 0.3;
   if (def.mounted && fam(att) === 'pole') mult += 0.25;
   let armor = def.armor;
   if (att.perks.includes('crusher') && fam(att) === 'heavy') armor = Math.max(0, armor - 3);
@@ -585,7 +591,7 @@ async function attack(att, def, abil, opt) {
   att.facing = def.x >= att.x ? 1 : -1;
   att.ang = Math.atan2(def.y - att.y, def.x - att.x);
   if (!opt.free && !opt.counter && !opt.follow) spend(att, abil);
-  if (att.mounted && (att.chargeDist || 0) >= 3 && !A.ranged && !opt.free) { floater(att, 'Charge!', '#ffcf6a'); bark(att, 'charge'); }
+  if (att.mounted && (att.chargeDist || 0) >= 3 && !A.ranged && !opt.free) { floater(att, lanceCharge(att, def) ? 'Lance charge!' : 'Charge!', '#ffcf6a'); bark(att, 'charge'); if (lanceCharge(att, def)) { opt.lance = true; Battle.B.lances = (Battle.B.lances || 0) + 1; } }
   let hc = hitChance(att, def, abil).v;
   if (abil === 'firearrow') hc = Math.max(5, hc - 10);
   if (att.st.hexed) att.st.hexed = 0;
@@ -660,6 +666,7 @@ async function down(u, by) {
     floater(u, u.kind === 'wolf' ? 'Slain' : 'Killed', '#ff6b5b');
     blog(`${u.name} is ${u.leader ? 'beaten to the ground' : 'killed'}${by ? ' by ' + by.name : ''}.`);
     if (u.team === 'E') B.lost.E++;
+    for (const o of live(u.team)) if (o !== u && cheb(o, u) <= 2) changeMor(o, u.leader ? -15 : -5);
     // a downed rival is sometimes still breathing: the company can decide their fate afterwards
     if (u.leader) B.rivals.push({ id: u.rivalId, fate: U.chance(0.5) ? 'captured' : 'slain', by: by && by.full, byRef: by && by.ref });
   }
@@ -753,6 +760,7 @@ async function startRound() {
   // a stalemate (usually a wall nobody can break) ends with the exhausted company falling back
   if (B.round > 60) { blog('Both sides are spent. Your company falls back, carrying its wounded.'); endBattle(false, true); return; }
   weatherShift();
+  await mangonelTick();
   if (await hazardsTick()) return;
   reinforcementsTick();
   if (objectiveTick()) return;
@@ -771,7 +779,7 @@ async function nextTurn() {
   recordReplay(u);
   if (u.turnRound !== B.round) { refreshUnit(u); u.turnRound = B.round; u.moved = false; u.acted = false; }
   if (u.team === 'P' && !u.noncombat && u.mor < 12 && U.chance(0.5)) {
-    u.done = true; floater(u, 'Panics!', '#c9a7ff'); bark(u, 'fear'); blog(`${u.name} panics and cowers.`);
+    u.done = true; floater(u, 'Panics!', '#c9a7ff'); bark(u, 'fear'); blog(`${u.name} panics and cowers.`); panicSpread(u, 1);
     changeMor(u, 8); BattleUI.refresh(); await bsleep(Battle.fast ? 60 : 420);
     B.qi++; nextTurn(); return;
   }
@@ -959,6 +967,7 @@ async function aiAct(u) {
     const outmatched = lostFrac >= 0.6 && U.sum(live('E'), o => o.hp) < 0.4 * U.sum(live('P').concat(live('A')).filter(o => !o.noncombat), o => o.hp);
     if ((u.mor < 15 && u.kind !== 'human' || u.mor < 12) && !u.troop?.startsWith('hollow') || lostFrac >= (u.kind === 'wolf' ? 0.4 : 0.5) && hurt && U.ri(1, 100) > u.resolve || outmatched && !u.leader && U.chance(0.4)) {
       u.fleeing = true; floater(u, 'Flees!', '#c9a7ff'); blog(`${u.name} breaks and runs!`);
+      panicSpread(u, 0);
     }
   }
   if (u.fleeing) {
@@ -1505,4 +1514,73 @@ function lastStandCheck(u) {
   floater(u, 'Last stand!', '#ffd36a'); bark(u, 'start');
   blog(`${u.name}, captain of ${G.company}, is cornered and makes a last stand! (+15 melee, +10 defence, the company rallies)`);
   BattleUI.banner('The captain\'s last stand');
+}
+
+/* ---------- Phase 11: morale cascades, lance charges, siege engines, maps from the world ---------- */
+/* A soldier breaking spreads fear: nearby friends lose heart, and the shakiest run with them. */
+function panicSpread(u, depth) {
+  const B = Battle.B; if (!B || depth > 2) return;
+  for (const o of live(u.team)) {
+    if (o === u || o.noncombat || cheb(o, u) > 2) continue;
+    changeMor(o, depth ? -6 : -10);
+    if (o.team === 'E' && !o.fleeing && !o.leader && o.mor < 20 && !(o.troop && o.troop.startsWith('hollow')) && U.chance(0.5)) {
+      o.fleeing = true; floater(o, 'Panic!', '#c9a7ff'); blog(`${o.name} sees ${u.name} run and breaks too!`);
+      B.cascade = (B.cascade || 0) + 1;
+      panicSpread(o, depth + 1);
+    }
+  }
+}
+/* A mounted lance (or spear) charge over open ground hits harder and more surely. */
+const OPEN_GROUND = { grass: 1, road: 1, snow: 1, sand: 1, ash: 1 };
+function lanceCharge(att, def) {
+  if (!att.mounted || (att.chargeDist || 0) < 3 || ITEMS[att.weapon].range) return false;
+  if (!['lance', 'spear'].includes(att.weapon)) return false;
+  const a = tileAt(att.x, att.y), d = tileAt(def.x, def.y);
+  return !!(a && d && OPEN_GROUND[a.t] && OPEN_GROUND[d.t]);
+}
+/* Siege engines built at camp are used up in the next assault. */
+function useSiegeEngines(B) {
+  const E = G.engines; if (!E) return;
+  B.engines = { ladders: 0, mangonel: 0, ram: !!E.ram };
+  if (E.ladders) {
+    const walls = []; B.tiles.forEach((row, y) => row.forEach((t, x) => { if (t.t === 'wall' || t.t === 'rampart') walls.push({ x, y }); }));
+    const pick = U.shuffle(walls).sort((a, b) => a.y - b.y).filter((_, i, arr) => i % Math.max(1, Math.floor(arr.length / E.ladders)) === 0).slice(0, E.ladders);
+    for (const wpt of pick) { setTile(wpt.x, wpt.y, 'ladder'); B.engines.ladders++; }
+    if (B.engines.ladders) blog(`${B.engines.ladders} scaling ladders go up against the wall.`);
+  }
+  if (E.mangonel) { B.engines.mangonel = 6; blog('Your mangonel is wheeled into range. It will hurl stones for six rounds.'); }
+  if (E.ram) blog('The iron-shod ram will take a beating.');
+  G.engines = null;
+}
+async function mangonelTick() {
+  const B = Battle.B; if (!B.engines || !B.engines.mangonel) return;
+  B.engines.mangonel--;
+  const foes = live('E').filter(o => !o.noncombat);
+  if (!foes.length) return;
+  const tg = foes.sort((a, b) => b.hp - a.hp)[0];
+  if (U.chance(0.7)) {
+    const dmg = U.ri(14, 24); tg.hp -= dmg; floater(tg, `Stone -${dmg}`, '#d8c8a8'); changeMor(tg, -12);
+    blog(`The mangonel's stone crashes into ${tg.name}!`); hook('onHit', { x: 0, y: 0 }, tg, dmg, false);
+    B.mangonelHits = (B.mangonelHits || 0) + 1;
+    if (tg.hp <= 0) await down(tg, null);
+  } else blog('A mangonel stone thuds into the earth.');
+}
+/* Open-field battles take their shape from the real map around the fight. */
+const WORLD_SHAPED = ['plains', 'forest', 'hills', 'mountain', 'swamp', 'road'];
+function shapeFromWorld(B, p) {
+  const S = 6, cx = p.x, cy = p.y; let n = 0;
+  for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
+    if (x <= 2 || x >= B.w - 3) continue; // keep both deployment zones clear
+    const t = B.tiles[y][x]; if (t.t !== 'grass') continue;
+    const wx = cx + (x - B.w / 2) * S, wy = cy + (y - B.h / 2) * S;
+    if (wx < 0 || wy < 0 || wx > WORLD_W || wy > WORLD_H) continue;
+    const ter = terrainAt(wx, wy);
+    const to = isSea(wx, wy) ? 'water' : onRoad(wx, wy) ? 'road' : ter === 'forest' ? (t.v < 0.55 ? 'forest' : null) : ter === 'swamp' ? (t.v < 0.5 ? 'mud' : null) : ter === 'mountain' ? (t.v < 0.25 ? 'rock' : t.v < 0.55 ? 'hill' : null) : ter === 'hills' ? (t.v < 0.35 ? 'hill' : null) : null;
+    if (to) { t.t = to; n++; }
+  }
+  // never wall the two sides off from each other: if no path crosses the field, undo the shaping
+  const seen = new Set(), q = []; for (let y = 0; y < B.h; y++) if (passable(0, y)) { q.push([0, y]); seen.add('0,' + y); }
+  while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of DIRS) { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (!seen.has(k) && passable(nx, ny)) { seen.add(k); q.push([nx, ny]); } } }
+  if (![...Array(B.h).keys()].some(y => seen.has((B.w - 1) + ',' + y))) { for (const row of B.tiles) for (const t of row) if (t.t === 'water' || t.t === 'rock') t.t = 'grass'; }
+  B.fromWorld = n;
 }

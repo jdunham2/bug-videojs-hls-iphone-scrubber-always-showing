@@ -36,6 +36,7 @@ const Camp = {
         <div class="pbox"><b>Tend the wounded</b><p class="dim sm">${wounded}. Wounds close and injuries heal ${h && h.bg === 'monk' ? '4' : '2'} days sooner.</p>
           <div class="acts">${opt('tend', 1, 'Tend them', P.tend)}${opt('tend', 0, 'Let them rest', !P.tend)}</div></div>
         ${talkBox()}
+        ${engineBox()}
       </div>
       <div class="row end"><button class="btn" id="cpNo">Keep moving</button><button class="btn" id="cpWeb">Relationships</button><button class="btn primary" id="cpGo">Make camp</button></div>`;
     c.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => {
@@ -48,6 +49,7 @@ const Camp = {
     });
     e$('cpNo').onclick = () => UI.closeAll();
     c.querySelectorAll('[data-talk]').forEach(b => b.onclick = () => openTalk(+b.dataset.talk));
+    c.querySelectorAll('[data-eng]').forEach(b => b.onclick = () => { const e = buildEngine(b.dataset.eng); if (e) UI.toast(e); this.render(c); });
     e$('cpWeb').onclick = () => UI.replace(cc => Relations.render(cc, true), { cls: 'wide' });
     e$('cpGo').onclick = () => { const out = this.run(); UI.replace(cc => { cc.innerHTML = `<h2>Morning</h2>${out.map(l => `<p>${U.esc(l)}</p>`).join('')}<div class="row end"><button class="btn primary" id="cpDone">Break camp</button></div>`; e$('cpDone').onclick = () => { UI.closeAll(); UI.side(); UI.hud(); }; }); };
   },
@@ -123,3 +125,26 @@ const Relations = {
     if (fromCamp) e$('rwBack').onclick = () => UI.replace(cc => Camp.render(cc), { cls: 'wide' });
   },
 };
+
+/* ---------- Phase 11: siege engines built at camp, used up in the next assault ---------- */
+const ENGINES = {
+  ladders: { name: 'Scaling ladders', cost: { timber: 2 }, max: 3, desc: 'Each ladder turns a stretch of wall into a climbable tile.' },
+  mangonel: { name: 'Mangonel', cost: { timber: 4, iron: 2 }, max: 1, desc: 'Hurls a stone at the strongest defender each round for six rounds.' },
+  ram: { name: 'Iron-shod ram', cost: { timber: 2, iron: 1 }, max: 1, desc: 'A ram with 220 hitpoints and heavy armour.' },
+};
+function buildEngine(k) {
+  const E = ENGINES[k]; if (!E) return 'Unknown engine.';
+  G.engines = G.engines || {};
+  const have = G.engines[k] === true ? 1 : (G.engines[k] || 0);
+  if (have >= E.max) return `You already have ${E.max === 1 ? 'one' : E.max}.`;
+  for (const g in E.cost) if ((G.cargo[g] || 0) < E.cost[g]) return `You need ${Object.entries(E.cost).map(([gg, n]) => `${n} ${GOODS[gg].name.toLowerCase()}`).join(' and ')} in your wagons.`;
+  for (const g in E.cost) G.cargo[g] -= E.cost[g];
+  G.engines[k] = E.max === 1 ? true : have + 1;
+  addLog(`The company builds ${E.max === 1 ? 'a ' + E.name.toLowerCase() : 'another scaling ladder'} at camp.`, 'company');
+  return null;
+}
+function engineBox() {
+  const g = G.engines || {};
+  return `<div class="pbox"><b>Siege engines</b><p class="dim sm">Built from timber and iron in your wagons, carried to the next assault and used up there.</p>
+    <div class="acts">${Object.keys(ENGINES).map(k => { const E = ENGINES[k], n = g[k] === true ? 1 : (g[k] || 0); return `<button class="btn tiny" data-eng="${k}" title="${E.desc}" ${n >= E.max ? 'disabled' : ''}>${E.name} (${Object.entries(E.cost).map(([gg, c]) => `${c} ${GOODS[gg].name.toLowerCase()}`).join(', ')})${n ? ` · have ${n}` : ''}</button>`; }).join('')}</div></div>`;
+}

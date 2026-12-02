@@ -20,21 +20,24 @@ const Bot = {
     S.towns++;
     for (const c of G.contracts.filter(k => k.status === 'done' && k.townId === t.id)) { turnIn(c); S.paid++; }
     const reserve = U.sum(alive(), x => x.wage) * 2; // always keep two weeks of wages
+    // too poor to pay: let the most expensive mercenary go rather than lose them all
+    if (G.crowns < reserve && alive().length > 3) { const m = alive().slice().sort((a, b) => b.wage - a.wage)[0]; removeMerc(m, `left ${G.company} when the money ran short`); S.dismissed = (S.dismissed || 0) + 1; }
+    const need = 8 * alive().length - G.food, fp = foodPrice(t);
+    if (need > 0) { const n = Math.min(need, Math.floor(G.crowns * 0.8 / fp)); if (n > 0) { G.food += n; G.crowns -= n * fp; } }
     // trade: sell what fetches a good price here, then buy what is cheap
     if (!hostile(t.owner, 'player')) {
       for (const g of GOOD_KEYS) { const r = priceOf(t, g) / GOODS[g].base; if (G.cargo[g] > 0 && (sellPriceOf(t, g) > (S.cost[g] || 0) * 1.05 || G.day - (S.since[g] || 0) > 25)) { const n = G.cargo[g], v = sellPriceOf(t, g) * n; G.cargo[g] = 0; t.stock[g] += n; G.crowns += v; G.stats.earned += v; S.sold += v; } }
       const g = GOOD_KEYS.slice().sort((a, b) => priceOf(t, a) / GOODS[a].base - priceOf(t, b) / GOODS[b].base)[0], pr = priceOf(t, g);
       if (pr / GOODS[g].base <= 0.92) { const n = Math.min(cargoCap() - cargoUsed(), Math.floor(t.stock[g] * 0.5), Math.floor(Math.max(0, G.crowns - reserve) * 0.6 / pr)); if (n > 0) { S.cost[g] = ((S.cost[g] || pr) * G.cargo[g] + pr * n) / (G.cargo[g] + n); if (!G.cargo[g]) S.since[g] = G.day; G.cargo[g] += n; t.stock[g] -= n; G.crowns -= n * pr; S.bought += n; } }
     }
-    const need = 8 * alive().length - G.food, fp = foodPrice(t);
-    if (need > 0) { const n = Math.min(need, Math.floor(Math.max(G.crowns * 0.3, G.crowns - reserve) / fp)); if (n > 0) { G.food += n; G.crowns -= n * fp; } }
+    if (!t.recruits.length && G.day >= t.recruitDay) { genRecruits(t); t.recruitDay = G.day + U.ri(6, 8); }
     if (alive().length < 5 && t.recruits.length) {
       const m = t.recruits.slice().sort((a, b) => hireCost(a) - hireCost(b))[0], cost = hireCost(m);
       const wages = U.sum(alive(), x => x.wage);
       if (G.crowns > cost + (wages + m.wage) * 6 && alive().length < rosterCap()) { G.crowns -= cost; m.joined = G.day; G.roster.push(m); t.recruits = t.recruits.filter(x => x !== m); S.hired++; }
     }
     if (!G.contracts.some(k => k.status === 'active') && !hostile(t.owner, 'player')) {
-      const o = t.board.filter(x => x.targetId && partyById(x.targetId) && U.dist(partyById(x.targetId), t) < 350 && partyPower(partyById(x.targetId)) < playerPower() * 0.85).sort((a, b) => b.reward - a.reward)[0];
+      const o = t.board.filter(x => x.targetId && partyById(x.targetId) && U.dist(partyById(x.targetId), t) < 250 && (x.days || 10) >= 8 && partyPower(partyById(x.targetId)) < playerPower() * 0.85).sort((a, b) => b.reward - a.reward)[0];
       if (o && !acceptContract(t, o)) S.taken++;
     }
   },
@@ -73,7 +76,7 @@ const Bot = {
           if (enc.party) {
             const p = enc.party;
             if (!hostileToPlayer(p)) { p.ignoreUntil = hourAbs() + 24; continue; }
-            if (partyPower(p) > playerPower() * 0.8 && enc.initiated) { p.ignoreUntil = hourAbs() + 12; S.fled++; continue; }
+            if (outmatched(playerPower(), partyPower(p), 0.62) && enc.initiated) { p.ignoreUntil = hourAbs() + 12; S.fled++; continue; }
             S.fights++; const r = this.quickBattle(p); if (r === 'won') S.won++; if (r === 'wiped') { S.wiped = true; break; }
             G.running = false;
           }
@@ -114,7 +117,7 @@ const FrameHud = {
     const k = inBattle ? 'bt' : 'ow'; this.scale = this.scale || { ow: 1, bt: 1 };
     if (med > 40 && this.scale[k] > 0.55) {
       this.scale[k] = Math.max(0.5, this.scale[k] * 0.75);
-      R.r.setPixelRatio((Prefs.perf ? 1 : Math.min(2, window.devicePixelRatio || 1)) * this.scale[k]); R.resize();
+      R.r.setPixelRatio((Prefs.perf ? 1 : Math.min(R.phone ? 1.5 : 2, window.devicePixelRatio || 1)) * this.scale[k]); R.resize();
       this.samples = [];
       if (typeof UI !== 'undefined' && !this.told) { this.told = true; UI.toast('The 3D view is running slowly, so it now renders at a lower resolution. Performance mode and the 2D map in Settings are faster still.', 'world'); }
     }

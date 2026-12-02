@@ -3,14 +3,14 @@
    Notables have a role and a temperament, remember what you do, and grant favours.
    Fame and infamy start where a deed happens and spread to neighbouring towns over days. */
 
-const NOTABLE_ROLES = { mayor: 'Mayor', guildmaster: 'Guildmaster', priest: 'High priest' };
+const NOTABLE_ROLES = { mayor: 'Mayor', guildmaster: 'Guildmaster', priest: 'High priest', veteran: 'Old soldier' };
 const NOTABLE_TRAITS = {
   greedy: { name: 'Greedy', desc: 'Coin talks. Gifts and bribes go far.' },
   proud: { name: 'Proud', desc: 'Never bribe or threaten them. Respect is earned in deeds.' },
   kind: { name: 'Kind', desc: 'Warms to generosity and hates cruelty.' },
   fearful: { name: 'Fearful', desc: 'Bends quickly to a show of strength.' },
 };
-const NOTABLE_PERKS = { mayor: 'Provisions are 25% cheaper here', guildmaster: 'Gear in this town costs 15% less', priest: 'Resting here is free' };
+const NOTABLE_PERKS = { mayor: 'Provisions are 25% cheaper here', guildmaster: 'Gear in this town costs 15% less', priest: 'Resting here is free', veteran: 'Steadies your town: loyalty rises and the garrison grows' };
 const NOTABLE_NAMES = ['Aldo Marr', 'Brenna Hask', 'Corwin Vale', 'Delia Thorne', 'Edmund Grist', 'Fiora Lane', 'Gideon Pell', 'Hanne Cobb', 'Ivor Strand', 'Jessa Wren', 'Konrad Fell', 'Liesl Ashby', 'Magnus Toll', 'Nell Brightwater', 'Osric Fane', 'Petra Quill', 'Rufus Hale', 'Sigrid Moss', 'Tomas Reeve', 'Ursula Crane'];
 
 function genNotables() {

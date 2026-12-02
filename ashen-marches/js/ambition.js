@@ -14,6 +14,11 @@ const AMBITIONS = {
     progress: () => { const live = MAJOR.filter(f => !G.factions[f].dead); return { v: G.indep ? live.filter(f => pstate(f) === 'alliance').length : 0, max: live.length, note: G.indep ? '' : 'Raise your own banner first.' }; },
     done: () => G.indep && MAJOR.filter(f => !G.factions[f].dead).every(f => pstate(f) === 'alliance'),
   },
+  kingmaker: {
+    name: 'Kingmaker', desc: 'Back the winner of a war of succession, then hold alliances with three houses at once.',
+    progress: () => { const al = G.indep ? MAJOR.filter(f => !G.factions[f].dead && pstate(f) === 'alliance').length : 0; return { v: (G.kingmaker ? 1 : 0) + Math.min(3, al), max: 4, note: !G.crownWar ? `A great ruler dies after year four (day ${CROWN_WAR_DAY}).` : G.kingmaker ? '' : G.crownWar.active ? 'The war of succession is under way.' : 'You did not back the winner.' }; },
+    done: () => !!G.kingmaker && G.indep && MAJOR.filter(f => !G.factions[f].dead && pstate(f) === 'alliance').length >= 3,
+  },
   seal: {
     name: 'End the crisis', desc: 'Lead the fight against the day-150 crisis (3 victories against it), then pay for the Ashwall Gate or the Saint\'s Hospice to keep it from ever returning.',
     progress: () => {
@@ -47,6 +52,7 @@ function epilogue(key) {
   const open = {
     unite: `On day ${G.day}, ${G.company} held ${myTowns().length} towns under one banner. For the first time in living memory, the Ashen Marches answered to a single hand, and it belonged to a band of sellswords.`,
     throne: `On day ${G.day}, every great house in the Marches called ${G.company} its ally. No war could be declared without them, and none was. The thrones stayed where they were; the hand behind them was new.`,
+    kingmaker: `On day ${G.day}, three great houses called ${G.company} ally, and one of them owed its very ruler to the company's swords.`,
     seal: `On day ${G.day}, the ${G.crisis && G.crisis.type === 'horde' ? 'Ashwall Gate shut the pass for good' : 'Saint\'s Hospice opened its doors'}. Children in the Marches would grow up knowing the crisis only as a story, and the story always began with ${G.company}.`,
   }[key];
   const lines = [open, crisis,
@@ -55,6 +61,8 @@ function epilogue(key) {
     rivals.length ? `Their enemies did not fare so well: ${rivals.slice(0, 3).map(r => `${r.name} (${r.fate.toLowerCase()})`).join(', ')}.` : '',
     survivors.length ? `Of the great powers, ${survivors.map(f => FACTIONS[f].name).join(', ')} endured.` : 'None of the great powers endured.',
     G.invasion && !G.invasion.active ? `When the Skarn Reavers came over the northern sea, ${G.invasion.playerWins >= 2 ? G.company + ' was in the shield-wall that threw them back' : 'the Marches threw them back'}.` : '',
+    G.crownWar && !G.crownWar.active ? `In the war of succession in ${FACTIONS[G.crownWar.f].name}, ${G.crownWar.winner === 'pretender' ? G.crownWar.pretender : G.crownWar.heir} won the throne${G.crownWar.side === G.crownWar.winner ? ', with ' + G.company + ' at their side' : G.crownWar.side && G.crownWar.side !== 'none' ? ', despite ' + G.company : ''}.` : '',
+    typeof legacyTitle === 'function' ? `Their legacy: ${legacyTitle().name}. ${legacyTitle().line}` : '',
     ...(typeof personalEndings === 'function' ? personalEndings() : []),
   ].filter(Boolean);
   return lines;

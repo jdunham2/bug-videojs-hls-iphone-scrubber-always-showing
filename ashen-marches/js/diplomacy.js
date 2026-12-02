@@ -118,6 +118,7 @@ const Diplomacy = {
     c.innerHTML = `<h2>Diplomacy</h2><p class="dim sm">${G.indep ? 'Propose treaties with terms. Houses remember: keep your word and their trust grows; break it (attack their troops or declare war during a pact) and every court hears.' : 'Only a company under its own banner can sign treaties. Until then you can watch how the houses stand.'}</p>
       ${rows}
       <div class="pbox"><b>Between the houses</b><div class="dgrid">${pairs.map(([a, b]) => { const k = pairKey(a, b); return `<div class="sm"><span style="color:${FACTIONS[a].color}">${FACTIONS[a].short}</span> – <span style="color:${FACTIONS[b].color}">${FACTIONS[b].short}</span>: ${chip(diplo(a, b))} <span class="dim">${Math.round(G.rel[k] || 0)}</span></div>`; }).join('')}</div>
+        ${typeof aiTreatyBox === 'function' ? aiTreatyBox() : ''}
         ${hist.length ? `<div class="sm dim" style="margin-top:6px">${hist.map(h => `Day ${h.day}: ${FACTIONS[h.a].short} and ${FACTIONS[h.b].short} → ${h.state}`).join(' · ')}</div>` : ''}</div>
       <div class="row end"><button class="btn primary" id="dpOk">Close</button></div>`;
     c.querySelectorAll('[data-dt]').forEach(el => el.onchange = () => { const [f, k] = el.dataset.dt.split(':'); const s = this.sel[f] = this.sel[f] || { type: 'nap', days: 60, amount: 60, dir: 'them' }; s[k] = k === 'type' || k === 'dir' ? el.value : +el.value; this.render(c); });

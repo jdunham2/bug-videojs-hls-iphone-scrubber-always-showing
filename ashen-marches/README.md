@@ -104,6 +104,40 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
   - **Baselines**: `tests-baseline.json` now also holds the bot's fingerprint. When the simulation changes on purpose, use the bench's "Download new baseline" link or run `node tools/update-baseline.js` against a local server.
   - **Save format**: now 10.
 
+## Phase 11
+- **Campaign arcs**:
+  - **War of succession:** after year four (day 961) a great house's ruler dies with only a child heir. A pretender claims the throne, backed by a rival house that goes to war for them. You choose a side, and your victories over either side's troops count. The pretender wins by taking three towns; otherwise the heir is crowned after 60 days. The winner changes the house's ruler and alliances, and backing the winner makes you a kingmaker.
+  - **Kingmaker ambition:** back the winner, then hold three alliances at once.
+  - **Legacy in the epilogue:** the ending names a legacy from your diplomacy record: Oathbreaker, Kingmaker, Peacemaker, Merchant princes, Lone wolves or Honest sellswords.
+  - **New game plus:** from any epilogue, choose a veteran to carry forward. They join your next company at level 6 with their traits, perks and gear.
+- **Smarter AI**:
+  - **Campaigns:** houses plan a chain of up to three neighbouring enemy towns and march from one to the next.
+  - **Trust between houses:** it rises with kept pacts and long alliances, and falls when a house tears up a pact. Alliances end when trust collapses, and houses that trust each other ally against whoever grows to five towns.
+  - **House treaties:** houses sign pacts with each other (war-weary sides make peace and the weaker pays) and trade pacts (more income), and treacherous lords break pacts. All of it shows on the Diplomacy screen.
+  - **Fight or flee:** bands run from much stronger enemies, using the same rule as the play-through bot (war bands only from far stronger ones).
+- **Deeper battles**:
+  - **Morale cascades:** a soldier who breaks frightens those within two tiles, and the shakiest run too. Every death lowers nearby morale, and a fallen leader lowers it more.
+  - **Lance charges:** mounted lances and spears charging three or more tiles over open ground get +5 to hit and +30% damage on top of the normal charge bonus.
+  - **Siege engines:** at camp, build scaling ladders (up to three), a mangonel (a stone at the strongest defender each round for six rounds) and an iron-shod ram (220 hitpoints). They are used up in the next assault.
+  - **Real terrain:** open-field battle maps take their shape from the real terrain around the fight (forest, marsh, hills, rocks, roads, water). Both deployment zones stay clear and the two sides are never cut off from each other.
+  - **Stalemates:** they still end at round 60.
+- **Social layer**:
+  - **Marriage:** close friends (bond 70+) may marry and fight better side by side.
+  - **Children:** couples can have children, who join the company 300 days later as recruits. They inherit their parents' traits, friendships and grudges, and feuds between families pass to the next generation.
+  - **Retiring to a town:** a veteran can retire to one of your towns, where they become an "old soldier" notable who steadies loyalty and grows the garrison.
+  - **Families panel:** the Company tab lists marriages, children and feuds.
+- **Player tools**:
+  - **Journal:** the company journal writes a chapter every ten days (Chronicle tab), and older chapters fold into summaries.
+  - **Scenario codes:** a code like `AM-4BWTUD-S` rebuilds the same world and difficulty for a friend; enter it on the new-game screen, and find your own in the Camp menu.
+  - **Mods:** `content/` holds mods (see `content/README.md`): new troops, troops added to a faction's muster, camp events with effects, and quest chains. Broken mods are refused and listed under Settings, Mods; an example mod is included.
+  - **Help:** in-game help for every screen (the ? button, F1 or ?).
+- **Quality**:
+  - **Bot survival:** the bot now survives 300 days on 4 of 10 seeds, up from 3. A ten-seed survey in the tests reports survivors and paid bounties. It found a real balance problem: 16 of 36 bounties were voided because an AI band killed the target first. Bounty targets are now left for whoever holds the contract, which roughly doubled paid bounties.
+  - **Frame budgets:** `tools/perf-budget.js` checks frame time on an emulated phone with a 6× slower CPU. All budgets are met: 2D map 17 ms and battle 33 ms; 3D performance-mode map and battle 17 ms.
+  - **Full-quality 3D on phones:** no antialiasing, pixel ratio capped at 1.5, and cheaper 1024-pixel shadows. On the slow phone the full-quality battle went from about 9 fps to 30.
+  - **Save diet:** towns far from the company keep no recruit lists (they are drawn on your visit), and old timeline, history and diplomacy entries are thinned. A day-1000 save went from 174 KB to 128 KB.
+  - **Save format:** now 11.
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
@@ -143,7 +177,13 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 | `towns.js` | Town growth and ruin, elections and reeves, fairs and festivals, local stories |
 | `fx.js` | Map weather (snow, fog banks), battle animations, battle-momentum music |
 | `bot.js` | The seeded play-through bot and the frame-time HUD with adaptive 3D resolution |
+| `arcs.js` | The war of succession, legacy endings, new game plus, scenario codes |
+| `ai.js` | House campaigns, trust between houses, house treaties and coalitions, the shared fight-or-flee rule |
+| `social.js` | Marriages, children, inherited feuds, retiring to a town |
+| `tools.js` | The journal, in-game help, the mod loader, the save diet |
 | `../tools/update-baseline.js` | Regenerates `tests-baseline.json` in headless Chromium |
+| `../tools/perf-budget.js` | Frame-time budgets on an emulated slow phone |
+| `../content/` | Mods: `mods.json`, an example mod and the format guide |
 | `ui.js` | HUD, panels, town screens, sheets, aftermath |
 | `sprites.js` | Paper-doll figures (swappable helmet/armour/weapon/shield) |
 | `main.js` | Boot, save slots, migration, clock, battle aftermath, tutorial |

@@ -17,9 +17,11 @@ const UI = {
     e$('btnRun').onclick = () => { if (!G || G.over) return; G.running = !G.running; this.hud(); };
     e$('btnSpeed').onclick = () => { Game.speed = Game.speed === 1 ? 2 : Game.speed === 2 ? 4 : 1; this.hud(); };
     e$('btnMenu').onclick = () => this.menu();
+    e$('btnHelp').onclick = () => Help.open();
     e$('modal').addEventListener('click', ev => { if (ev.target.id === 'modal' && this.stack.length && this.top().closable) this.back(); });
     window.addEventListener('keydown', ev => {
       if (ev.key === 'Escape' && this.isOpen() && this.top().closable) this.back();
+      if ((ev.key === 'F1' || ev.key === '?') && document.activeElement.tagName !== 'INPUT') { ev.preventDefault(); Help.open(); }
       if (Settings.is(ev, 'pause') && !this.isOpen() && e$('battle').hidden && G && document.activeElement.tagName !== 'INPUT') { ev.preventDefault(); G.running = !G.running; this.hud(); }
     });
   },
@@ -113,6 +115,7 @@ const UI = {
     const cc = el.querySelector('#cCouncil'); if (cc) cc.onclick = () => Council.open();
     const dg = el.querySelector('#wDanegeld'); if (dg) dg.onclick = () => { const e = payDanegeld(); if (e) this.toast(e); this.side(); this.hud(); };
     const wd = el.querySelector('#wDiplo'); if (wd) wd.onclick = () => Diplomacy.open();
+    const jn = el.querySelector('#cJournal'); if (jn) jn.onclick = () => Journal.open();
     if (typeof bindCompanyTools === 'function') bindCompanyTools(el, this);
     el.querySelectorAll('[data-gopt]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.gopt.split(',').map(Number); G.player.goal = { type: 'point' }; G.player.tx = x; G.player.ty = y; G.running = true; OW3.cam.follow = true; this.hud(); });
     el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
@@ -137,6 +140,7 @@ const UI = {
     h += '</div>';
     h += `<div class="row wrap" style="gap:6px;margin:8px 0"><button class="btn tiny" id="cMakeCamp" ${canCamp() ? '' : 'disabled'} title="${G.campDay === G.day ? 'Already camped today' : 'Halt for the night: watch, train, cook, tend wounds'}">Make camp</button><button class="btn tiny" id="cBonds">Relationships</button><button class="btn tiny" id="cCouncil">${G.indep ? 'Captain and council' : 'Captain'}</button>${watchActive() ? '<span class="sm pos">Sentries posted</span>' : ''}</div>`;
     h += companyToolsBox();
+    h += socialBox();
     const cargo = GOOD_KEYS.filter(g => G.cargo[g] > 0).map(g => `${G.cargo[g]} ${GOODS[g].name}`).join(', ');
     h += `<div class="pbox"><div class="kv"><span>Cargo</span><b>${cargoUsed()}/${cargoCap()}</b></div><div class="dim sm">${cargo || 'Empty wagon'}</div>
       <div class="kv"><span>Stash</span><b>${G.stash.length} items</b></div><div class="dim sm">${G.stash.map(i => itemName(i)).join(', ') || 'Nothing spare'}</div></div>`;
@@ -184,6 +188,7 @@ const UI = {
     } else if (G.crisis && !G.crisis.active) h += `<div class="okbox">The ${G.crisis.type === 'horde' ? 'Ashen Horde' : 'Grey Plague'} was overcome on day ${G.crisis.ended}.</div>`;
     else if (G.day >= CRISIS_DAY - 10) h += '<div class="warnbox">Something terrible is coming. The rumours grow every day.</div>';
     h += `<div class="row end"><button class="btn tiny" id="wDiplo">Diplomacy</button></div>`;
+    h += crownWarBox();
     h += invasionBox();
     h += worldEventBox();
     h += coalitionBox();
@@ -237,9 +242,10 @@ const UI = {
     this.open(c => {
       const lines = epilogue(key);
       c.innerHTML = `<div class="epi"><span class="dim sm">${fresh ? 'An ending' : 'Epilogue'}</span><h1>${AMBITIONS[key].name}</h1>${lines.map(l => `<p>${U.esc(l)}</p>`).join('')}</div>
-        <div class="row end"><button class="btn" id="epSum">Campaign summary</button>${fresh ? '<button class="btn" id="epNew">Raise a new company</button>' : ''}<button class="btn primary" id="epOk">${fresh ? 'Keep playing' : 'Close'}</button></div>`;
+        <div class="row end"><button class="btn" id="epSum">Campaign summary</button><button class="btn" id="epNgp">Carry a legend forward</button>${fresh ? '<button class="btn" id="epNew">Raise a new company</button>' : ''}<button class="btn primary" id="epOk">${fresh ? 'Keep playing' : 'Close'}</button></div>`;
       e$('epOk').onclick = () => this.back();
       e$('epSum').onclick = () => Summary.open();
+      e$('epNgp').onclick = () => this.open(cc => ngPlusPicker(cc, () => this.back()), { cls: 'small' });
       if (fresh) e$('epNew').onclick = () => this.confirm('Start a new company?', 'This campaign stays saved in its slot.', 'New company', () => { this.closeAll(); G = null; this.intro(); });
     }, { cls: 'wide', closable: !fresh });
   },
@@ -257,7 +263,7 @@ const UI = {
     return h + '</div></div>';
   },
   chroniclePanel() {
-    return '<div class="ph"><h3>Chronicle</h3></div><div class="chron">' + G.log.slice(0, 80).map(l => `<div class="ln k-${l.k}"><span class="dim sm">D${l.d}</span> ${U.esc(l.t)}</div>`).join('') + '</div>';
+    return '<div class="ph"><h3>Chronicle</h3><button class="btn tiny" id="cJournal">Journal</button></div><div class="chron">' + G.log.slice(0, 80).map(l => `<div class="ln k-${l.k}"><span class="dim sm">D${l.d}</span> ${U.esc(l.t)}</div>`).join('') + '</div>';
   },
 
   /* ----- mercenary sheet ----- */
@@ -297,12 +303,14 @@ const UI = {
         ${hiring ? '' : `<div class="slot-acts">${alts.map(a => `<button class="btn tiny q${qOf(a)}" data-equip="${a.id}">${U.esc(itemName(a))}</button>`).join('')}${it ? `<button class="btn tiny ghost" data-unequip="${slot}">Unequip</button>` : ''}</div>`}</div>`;
     }).join('')}</div></div>`;
     if (!hiring) h += specBox(m);
+    if (!hiring && canRetire(m) && myTowns().length) h += `<div class="pbox sm"><b>Retire to a town</b> <span class="dim">They become one of its notables and steady it.</span><div class="acts">${myTowns().slice(0, 6).map(t => `<button class="btn tiny" data-rtown="${t.id}">${U.esc(t.name)}</button>`).join('')}</div></div>`;
     h += `<div class="row end">${hiring ? `<button class="btn" id="msBack">Back</button>` : `<button class="btn danger ghost" id="msDismiss">Dismiss</button>${canRetire(m) ? '<button class="btn" id="msRetire">Retire with honour</button>' : ''}<button class="btn" id="msReserve" ${m.castellan != null ? 'disabled title="Serving as castellan"' : ''}>${m.castellan != null ? 'Castellan of ' + U.esc(townById(m.castellan).name) : m.reserve ? 'Bring into the line' : 'Move to reserve'}</button><button class="btn primary" id="msBack">Done</button>`}</div>`;
     c.innerHTML = h;
     e$('msBack').onclick = () => this.back();
     if (!hiring) {
       e$('msDismiss').onclick = () => this.confirm(`Dismiss ${m.name}?`, 'They leave the company for good and take their equipped gear.', 'Dismiss', () => { removeMerc(m, 'was dismissed from the company'); this.back(); });
       e$('msReserve').onclick = () => { if (m.castellan != null) return; m.reserve = !m.reserve; this.rerender(); };
+      c.querySelectorAll('[data-rtown]').forEach(b => b.onclick = () => { const t = townById(+b.dataset.rtown); this.confirm(`Retire ${m.name} to ${t.name}?`, 'They leave the company for good and become one of the town\'s notables.', 'Retire them', () => { retireToTown(m, t); this.closeAll(); this.side(); }); });
       c.querySelectorAll('[data-spec]').forEach(b => b.onclick = () => { chooseSpec(m, b.dataset.spec); this.rerender(); this.side(); });
       const rt = e$('msRetire'); if (rt) rt.onclick = () => this.confirm(`Retire ${m.name}?`, 'They leave the company for good and join the hall of legends. Everyone else learns from them (+60 experience) and your renown grows.', 'Retire them', () => { retireMerc(m); this.back(); });
       const rs = e$('msRespec'); if (rs) rs.onclick = () => this.confirm(`Retrain ${m.name}?`, `All perks are forgotten and the points returned, for ${respecCost(m)} crowns.`, 'Retrain', () => { G.crowns -= respecCost(m); respec(m); this.rerender(); });
@@ -390,6 +398,7 @@ const UI = {
     if (a.type === 'ending') { Sfx.play('win'); this.showEpilogue(a.key, true); return; }
     if (a.type === 'succession') { Council.succession(a); return; }
     if (a.type === 'wevent') { showWorldEvent(); return; }
+    if (a.type === 'crownwar') { if (G.crownWar && G.crownWar.active) this.showEvent(crownWarCard(), {}); return; }
     if (a.type === 'invasion') { const I = G.invasion; this.showEvent({ title: 'Sails in the north', scene: 'storm', text: () => `Dragon-prowed longships darken the northern sea: the Skarn Reavers, led by ${I.jarl}. They will land wave after wave on the coast and burn whatever they cannot carry. Every house in the Marches is their enemy, and so are you.`, choices: [
       { label: 'Muster the company', ok: () => { for (const m of alive()) changeMood(m, hasT(m, 'brave') ? 8 : 2); return 'The Reavers\' fleets are marked on your map. Catch them at sea with a ship, or meet them where they land. Their jarl carries a legendary hoard.'; } },
       { label: 'Profit from the chaos', ok: () => { G.crowns += 150; return 'Grain and swords will fetch a fortune now. +150 crowns from early sales.'; } }] }, {}); return; }
@@ -464,6 +473,7 @@ const UI = {
       }, { cls: 'small' });
       return;
     }
+    if (!t.recruits.length && G.day >= t.recruitDay) { genRecruits(t); t.recruitDay = G.day + U.ri(6, 8); }
     this.townMsgs = msgs || [];
     this.open(c => this.townScreen(c, t), { cls: 'town', onClose: () => { G.player.goal = { type: 'town', id: t.id, arrived: true }; Game.save(); } });
   },
@@ -779,10 +789,12 @@ const UI = {
         <label class="field">Name your company <input id="coName" maxlength="32" value="The Ashen Company" autocomplete="off"></label>
         <div class="diffs">${Object.keys(DIFFICULTY).map(k => `<label class="diff"><input type="radio" name="diff" value="${k}" ${k === 'standard' ? 'checked' : ''}><b>${DIFFICULTY[k].name}</b><span class="dim sm">${DIFFICULTY[k].desc}</span></label>`).join('')}</div>
         <label class="row" style="margin-top:8px"><input type="checkbox" id="coGuide" ${hasSave ? '' : 'checked'}> <span>Guided first battle (hints on every step)</span></label>
+        <label class="field">Scenario code (optional) <input id="coScen" maxlength="16" placeholder="AM-XXXXXX-S" autocomplete="off" aria-describedby="coScenHelp"></label><span class="dim sm" id="coScenHelp">A friend's code rebuilds the same world (and difficulty). Leave empty for a new one; your code is shown in the menu.</span>
+        ${storedLegend() ? `<label class="row" style="margin-top:6px"><input type="checkbox" id="coNgp" checked> <span>New game plus: <b>${U.esc(storedLegend().name)}</b>, a level ${Math.min(6, storedLegend().level)} legend of ${U.esc(storedLegend().from)}, rides with you</span></label>` : ''}
         ${hasSave ? `<h4 style="margin-top:14px">Saved companies</h4>${this.slotList(true)}` : ''}
         <div class="row end"><button class="btn primary" id="inNew">Ride out${hasSave ? ` (slot ${Game.firstFreeSlot()})` : ''}</button></div>`;
       drawIntro(e$('introCv'));
-      e$('inNew').onclick = () => { const n = e$('coName').value.trim() || 'The Ashen Company'; Sfx.ensure(); const d = (c.querySelector('input[name=diff]:checked') || {}).value || 'standard'; Game.begin(n, null, d, e$('coGuide').checked); };
+      e$('inNew').onclick = () => { const n = e$('coName').value.trim() || 'The Ashen Company'; Sfx.ensure(); const d = (c.querySelector('input[name=diff]:checked') || {}).value || 'standard'; const code = e$('coScen').value.trim(); if (code && !parseScenario(code)) { this.toast('That scenario code is not valid. Codes look like AM-1A2B3C-S.'); return; } Game.begin(n, null, d, e$('coGuide').checked, { scenario: code, ngplus: !!(e$('coNgp') && e$('coNgp').checked) }); };
       this.bindSlots(c);
     }, { cls: 'intro', closable: false });
   },
@@ -804,6 +816,7 @@ const UI = {
   menu() {
     this.open(c => {
       c.innerHTML = `<h2>Camp</h2><p class="dim">The game saves on its own to slot ${Game.slot} whenever you leave a town or finish a battle.</p>
+        ${G.scenario ? `<p class="sm">Scenario code <b class="mono">${U.esc(G.scenario)}</b> <span class="dim">· share it to let a friend start in this same world</span></p>` : ''}
         ${this.slotList(false)}
         <div class="row wrap" style="margin-top:10px">${DIFFICULTY[G.diff || 'standard'].ironman ? '<span class="dim sm">Iron-man: one save, written automatically.</span>' : '<button class="btn" id="mSave">Save now</button><button class="btn" id="mIO">Export / import</button>'}<button class="btn" id="mHelp">How to play</button><button class="btn" id="mHall">Hall of legends</button><button class="btn" id="mSet">Settings</button><button class="btn" id="mEnc">Encyclopedia</button><button class="btn" id="mWars">Chronicle of wars</button><button class="btn" id="mBanner">Banner</button><button class="btn" id="mPhoto">Photo mode</button></div>
         <div class="row wrap" style="margin-top:8px"><button class="btn" id="m3d">Graphics: ${Prefs.three ? '3D' : '2D'}</button><button class="btn" id="mSnd">Sound: ${Prefs.sound ? 'on' : 'off'}</button><button class="btn" id="mPerf">Performance mode: ${Prefs.perf ? 'on' : 'off'}</button><button class="btn" id="mMus">Music: ${Prefs.music ? 'on' : 'off'}</button><button class="btn danger ghost" id="mNew">Abandon this company</button></div>

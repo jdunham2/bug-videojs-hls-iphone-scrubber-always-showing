@@ -23,10 +23,17 @@ function migrate(g) {
 const Game = {
   speed: 1, slot: 1,
 
-  begin(name, slot, diff, guided) {
+  begin(name, slot, diff, guided, opts) {
+    opts = opts || {};
+    const sc = opts.scenario ? parseScenario(opts.scenario) : null;
+    if (sc) diff = sc.diff;
     this.slot = slot || this.firstFreeSlot();
     this.pendingDiff = diff || 'standard'; this.pendingGuided = !!guided;
-    newGame(name);
+    // the world is generated from a seed, so a scenario code rebuilds the same world for a friend
+    const seed = sc ? sc.seed : (Math.random() * 2147483647) >>> 0;
+    Sim.seeded(seed, () => newGame(name));
+    G.scenario = scenarioCode(seed, this.pendingDiff);
+    if (opts.ngplus) { applyNewGamePlus(storedLegend()); clearStoredLegend(); }
     FACTIONS.player.name = G.company; Banner.apply();
     this.buildWorld();
     UI.closeAll();

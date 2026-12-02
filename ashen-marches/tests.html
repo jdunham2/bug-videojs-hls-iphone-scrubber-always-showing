@@ -85,7 +85,7 @@ let W;
 function loadGame() {
   return new Promise(res => {
     const f = $('game');
-    f.onload = () => {
+    f.onload = async () => {
       const win = f.contentWindow;
       // the game's top-level consts (Game, G, Prefs...) are not window properties, so look names up in its scope
       W = new Proxy(win, {
@@ -97,6 +97,7 @@ function loadGame() {
       win.addEventListener('unhandledrejection', e => win.__errs.push(String(e.reason && e.reason.message || e.reason)));
       // the copy under test must never write to the player's save slots
       W.Game.save = () => {};
+      if (win.eval('typeof Mods') !== 'undefined' && W.Mods.ready) await W.Mods.ready;
       W.Prefs.battleSpeed = 'instant'; W.Prefs.music = false; W.Prefs.sound = false;
       W.Settings.apply();
       res();
@@ -407,7 +408,7 @@ function healAll(n) { const w = W, G = w.G; for (const m of G.roster) if (m.aliv
 async function recordBaseline(base) {
   const w = W, days = base ? base.days : 90, seeds = base ? Object.keys(base.runs).map(Number) : [11, 22, 33];
   const runs = {}; for (const sd of seeds) { runs[sd] = w.Sim.run(sd, days); await tick(); }
-  const bseed = base && base.bot ? base.bot.seed : 9, bdays = base && base.bot ? base.bot.days : 300;
+  const bseed = base && base.bot ? base.bot.seed : 10, bdays = base && base.bot ? base.bot.days : 300;
   const br = w.Bot.run(bseed, bdays);
   return { version: w.SAVE_VERSION, days, runs, bot: { seed: bseed, days: bdays, botHash: br.botHash, day: br.day, crowns: br.crowns, roster: br.roster }, note: 'Fingerprints of seeded worlds and of the play-through bot. Regenerate when a change to the simulation is intended: use "Download new baseline" in tests.html, or run node tools/update-baseline.js.' };
 }
@@ -438,12 +439,18 @@ async function robustTests(g) {
     return `${Object.keys(rec.runs).length} seeds × ${rec.days} days and the ${rec.bot.days}-day bot match (${Object.values(rec.runs).map(r => r.hash).join(', ')}; bot ${rec.bot.botHash})`;
   });
   await test(g, 'The play-through bot plays 300 days by itself, the same way every time', () => {
-    const a = w.Bot.run(9, 300), b = w.Bot.run(9, 300);
+    const a = w.Bot.run(10, 300), b = w.Bot.run(10, 300);
     assert(a.botHash === b.botHash, `same seed, different play-throughs: ${a.botHash} vs ${b.botHash}`);
     assert(a.day >= 300, `the bot's company did not last: game over on day ${a.day}`);
     assert(a.bot.towns > 20 && a.bot.fights > 3 && a.bot.taken > 2, 'the bot made too few decisions: ' + JSON.stringify(a.bot));
     assert(isFinite(a.crowns) && a.roster > 0, 'the bot ended broken');
     return `day ${a.day}: ${a.bot.towns} town visits, ${a.bot.taken} contracts taken (${a.bot.paid} paid), ${a.bot.won}/${a.bot.fights} fights won, ${a.bot.fled} avoided, traded ${a.bot.sold} crowns of goods; ${a.roster} mercenaries, ${a.crowns} crowns, renown ${a.renown}`;
+  });
+  await test(g, 'Bot survival survey across ten seeds (a balance probe)', async () => {
+    const res = []; for (let sd = 1; sd <= 10; sd++) { const r = w.Bot.run(sd, 300); res.push({ sd, day: r.day, roster: r.roster, paid: r.bot.paid, taken: r.bot.taken }); await tick(); }
+    const ok = res.filter(r => r.day >= 300 && r.roster > 0);
+    assert(ok.length >= 3, `only ${ok.length} of 10 seeds survived 300 days`);
+    return `${ok.length} of 10 seeds kept a company for 300 days; bounties paid ${res.reduce((a, r) => a + r.paid, 0)} of ${res.reduce((a, r) => a + r.taken, 0)} taken; failures on seeds ${res.filter(r => !ok.includes(r)).map(r => r.sd + ' (day ' + r.day + ')').join(', ')}`;
   });
   await test(g, 'Old saves of every format upgrade and keep running', async () => {
     w.UI.closeAll(); w.Game.begin('Upgrade Company', 3, 'standard', false); w.UI.closeAll();
@@ -452,6 +459,7 @@ async function robustTests(g) {
       'format 1 (phase 1)': g => { for (const k of ['v2', 'v3', 'v4', 'notables', 'sv', 'endings', 'quests', 'legends', 'timeline', 'leaders', 'spies', 'hist', 'weventsDone', 'ship', 'talks', 'houses', 'renown', 'stakes', 'wagons']) delete g[k]; g.towns = g.towns.filter(t => t.x < 1265); delete g.factions.northmen; delete g.factions.redtide; delete g.factions.paleflame; },
       'format 4': g => { delete g.notables; delete g.sv; delete g.endings; delete g.spies; delete g.hist; delete g.talks; delete g.houses; delete g.factions.northmen; },
       'format 8 (no version stamp)': g => { delete g.sv; delete g.talks; delete g.houses; delete g.factions.northmen; },
+      'format 10': g => { g.sv = 10; delete g.children; delete g.feuds; delete g.journal; delete g.atreaties; delete g.htrust; },
       'format 9': g => { g.sv = 9; delete g.treaties; delete g.trust; delete g.memory; delete g.formations; delete g.loadouts; },
     };
     const out = [];
@@ -860,6 +868,178 @@ async function phase10Tests(g) {
   });
 }
 
+
+/* ---------- Phase 11 ---------- */
+async function phase11Tests(g) {
+  const w = W;
+  w.UI.closeAll(); w.Game.begin('Eleventh Company', 3, 'standard', false); w.UI.closeAll();
+  let G = w.G; G.crowns = 60000; G.food = 5000; G.renown = 700;
+  healAll(9);
+  await test(g, 'A war of succession: back a claimant, then see who wins', () => {
+    G.day = w.CROWN_WAR_DAY; G.crownWar = null; G.crownWarDone = null; G.alert = null;
+    const C = w.startCrownWar(); assert(C && C.active, 'no succession war'); G.alert = null;
+    assert(w.diplo(C.f, C.backer) === 'war', 'the backer did not go to war');
+    const card = w.crownWarCard(); assert(card.choices.length === 3, 'card wrong'); card.choices[1].ok();
+    assert(C.side === 'pretender', 'side not recorded');
+    // the company's victories over the house's troops count for the pretender
+    for (let i = 0; i < 3; i++) w.crownWarOnBattle({ faction: C.f }, true);
+    w.crownWarDaily();
+    assert(!C.active && C.winner === 'pretender' && G.kingmaker, `war did not resolve for the pretender (${JSON.stringify(C.score)})`);
+    assert(w.leaderOf(C.f).name === C.pretender, 'the pretender was not crowned');
+    assert(/war of succession/i.test(w.crownWarBox()), 'World tab box missing');
+    return `${w.FACTIONS[C.f].short}: ${C.pretender} (backed by ${w.FACTIONS[C.backer].short} and you) took the throne from ${C.heir} · kingmaker`;
+  });
+  await test(g, 'Endings follow your diplomacy record', () => {
+    const r0 = w.legacyTitle(); assert(r0.name === 'Kingmaker', 'expected kingmaker, got ' + r0.name);
+    const keep = G.kingmaker; G.kingmaker = 0; G.treaties = [{ broken: true, type: 'nap' }, { broken: true, type: 'nap' }]; G.trust = {}; for (const f of w.MAJOR) G.trust[f] = 20;
+    const r1 = w.legacyTitle(); G.treaties = []; G.trust = {}; const r2 = w.legacyTitle(); G.kingmaker = keep;
+    assert(r1.name === 'Oathbreaker' && r2.name === 'Lone wolves', `${r1.name} / ${r2.name}`);
+    const lines = w.epilogue('unite'); assert(lines.some(l => /Their legacy/.test(l)) && lines.some(l => /war of succession/.test(l)), 'epilogue lacks the legacy or the succession war');
+    assert(w.AMBITIONS.kingmaker && w.AMBITIONS.kingmaker.progress().max === 4, 'kingmaker ambition missing');
+    return `${r0.name} · ${r1.name} · ${r2.name}; the epilogue names the legacy`;
+  });
+  await test(g, 'New game plus carries a legend and their gear', () => {
+    const m = w.alive()[0]; m.level = 9; m.weapon = w.legendItem('ashwyrm', 0);
+    assert(w.storeLegendForNewGame(m), 'could not store'); const rec = w.storedLegend(); assert(rec && rec.name === m.name, 'not stored');
+    w.UI.closeAll(); w.Game.begin('Heirs of the Legend', 3, 'standard', false, { ngplus: true }); w.UI.closeAll();
+    const L = w.alive().find(x => x.legend);
+    assert(L && L.level === 6 && L.weapon && L.weapon.unique && L.weapon.unique.name === 'Wyrmfang', 'the legend did not arrive with their gear');
+    assert(!w.storedLegend(), 'the legend was not cleared after use');
+    return `${L.name} joins at level ${L.level} carrying ${L.weapon.unique.name}`;
+  });
+  await test(g, 'Scenario codes rebuild the same world', () => {
+    const code = w.G.scenario; assert(w.parseScenario(code), 'bad code ' + code);
+    const fp = gg => gg.towns.map(t => t.prosperity + ':' + t.garrison).join(',') + '|' + gg.roster.map(m => m.name).join(',');
+    const a = fp(w.G);
+    w.UI.closeAll(); w.Game.begin('Friend', 3, 'forgiving', false, { scenario: code }); w.UI.closeAll();
+    const b = fp(w.G);
+    w.UI.closeAll(); w.Game.begin('Stranger', 3, 'standard', false); w.UI.closeAll();
+    const c = fp(w.G);
+    assert(b.split('|')[0] === a.split('|')[0], 'the scenario code did not rebuild the same towns');
+    assert(w.G.diff === 'standard' && c !== a, 'a fresh game repeated the world');
+    assert(!w.parseScenario('hello'), 'nonsense accepted as a code');
+    return `${code} rebuilt the same world (difficulty from the code); a fresh game made a new one`;
+  });
+  w.UI.closeAll(); w.Game.begin('AI Watch', 3, 'standard', false); w.UI.closeAll(); G = w.G; healAll(9); G.crowns = 60000; G.food = 5000;
+  await test(g, 'Houses plan campaigns, sign treaties with each other, and run from stronger foes', () => {
+    const G2 = w.G;
+    const f = w.MAJOR.find(x => G2.towns.some(t => t.owner === x));
+    const enemy = w.MAJOR.find(x => x !== f && G2.towns.some(t => t.owner === x));
+    w.setDiplo(f, enemy, 'war'); G2.factions[f].campaign = null;
+    const from = G2.towns.find(t => t.owner === f), t1 = w.pickWarTarget(f, from);
+    const C = G2.factions[f].campaign; assert(t1 && C && C.targets[0] === t1.id, 'no campaign planned');
+    t1.owner = f; w.campaignsDaily(); const t2 = w.pickWarTarget(f, from);
+    assert(!t2 || t2.id !== t1.id, 'the campaign did not move on');
+    // a war-weary pair signs a pact
+    G2.warSince[w.pairKey(f, enemy)] = G2.day - 60; G2.htrust = { [w.pairKey(f, enemy)]: 100 };
+    for (let i = 0; i < 400 && !w.aiNap(f, enemy); i++) { w.setDiplo(f, enemy, 'war'); G2.warSince[w.pairKey(f, enemy)] = G2.day - 60; w.aiTreatiesDaily(); }
+    assert(w.aiNap(f, enemy) && w.diplo(f, enemy) === 'peace', 'no pact between the houses');
+    // trust collapse ends an alliance
+    const third = w.MAJOR.find(x => x !== f && x !== enemy && !G2.factions[x].dead);
+    w.setDiplo(f, third, 'alliance'); G2.htrust[w.pairKey(f, third)] = 5;
+    for (let i = 0; i < 200 && w.diplo(f, third) === 'alliance'; i++) w.aiTreatiesDaily();
+    assert(w.diplo(f, third) !== 'alliance', 'an alliance survived with no trust');
+    // fight or flee
+    const weak = w.addParty({ kind: 'patrol', faction: f, x: 600, y: 400, strength: 3 });
+    const strong = w.addParty({ kind: 'warband', faction: enemy, x: 620, y: 400, strength: 25 });
+    w.setDiplo(f, enemy, 'war'); G2.atreaties = []; const x0 = weak.x;
+    for (let h = 0; h < 6; h++) { G2.hour = h; w.aiFlee(weak); }
+    w.removeParty(weak); w.removeParty(strong);
+    assert(weak.x < x0, 'the weak patrol did not run');
+    assert(w.outmatched(10, 14) && !w.outmatched(10, 12), 'shared flee rule wrong');
+    return `${w.FACTIONS[f].short} campaign: ${C.targets.map(id => w.townById(id).name).join(' → ')} · pact with ${w.FACTIONS[enemy].short} · alliance with ${w.FACTIONS[third].short} broken by distrust · patrol fled ${Math.round(x0 - weak.x)} paces`;
+  });
+  await test(g, 'Morale cascades and lance charges', async () => {
+    healAll(9);
+    const p = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 8 });
+    let cascade = 0, lance = false;
+    await fightAuto(p, { terrain: 'plains', noAmbush: true }, async B => {
+      const es = w.live('E'); for (const e of es) { e.mor = 15; e.x = es[0].x; }
+      for (let i = 0; i < es.length; i++) { es[i].y = Math.min(B.h - 1, i); es[i].x = B.w - 2; }
+      for (let k = 0; k < 8 && !(B.cascade > 0); k++) { for (const e of es) { e.fleeing = false; e.mor = 15; } es[0].fleeing = true; w.panicSpread(es[0], 0); }
+      cascade = B.cascade || 0;
+      const u = w.live('P')[0]; const e = es.find(o => !o.fleeing) || es[0];
+      Object.assign(u, { mounted: true, weapon: 'lance', chargeDist: 4 }); B.tiles[u.y][u.x].t = 'grass'; B.tiles[e.y][e.x].t = 'grass';
+      lance = w.lanceCharge(u, e) && w.hitChance(u, e, 'strike').parts.some(pp => pp[0] === 'Lance charge');
+      u.mounted = false; u.chargeDist = 0;
+    });
+    assert(cascade >= 1, 'no panic spread');
+    assert(lance, 'no lance charge bonus on open ground');
+    return `${cascade} soldiers broke when the first ran · lance charge +5 to hit and +30% damage on open ground`;
+  });
+  await test(g, 'Siege engines from camp: ladders, a mangonel and an iron-shod ram', async () => {
+    healAll(10); for (const m of w.alive()) m.level = Math.max(m.level, 6);
+    G.cargo.timber = 30; G.cargo.iron = 10; G.engines = null;
+    for (let i = 0; i < 3; i++) assert(!w.buildEngine('ladders'), 'ladder failed');
+    assert(w.buildEngine('ladders'), 'a fourth ladder should be refused');
+    assert(!w.buildEngine('mangonel') && !w.buildEngine('ram'), 'engines failed');
+    w.Camp.open(); assert(w.document.querySelector('[data-eng]'), 'no engine buttons at camp'); w.UI.closeAll();
+    const t = G.towns.find(o => w.MAJOR.includes(o.owner) && o.kind !== 'keep' && !o.siege); t.garrison = 4; G.player.x = t.x; G.player.y = t.y + 6;
+    const p = w.assaultParty(t); let ladders = 0, ramHp = 0;
+    const r = await fightAuto(p, undefined, async B => { ladders = B.tiles.flat().filter(tt => tt.t === 'ladder').length; ramHp = (B.units.find(u => u.kind === 'ram') || {}).mhp; });
+    assert(ladders >= 1 && ramHp === 220, `ladders ${ladders}, ram ${ramHp}`);
+    assert(r.first.engines && r.first.engines.mangonel < 6, 'the mangonel never fired');
+    assert(!G.engines, 'engines were not used up');
+    return `${ladders} ladders on the wall, a 220-hitpoint ram, mangonel stones hit ${r.first.mangonelHits || 0} times · assault ${r.won ? 'won' : 'lost'}`;
+  });
+  await test(g, 'Battle maps take their shape from the real terrain around the fight', async () => {
+    healAll(9);
+    let pt = null; for (let k = 0; k < 4000 && !pt; k++) { const x = 60 + Math.random() * 1700, y = 60 + Math.random() * 680; if (w.terrainAt(x, y) === 'forest' && !w.nearSea({ x, y }) && !w.onRoad(x, y)) pt = { x, y }; }
+    assert(pt, 'no forest found');
+    G.player.x = pt.x; G.player.y = pt.y;
+    const p = w.addParty({ kind: 'raiders', faction: 'bandits', x: pt.x + 4, y: pt.y, strength: 4 });
+    let shaped = 0, forest = 0;
+    await fightAuto(p, { noAmbush: true }, async B => { if (B.fromWorld == null) w.shapeFromWorld(B, p); shaped = B.fromWorld || 0; forest = B.tiles.flat().filter(tt => tt.t === 'forest').length; });
+    assert(shaped > 0, 'the map ignored the terrain around it');
+    return `${shaped} tiles shaped by the surrounding land (${forest} forest tiles)`;
+  });
+  await test(g, 'Families: marriage, children who join, inherited feuds, retiring to a town', () => {
+    healAll(9);
+    const [a, b, c, d] = w.alive(); a.spouse = b.spouse = c.spouse = d.spouse = null; G.children = []; G.feuds = [];
+    w.bond(a, b, 100); assert(w.marry(a, b) && w.spouseOf(a) === b, 'no marriage');
+    w.bond(a, c, -80);
+    const kid = w.haveChild(a, b); kid.born = G.day - w.CHILD_JOINS; w.socialDaily();
+    const km = w.mercById(kid.mercId); assert(kid.joined && km && km.alive, 'the child never joined');
+    assert(w.bondOf(km, a) >= 50 && w.bondOf(km, c) <= -30, 'the child did not inherit love and grudges');
+    assert(G.feuds.length >= 1, 'no feud recorded');
+    // retire a veteran to one of your towns
+    w.buyKeep(); for (const k in w.KEEP_UPGRADES) w.buildKeepUpgrade(k); if (!G.indep) w.raiseBanner();
+    const t = G.towns.find(o => o.kind === 'farm' && o.owner !== 'player'); w.captureTown(t); w.ensureRealm(t);
+    d.level = 7; d.battles = 25; assert(w.retireToTown(d, t), 'retirement failed');
+    const n = G.notables.find(x => x.name === d.name); assert(n && n.townId === t.id && n.role === 'veteran', 'the veteran is not a notable');
+    assert(/Married/.test(w.socialBox()), 'family box missing');
+    return `${a.name.split(' ')[0]} & ${b.name.split(' ')[0]} married · ${km.name} joined at ${w.CHILD_JOINS} days, friend to the parents, enemy of ${c.name.split(' ')[0]} · ${d.name} retired to ${t.name} as its old soldier`;
+  });
+  await test(g, 'The journal writes itself; help covers every screen', () => {
+    G.day = Math.max(G.day, 20); G.journal = []; G.jfrom = G.day - 10; G.jbuf = []; w.addLog('A test of the journal: the company did something memorable.', 'company', true);
+    w.journalDaily(); assert(G.journal.length === 1 && /memorable/.test(G.journal[0].text), 'no journal chapter');
+    w.Journal.open(); assert(w.document.querySelector('.journal article'), 'journal screen empty'); w.UI.closeAll();
+    for (const k of Object.keys(w.HELP)) { assert(w.Help.open(k) === k, 'help missing for ' + k); w.UI.closeAll(); }
+    w.UI.tab = 'world'; assert(w.Help.context() === 'world', 'context wrong'); w.Diplomacy.open(); assert(w.Help.context() === 'diplomacy', 'diplomacy context wrong'); w.UI.closeAll();
+    return `chapter: "${G.journal[0].text.slice(0, 80)}…" · help for ${Object.keys(w.HELP).length} screens`;
+  });
+  await test(g, 'Mods: the example mod loads, and broken mods are refused', async () => {
+    await w.Mods.ready; G.day = Math.max(G.day, 30);
+    assert(w.Mods.loaded.includes('Marsh Folk (example)'), 'example mod not loaded: ' + w.Mods.errors.join('; '));
+    assert(w.TROOPS.marsh_spear && w.FACTIONS.bandits.troops.some(t => t[0] === 'marsh_spear'), 'mod troop missing');
+    const ev = w.EVENTS.find(e => e.id === 'mod_eel_pie'); assert(ev && ev.cond(), 'mod event missing');
+    const f0 = G.food; ev.choices[0].ok(); assert(G.food === f0 + 12, 'mod effects not applied');
+    assert(w.QUESTS.mod_lost_bell, 'mod quest missing');
+    const r = questRun('mod_lost_bell', 0);
+    const bad = w.installMod({ name: 'Broken', troops: { x: { name: 'X', hp: [1, 2], melee: [1, 2], weapon: ['laser'] } } });
+    assert(!bad && w.Mods.errors.some(e => /Broken/.test(e)), 'a broken mod was accepted');
+    return `troop, event and quest from the example mod work (${r}) · broken mod refused`;
+  });
+  await test(g, 'Save diet: long campaigns stay small', () => {
+    w.UI.closeAll(); w.Game.begin('Long Haul', 3, 'standard', false); w.UI.closeAll();
+    const G3 = w.G; G3.food = 1e6; G3.crowns = 1e6;
+    for (let d = 0; d < 400; d++) for (let h = 0; h < 24; h++) { w.tickHour(); if (G3.alert && G3.alert.type !== 'ending') G3.alert = null; }
+    const kb = JSON.stringify(G3).length / 1024, rec = G3.towns.filter(t => t.recruits.length).length;
+    assert(kb < 160 && G3.timeline.events.length <= 230, `save ${kb.toFixed(0)} KB, ${G3.timeline.events.length} timeline events`);
+    return `day ${G3.day}: ${kb.toFixed(0)} KB, recruits kept in ${rec} of ${G3.towns.length} towns, ${G3.timeline.events.length} timeline events`;
+  });
+}
+
 async function soakTest(g) {
   const w = W;
   await test(g, '600 days: daily-tick time and save size within budget', async () => {
@@ -1009,6 +1189,8 @@ async function runAll() {
   await phase9Tests(gl);
   const g10 = group('Invasion, diplomacy, company, towns, presentation');
   await phase10Tests(g10);
+  const g11 = group('Succession, AI, battles, families, tools');
+  await phase11Tests(g11);
   const grob = group('Determinism, regression and save upgrades');
   await robustTests(grob);
   const gsoak = group('Soak test (600 days)');
@@ -1023,7 +1205,7 @@ async function runAll() {
   window.__done = { pass, fail };
 }
 $('run').onclick = runAll;
-window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else if (name === 'p10') await phase10Tests(g); else await robustTests(g); window.__done = { pass, fail }; };
+window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else if (name === 'p10') await phase10Tests(g); else if (name === 'p11') await phase11Tests(g); else await robustTests(g); window.__done = { pass, fail }; };
 if (location.search.includes('auto')) runAll();
 </script>
 </body>

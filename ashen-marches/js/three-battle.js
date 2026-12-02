@@ -13,10 +13,12 @@ const BT3 = {
     if (!M3.available() || !Prefs.three) return (this.on = false);
     try {
       this.cv = document.getElementById('bt3');
-      this.r = new THREE.WebGLRenderer({ canvas: this.cv, antialias: true, powerPreference: 'high-performance' });
+      // phones: high-density screens need no antialiasing, a capped pixel ratio and cheaper shadows
+      this.phone = window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
+      this.r = new THREE.WebGLRenderer({ canvas: this.cv, antialias: !this.phone, powerPreference: 'high-performance' });
     } catch (e) { console.warn('WebGL unavailable', e); return (this.on = false); }
-    this.r.setPixelRatio(Prefs.perf ? 1 : Math.min(2, window.devicePixelRatio || 1));
-    this.r.shadowMap.enabled = !Prefs.perf; this.r.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.r.setPixelRatio(Prefs.perf ? 1 : Math.min(this.phone ? 1.5 : 2, window.devicePixelRatio || 1));
+    this.r.shadowMap.enabled = !Prefs.perf; this.r.shadowMap.type = this.phone ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#1c1712');
     this.scene.fog = new THREE.Fog('#1c1712', 22, 46);
@@ -24,7 +26,7 @@ const BT3 = {
     this.hemi = new THREE.HemisphereLight(0xfff2dc, 0x3a3020, 0.75); this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffe6c2, 0.85);
     sun.position.set(-6, 14, 8); sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(this.phone ? 1024 : 2048, this.phone ? 1024 : 2048);
     Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 9, bottom: -9, near: 1, far: 40 });
     sun.shadow.bias = -0.0015;
     this.sun = sun; this.scene.add(sun); this.scene.add(sun.target);
@@ -181,6 +183,7 @@ const BT3 = {
   },
   decorate(TG, t, x, y, top, rng) {
     const X = x + 0.5, Z = y + 0.5;
+    if (t.t === 'ladder') { const wood = M3.mat('#6b4a26'); for (const dz of [-0.28, 0.28]) TG.add(M3.mesh(M3.box(0.07, 1.9, 0.07), wood, X - 0.42, top - 0.2, Z + dz)); for (let i = 0; i < 6; i++) TG.add(M3.mesh(M3.box(0.06, 0.05, 0.56), wood, X - 0.42, top - 1 + i * 0.3, Z)); }
     if (t.stairs) for (let i = 0; i < 3; i++) TG.add(M3.mesh(M3.box(0.5, 0.08, 0.16), M3.mat('#a89a7a'), X, top + 0.04, Z - 0.25 + i * 0.25));
     if (t.t === 'cover') {
       const wood = M3.mat('#7a5530'), dk = M3.mat('#4a3420');

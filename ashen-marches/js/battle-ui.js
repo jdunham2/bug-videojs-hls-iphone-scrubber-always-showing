@@ -19,6 +19,7 @@ const BattleUI = {
     document.getElementById('btSkip').onclick = () => endPlayerTurn();
     document.getElementById('btUndo').onclick = () => undoMove();
     document.getElementById('btTorch').onclick = () => playerTorch();
+    document.getElementById('btHelp').onclick = () => Help.open('battle');
     document.getElementById('btForm').onclick = () => { const n = saveFormation(); this.flashTip(`Formation saved for ${FORMATION_KINDS[battleKind(Battle.B)].toLowerCase()} (${n} soldiers)`); };
     document.getElementById('btAuto').onclick = () => toggleAuto();
     document.getElementById('btFree').onclick = e => { BT3.free = !BT3.free; e.currentTarget.setAttribute('aria-pressed', BT3.free); if (!BT3.free) BT3.resetFree(); };
@@ -332,6 +333,7 @@ function drawTile(ctx, tile, x, y, T) {
   const X = x * T, Y = y * T, v = tile.v;
   const base = BT[tile.t].col;
   ctx.fillStyle = base; ctx.fillRect(X, Y, T, T);
+  if (tile.t === 'ladder') { ctx.fillStyle = '#7d766a'; ctx.fillRect(X, Y, T, T); ctx.strokeStyle = '#5a3d1e'; ctx.lineWidth = Math.max(2, T * 0.06); ctx.beginPath(); ctx.moveTo(X + T * 0.3, Y + 2); ctx.lineTo(X + T * 0.3, Y + T - 2); ctx.moveTo(X + T * 0.7, Y + 2); ctx.lineTo(X + T * 0.7, Y + T - 2); for (let i = 1; i < 5; i++) { ctx.moveTo(X + T * 0.3, Y + i * T / 5); ctx.lineTo(X + T * 0.7, Y + i * T / 5); } ctx.stroke(); return; }
   ctx.fillStyle = `rgba(255,255,255,${0.03 + v * 0.04})`; ctx.fillRect(X, Y, T, T);
   const r = (k) => ((Math.sin((x * 12.9898 + y * 78.233 + k * 3.7)) * 43758.5453) % 1 + 1) % 1;
   switch (tile.t) {
