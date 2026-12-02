@@ -1083,5 +1083,37 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - Packing and gifting a kit, receiving one, and co-piloting a friend's drone.
   - The science fair, from naming to demo to blue ribbon, plus the gadget picker, the map button and migration.
 
-## Possible next prompt (Slice 54, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 54: Moss's rock band & valley concert tour**. 1) Form a band with townsfolk: recruit a drummer, guitarist, bassist and keyboard player, each with their own style. 2) Write songs by picking a genre, a tempo and a catchy hook, and rehearse them in a garage studio. 3) Play gigs as a 4-lane rhythm game in towns around the valley, building up fans and unlocking bigger venues. 4) Band merch, a tour bus and a final open-air festival show with a light show you design. 5) Online friends can join your band on an instrument and jam together live. Keep everything working, save format v54 with migration, and test in a headless browser.
+## Done — Slice 54: Moss's rock band (+ more to buy, new cars, better graphics)
+- **🎸 Garage studio** east of Tilly's workshop: roll-up door, drum kit and amps inside, with your band members hanging out front. Moss sings lead.
+  - Recruit **Rory** (guitar), **Big Earl** (drums), **Deb** (bass) and **Granny Beth** (keys), each by passing an audition jam. Each has their own genre style.
+  - Name the band yourself.
+- **🎵 Songwriting:** pick a genre (rock, pop, folk, funk, punk, ballad), a tempo and a catchy hook, up to 6 songs. Quality comes from rehearsal polish, members whose style suits the genre, instruments and garage decor. Rehearse each song once a day.
+- **New 4-lane rhythm game** (◀ ▼ ▲ ▶ or tap): seeded charts with chords, perfect/good timing, combo and a crowd meter. The stage shows the band, a jumping crowd and stage lights.
+- **🎤 Gigs:** play your best 3 songs live at 5 venues, unlocked by fans:
+  - Pinewick Green
+  - The Hollowpine campfire stage
+  - The Pinecone Club in Big City
+  - Frostpine Lodge (needs the tour bus)
+  - The **Valley Rock Festival** in the Meadow (1,000 fans + bus): a 3,000-coin headliner bonus.
+  - Gigs earn fans, ticket money and merch sales.
+- **💡 Festival light show:** design 6 cues (beams, strobe, rainbow, spotlight, lasers, flame jets) that play across the set. Variety adds fans.
+- **👕 Merch:** choose a colour and logo and print tees, which fans buy at gigs.
+- **🌐 Online jams:** host a jam with your best song. Friends nearby get a "🎸 Jam" prompt and play the same chart in sync, with everyone's live score shown.
+- **🛒 More to buy:**
+  - 6 instrument upgrades: guitar, drum kit, bass, synth, amp stack, golden mic.
+  - 8 garage decorations, all visible on the garage: poster wall, couch, disco ball, neon band sign showing your band name, fog machine, jukebox, night-time laser rig, gold record wall.
+- **🚗 New cars:** a **retro scooter** (2,500), a **vintage convertible** (12,000) and the near-silent **Zapper electric car** (15,000) at Valley Motors and Big City Motors. Plus a drivable **🚌 tour bus** (9,000) painted in your merch colour and logo.
+- **✨ Graphics upgrade:**
+  - Dawn and golden-hour colour grading and a soft vignette.
+  - Slow sun rays on daytime scenes.
+  - Seasonal particles: autumn leaves, spring petals, summer pollen by day and glowing fireflies at night, winter glints.
+  - A "Fancy lighting" setting to turn it off.
+- 8 new badges, a "🎸 Band" map button, Gazette headlines, and save format **v54** (`S.band54`) with migration.
+- Headless test `s60` covers:
+  - Naming the band and all 4 auditions (a rhythm bot plays the charts), writing 3 songs, rehearsing, and buying instruments and decor.
+  - A full 3-song gig, and the festival with bus, merch and lights.
+  - Riding the tour bus, and buying and driving the new cars.
+  - Hosting and joining online jams, the graphics settings toggle, seasonal particle checks and migration.
+
+## Possible next prompt (Slice 55, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 55: Moss's mountain rescue & dog-sled race**. 1) A mountain rescue station where Moss trains as a search-and-rescue volunteer: find lost hikers with clues, snowshoes and a rescue dog. 2) Weather events (fog, blizzards, rockslides) that open up rescue missions. 3) A dog-sled team you raise and train, racing a snowy course with checkpoints. 4) A shop with new outdoor gear and a bigger, upgradeable cabin. 5) Online friends can team up on rescues or race their sled teams together. Keep everything working, save format v55 with migration, and test in a headless browser.
