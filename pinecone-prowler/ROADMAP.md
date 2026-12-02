@@ -1053,5 +1053,35 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - Riding a friend's train, then taking a turn to drive back, and hosting a friend aboard for the bonus.
   - The map button and migration.
 
-## Possible next prompt (Slice 53, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 53: Moss's invention workshop**. 1) A tinkerer's shed where Moss crafts gadgets from blueprints and scrap parts found around the valley. 2) Gadgets that change how you play: a long grabber arm, a decoy noise-maker, springy boots, a snack radar and a camera drone. 3) A little robot helper that follows you and fetches things, with upgrades. 4) The Pinewick Science Fair, where townsfolk judge your inventions. 5) Online friends can trade gadgets or co-pilot the drone. Keep everything working, save format v53 with migration, and test in a headless browser.
+## Done — Slice 53: Moss's invention workshop
+- **🔧 Tilly's Invention Workshop**, a tin-roofed shed with a smoking chimney and a spinning gear sign, east of the school. **Tilly Sprocket** (goggles and all) hands out blueprints along a tech chain and sells parts.
+- **⚙️ Scrap parts:** 10 glinting scrap piles appear every day at spots scattered across the valley, dropping 7 kinds of part (gears, springs, bolts, wires, lenses, batteries, motors). Parts can also be bought from Tilly's bin.
+- **5 gadgets**, each built from parts and coins. One is equipped at a time; press **Z** (or the touch gadget button) to use it, and swap with 🧰 (map → Workshop & gadgets):
+  - 🦾 **Grabber arm**: an extending arm that snags food from coolers, baskets or bins up to about 200 px away (the normal reach is 48), with a 3-second recharge. You can still be caught!
+  - 👟 **Springy boots**: walk and run 30% faster.
+  - 📡 **Snack radar**: green pings on every stocked cooler, basket or bin nearby.
+  - 📢 **Decoy noise-maker**: throws a squeaking duck. People within range turn to stare at it and won't notice you for 10 seconds (25-second rewind).
+  - 🛸 **Camera drone**: the camera follows the drone while Moss waits.
+    - Fly with the movement keys for 60 seconds of battery, up to 1,300 px away.
+    - Snap aerial photos with Z. The first aerial photo of each area pays 40 coins.
+- **🤖 Rivet the robot helper** (after building 3 gadgets):
+  - Follows you and zooms off to collect nearby coins and scrap.
+  - Upgrades: faster wheels, a coin magnet, snack fetching (grabs an item from a nearby cooler when nobody is watching) and a night lamp.
+- **🏆 The Pinewick Science Fair** (day 3, 10, 17…, 10 am–6 pm) in a striped tent by the workshop:
+  - Pick an invention, name it, then do 3 live demos in a timing game.
+  - Judges Dr. Holm, Professor Nimbus and Mayor Rook score it against three classmates' inventions.
+  - Ribbons and prizes.
+- **Online:**
+  - Pack spare gadget kits and 🎁 give them to friends standing nearby. Gifts go to a per-player token, and the receiver gets the gadget, or an extra kit if they already have it.
+  - Friends near you when you launch the drone can **co-pilot**: their camera follows your drone and they can take photos too.
+- A map button, Gazette headlines, 7 new badges, and save format **v53** (`S.g53`) with migration.
+- Headless test `s59` covers:
+  - Tilly's intro, picking up scrap, and building all five gadgets in order.
+  - The grabber taking food from 150 px away, the boots speed (×1.30 measured), the radar, and the decoy turning a camper to face it.
+  - Flying the drone, snapping and landing.
+  - Building and upgrading the robot, which fetches a sandwich.
+  - Packing and gifting a kit, receiving one, and co-piloting a friend's drone.
+  - The science fair, from naming to demo to blue ribbon, plus the gadget picker, the map button and migration.
+
+## Possible next prompt (Slice 54, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 54: Moss's rock band & valley concert tour**. 1) Form a band with townsfolk: recruit a drummer, guitarist, bassist and keyboard player, each with their own style. 2) Write songs by picking a genre, a tempo and a catchy hook, and rehearse them in a garage studio. 3) Play gigs as a 4-lane rhythm game in towns around the valley, building up fans and unlocking bigger venues. 4) Band merch, a tour bus and a final open-air festival show with a light show you design. 5) Online friends can join your band on an instrument and jam together live. Keep everything working, save format v54 with migration, and test in a headless browser.
