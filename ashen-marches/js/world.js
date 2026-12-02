@@ -140,6 +140,7 @@ function addHistory(m, tag) { if (!m.history.includes(tag)) m.history.push(tag);
 
 /* ---------- Terrain ---------- */
 function initTerrain() {
+  if (typeof prepLayout === 'function') prepLayout();
   W.noiseE = makeNoise(G.seed);
   W.noiseM = makeNoise(G.seed * 7 + 13);
   W.terrainCache = null;
@@ -150,7 +151,8 @@ function elevAt(x, y) {
   // the Ashwall ridge, broken by a single pass
   const rk = Math.max(0, 1 - Math.abs(x - RIDGE_X) / 60);
   if (rk > 0) e += rk * 0.42 * (1 - Math.max(0, 1 - Math.abs(y - PASS_Y) / 48));
-  for (const t of TOWNS) { const d = Math.hypot(t.x - x, t.y - y); if (d < 60) e = U.lerp(0.45, e, d / 60); }
+  if (W.layout && W.layout !== 'classic') e = layoutElev(x, y, e);
+  for (const t of W.townPts || TOWNS) { const d = Math.hypot(t.x - x, t.y - y); if (d < 60) e = U.lerp(0.45, e, d / 60); }
   return e;
 }
 const moistAt = (x, y) => fbm(W.noiseM, x / 170 + 40, y / 170 + 40, 3);
@@ -183,7 +185,8 @@ const T_SPEED = { plains: 1, forest: 0.72, hills: 0.75, swamp: 0.55, mountain: 0
 function speedAt(x, y) {
   if (onRoad(x, y)) return 1.3;
   if (inRidge(x, y) && !inPass(x, y)) return 0.16;
-  return T_SPEED[terrainAt(x, y)];
+  const sp = T_SPEED[terrainAt(x, y)];
+  return sp === T_SPEED.sea && W.layout && W.layout !== 'classic' ? layoutSeaSpeed() : sp;
 }
 
 /* Roads: a spanning tree on each side of the ridge, joined through the pass. */
@@ -206,7 +209,7 @@ function buildRoads() {
     const e = east.slice().sort((a, b) => U.dist(G.towns[a], PE) - U.dist(G.towns[b], PE))[0];
     edges.push([w, e]);
   }
-  return edges;
+  return typeof layoutRoads === 'function' ? layoutRoads(edges) : edges;
 }
 function buildRoadPaths() {
   const PW = { x: RIDGE_X - 70, y: PASS_Y }, PE = { x: RIDGE_X + 70, y: PASS_Y };
@@ -442,10 +445,11 @@ function newGame(companyName) {
     nextPayday: 8, nextEventDay: 3, lastWarDay: 1, diff: (typeof Game !== 'undefined' && Game.pendingDiff) || 'standard', guided: typeof Game !== 'undefined' && !!Game.pendingGuided, legends: [], quests: [], timeline: { snaps: [], events: [] }, v4: true,
     stats: { battles: 0, wins: 0, deaths: 0, kills: 0, earned: 0 }, fallen: [],
     v2: true, renown: 0, wagons: 1, stakes: [], leaders: {}, tut: 0,
+    layout: (typeof Game !== 'undefined' && Game.pendingLayout) || W.nextLayout || 'classic',
   };
   for (const g of GOOD_KEYS) G.cargo[g] = 0;
   initTerrain();
-  G.towns = TOWNS.map((d, i) => {
+  G.towns = (typeof layoutTowns === 'function' ? layoutTowns(G.layout) : TOWNS).map((d, i) => {
     const t = { id: i, name: d.name, kind: d.kind, owner: d.owner, x: d.x, y: d.y, prosperity: U.ri(55, 70), stock: {},
       garrison: TOWN_KINDS[d.kind].garrison, siege: null, raidedUntil: 0, board: [], shop: [], recruits: [], boardDay: 0, shopDay: 0, recruitDay: 0, founder: d.owner };
     for (const g of GOOD_KEYS) t.stock[g] = 30 + ((TOWN_KINDS[d.kind].prod[g] || 0) * 9) + U.ri(-6, 6);
@@ -478,6 +482,7 @@ function newGame(companyName) {
   for (const t of G.towns) t.loyalty = 70;
   for (const t of G.towns) { genBoard(t); genShop(t); genRecruits(t); t.boardDay = U.ri(5, 7); t.shopDay = U.ri(6, 9); t.recruitDay = U.ri(5, 8); }
   for (let i = 0; i < 3; i++) spawnCaravan(U.pick(G.towns));
+  if (typeof setupPatron === 'function') setupPatron();
   addLog(`${G.company} rides into the Ashen Marches with 4 swords and 750 crowns.`, 'company');
   addLog('House Valcrest and the Blackmaw Clan are at war.', 'war');
   return G;
@@ -545,6 +550,7 @@ function genBoard(t) {
   U.shuffle(offers);
   offers.sort((a, b) => (b.weight || 1) - (a.weight || 1));
   for (const o of offers.slice(0, 4)) {
+    if (typeof contractScale === 'function') o.reward = contractScale(o, t);
     delete o.danger; delete o.weight;
     o.id = nid(); o.townId = t.id; o.issuer = f; o.days = o.days || U.ri(9, 14);
     t.board.push(o);
@@ -592,6 +598,7 @@ function turnIn(c) {
     c.reward = Math.round(c.reward * 0.6);
   }
   if (leaderOf(c.issuer).trait === 'honourable') c.reward = Math.round(c.reward * 1.15);
+  if (typeof ambitionPay === 'function') c.reward = Math.round(c.reward * ambitionPay(c));
   c.reward = Math.round(c.reward * (1 + renownTier() * 0.06));
   G.crowns += c.reward; G.stats.earned += c.reward; c.status = 'paid';
   gainRenown(c.type === 'war' ? 18 : 10, 'contract');
@@ -635,6 +642,8 @@ function stepRaw(o, tx, ty, speed) {
   const s = speed * (o.kind === 'ship' ? 1 : speedAt(o.x, o.y) * seasonSpeed()) * weatherSpeed();
   if (d <= s) { o.x = tx; o.y = ty; return true; }
   o.x += dx / d * s; o.y += dy / d * s;
+  // nothing walks off the edge of the world (fleeing bands used to run into the void)
+  if (o.x < 8 || o.y < 8 || o.x > WORLD_W - 8 || o.y > WORLD_H - 8) { o.x = U.clamp(o.x, 8, WORLD_W - 8); o.y = U.clamp(o.y, 8, WORLD_H - 8); return true; }
   return false;
 }
 
@@ -669,12 +678,15 @@ function seesPlayer(p, rad) {
 
 function partyAI(p) {
   if (p.speed === 0 || p.fleet) return; // camps, dens, ships at sea
+  if (p.hunt && typeof hunterAI === 'function' && hunterAI(p)) return;
   const P = G.player;
   // hostile hunters react to the player first
   if (p.kind !== 'caravan' && seesPlayer(p, p.kind === 'rival' ? 2000 : 130)) {
     const ratio = partyPower(p) / playerPower();
     if (ratio >= 0.75 || p.kind === 'rival' || p.kind === 'wolves') { p.chasing = true; stepToward(p, P.x, P.y, p.speed); return; }
-    if (ratio < 0.5 && U.dist(p, P) < 90) { const a = Math.atan2(p.y - P.y, p.x - P.x); stepToward(p, p.x + Math.cos(a) * 40, p.y + Math.sin(a) * 40, p.speed); p.chasing = false; return; }
+    // weak bands run, but a band chased for half a day is run to ground and turns at bay
+    if (ratio < 0.5 && U.dist(p, P) < 90 && (p.runH = (p.runH || 0) + 1) < 12) { const a = Math.atan2(p.y - P.y, p.x - P.x); stepToward(p, p.x + Math.cos(a) * 40, p.y + Math.sin(a) * 40, p.speed); p.chasing = false; return; }
+    if (p.runH >= 12) { p.chasing = true; if (p.runH++ > 30) p.runH = 0; stepToward(p, P.x, P.y, p.speed); return; }
   }
   p.chasing = false;
   if (typeof aiFlee === 'function' && aiFlee(p)) return;
@@ -927,6 +939,7 @@ function dailyTick() {
   townsDaily();
   arcsDaily();
   if (typeof aiDaily === 'function') aiDaily();
+  if (typeof courtDaily === 'function') courtDaily();
   if (typeof socialDaily === 'function') socialDaily();
   if (typeof journalDaily === 'function') journalDaily();
   if (typeof dietDaily === 'function') dietDaily();
@@ -955,6 +968,7 @@ function sieges() {
       t.prosperity = Math.max(10, t.prosperity - 12); t.board = []; t.boardDay = G.day + 1;
       G.factions[old].lostTowns++; G.factions[p.faction].wonTowns++; onFactionWin(p.faction, true);
       addLog(`${t.name} has fallen to ${FACTIONS[p.faction].name}! ${FACTIONS[old].short} banners burn in the square.`, 'war', true);
+      if (typeof Cine !== 'undefined') Cine.queue('fall', t, `${t.name} falls to ${FACTIONS[p.faction].short}`);
       G.rel[pairKey(old, p.faction)] -= 15;
       // a strong army carries the campaign on to the next town instead of going home
       const next = pressOn && pickWarTarget(p.faction, t);
@@ -1129,10 +1143,11 @@ function companyDaily() {
     for (const id of G.stakes || []) { const t = townById(id); if (t && !hostile(t.owner, 'player') && !t.siege) income += Math.round(t.prosperity * 0.7); }
     if (income) { G.crowns += income; G.stats.earned += income; addLog(`Your workshop stakes paid ${income} crowns.`, 'trade'); }
     realmPayday();
-    const total = Math.round(U.sum(ms, m => m.wage) * (hasCouncil('steward') ? 0.9 : 1) * (hasSpec('quartermaster') ? 0.95 : 1)) + (G.ship ? SHIP_UPKEEP : 0) + ((G.wagons || 1) - 1) * 6 + keepUpkeep() + qmFee();
-    if (G.crowns >= total) { G.crowns -= total; addLog(`Paid ${total} crowns in wages.`, 'company'); }
+    if (typeof patronPayday === 'function') patronPayday();
+    const total = Math.round(U.sum(ms, m => m.wage) * (typeof wageFactor === 'function' ? wageFactor() : 1) * (hasCouncil('steward') ? 0.9 : 1) * (hasSpec('quartermaster') ? 0.95 : 1)) + (G.ship ? SHIP_UPKEEP : 0) + ((G.wagons || 1) - 1) * 6 + keepUpkeep() + qmFee();
+    if (G.crowns >= total) { G.crowns -= total; G.unpaid = false; addLog(`Paid ${total} crowns in wages.`, 'company'); }
     else {
-      const paid = G.crowns; G.crowns = 0;
+      const paid = G.crowns; G.crowns = 0; G.unpaid = true;
       for (const m of ms) changeMood(m, m.traits.includes('greedy') ? -28 : -18);
       addLog(`Could only pay ${paid} of ${total} crowns in wages. The company is furious.`, 'company', true);
     }
@@ -1165,6 +1180,7 @@ function applyBattleOutcome(res) {
   G.stats.kills += res.kills;
   if (p && MAJOR.includes(p.faction) && G.indep && res.initiated) breakTreaties(p.faction, 'you attacked their troops');
   if (p) crownWarOnBattle(p, res.victory);
+  if (p && typeof courtOnBattle === 'function') courtOnBattle(p, res);
   if (p) {
     if (res.victory) {
       onFactionLoss(p.faction, true);
@@ -1172,7 +1188,7 @@ function applyBattleOutcome(res) {
       if (p.kind === 'camp' || p.kind === 'den' || p.kind === 'pit') onLairCleared(p, 'player');
       if (p.kind === 'garrison' && (!p.stageMaps || p.stage >= p.stageMaps.length)) { captureTown(townById(p.townId)); if (p.beachhead && G.invasion) beachheadDestroyed(true); }
       if (p.faction === 'thehorde' && G.crisis) G.crisis.playerWins = (G.crisis.playerWins || 0) + 1;
-      if (p.faction === 'northmen' && G.invasion) { G.invasion.playerWins++; if (p.jarl) { grantLegend('skarn', 'taken from the jarl\'s sea-chest'); addLog(`${G.invasion.jarl} is dead. The Reavers lose heart.`, 'war', true); } }
+      if (p.faction === 'northmen' && G.invasion) { G.invasion.playerWins++; if (p.jarl) { grantLegend('skarn', 'taken from the jarl\'s sea-chest'); addLog(`${G.invasion.jarl} is dead. The Reavers lose heart.`, 'war', true); if (typeof Cine !== 'undefined') Cine.queue('jarl', G.player, `${G.invasion.jarl} is slain`); } }
       if (p.kind === 'dragon') { grantLegend('ashwyrm', 'cut from the Ashwyrm\'s hoard'); if (G.chainDragon) G.chainDragon = 'slain'; }
       // reputation consequences
       if (MAJOR.includes(p.faction)) {

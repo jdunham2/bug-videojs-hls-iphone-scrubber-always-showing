@@ -449,7 +449,7 @@ async function robustTests(g) {
   await test(g, 'Bot survival survey across ten seeds (a balance probe)', async () => {
     const res = []; for (let sd = 1; sd <= 10; sd++) { const r = w.Bot.run(sd, 300); res.push({ sd, day: r.day, roster: r.roster, paid: r.bot.paid, taken: r.bot.taken }); await tick(); }
     const ok = res.filter(r => r.day >= 300 && r.roster > 0);
-    assert(ok.length >= 3, `only ${ok.length} of 10 seeds survived 300 days`);
+    assert(ok.length >= 8, `only ${ok.length} of 10 seeds survived 300 days`);
     return `${ok.length} of 10 seeds kept a company for 300 days; bounties paid ${res.reduce((a, r) => a + r.paid, 0)} of ${res.reduce((a, r) => a + r.taken, 0)} taken; failures on seeds ${res.filter(r => !ok.includes(r)).map(r => r.sd + ' (day ' + r.day + ')').join(', ')}`;
   });
   await test(g, 'Old saves of every format upgrade and keep running', async () => {
@@ -870,6 +870,155 @@ async function phase10Tests(g) {
 
 
 /* ---------- Phase 11 ---------- */
+async function phase12Tests(g) {
+  const w = W;
+  w.UI.closeAll(); w.Game.begin('Twelfth Company', 3, 'standard', false); w.UI.closeAll();
+  let G = w.G;
+  await test(g, 'A patron retains the company for its first month, and wages are cheaper while unknown', () => {
+    const P = G.patron; assert(P && P.f && P.until > G.day, 'no patron');
+    const job = G.contracts.find(c => c.patron && c.status === 'active'); assert(job, 'no first job');
+    const band = w.partyById(job.targetId); assert(band && band.strength <= 3 && w.U.dist(band, w.townById(P.townId)) < 140, 'the first job is not a small band near the patron');
+    assert(w.wageFactor() === 0.75, 'wage factor ' + w.wageFactor());
+    const c0 = G.crowns; w.patronPayday(); assert(G.crowns === c0 + w.PATRON_STIPEND, 'no stipend');
+    G.renown = 200; const f1 = w.wageFactor(); G.renown = 0;
+    assert(f1 === 1, 'wages should be full for a respected company');
+    return `${P.lord} of ${w.FACTIONS[P.f].short}: ${w.PATRON_STIPEND} crowns a week until day ${P.until}, first job "${job.title}" (${job.reward} crowns) · wages 75% while unknown`;
+  });
+  await test(g, 'Contract pay scales with distance and danger', () => {
+    const t = G.towns.find(o => w.MAJOR.includes(o.owner) && o.kind !== 'keep');
+    const near = { reward: 100, danger: { x: t.x + 30, y: t.y, strength: 2, kind: 'raiders', faction: 'bandits' } };
+    const far = { reward: 100, danger: { x: t.x + 600, y: t.y, strength: 14, kind: 'raiders', faction: 'bandits' } };
+    const a = w.contractScale(near, t), b = w.contractScale(far, t);
+    assert(b > a * 1.6, `far and dangerous (${b}) should pay much more than near and easy (${a})`);
+    return `the same 100-crown bounty pays ${a} close by against a weak band, ${b} far away against a strong one`;
+  });
+  await test(g, 'The bot keeps its company for 300 days on at least 8 of 10 seeds', async () => {
+    const res = []; for (let sd = 1; sd <= 10; sd++) { const r = w.Bot.run(sd, 300); res.push({ sd, ok: r.day >= 300 && r.roster > 0, day: r.day, crowns: r.crowns }); await tick(); }
+    const ok = res.filter(r => r.ok);
+    assert(ok.length >= 8, `only ${ok.length} of 10 survived: failures ${res.filter(r => !r.ok).map(r => r.sd + '@' + r.day).join(', ')}`);
+    const cr = ok.map(r => r.crowns).sort((a, b) => a - b);
+    return `${ok.length} of 10 seeds survived${ok.length < 10 ? ` (failed: ${res.filter(r => !r.ok).map(r => 'seed ' + r.sd + ' day ' + r.day).join(', ')})` : ''}; crowns at day 300 range ${cr[0]}-${cr[cr.length - 1]} (median ${cr[cr.length >> 1]}), so late game is not a cakewalk`;
+  });
+  await test(g, 'A full-campaign bot plays on toward an ending', async () => {
+    const out = []; for (const sd of [10, 11, 12]) { const r = w.Bot.campaign(sd, 1500); out.push(r); await tick(); }
+    for (const r of out) assert(r.ending || !r.alive || r.day >= 1500, 'a campaign stopped for no reason');
+    return out.map(r => `seed ${r.seed}: ${r.ending ? 'ending "' + w.AMBITIONS[r.ending].name + '" on day ' + r.day : r.alive ? 'still going at day ' + r.day : 'broke on day ' + r.day}${r.bot.banner ? ', banner raised day ' + r.bot.banner : ''}`).join(' · ');
+  });
+  await test(g, 'House leaders have ambitions, and hold grudges against named mercenaries', () => {
+    const amb = w.MAJOR.map(f => [f, w.leaderAmbition(f)]); assert(amb.every(([, a]) => w.LEADER_AMBITIONS[a]), 'a leader has no ambition');
+    const f = 'blackmaw', m = w.alive()[0];
+    for (let i = 0; i < 2; i++) w.courtOnBattle({ faction: f }, { victory: true, units: [{ ref: m.id, kills: 3 }] });
+    const gr = G.lgrudges[f]; assert(gr && gr.mercId === m.id && gr.n === 2, 'no grudge');
+    const t = G.towns.find(o => o.owner === f); G.player.x = t.x + 60; G.player.y = t.y; gr.lastHunt = -99;
+    w.huntersDaily(); const h = G.parties.find(p => p.hunt === m.id); assert(h && w.hostileToPlayer(h), 'no hunters');
+    assert(/wants .* dead/.test(w.courtBox()), 'the courts box does not show the grudge');
+    w.removeParty(h);
+    return `${amb.map(([f, a]) => w.FACTIONS[f].short + ': ' + w.LEADER_AMBITIONS[a].name).join(', ')} · ${w.leaderOf(f).name} sent ${h.name} after ${m.name}`;
+  });
+  await test(g, 'Court intrigue: scandals and defections follow the trust between houses', () => {
+    const f = 'guild', e = w.MAJOR.find(x => x !== f);
+    const real = w.U.chance; w.U.chance = () => true;
+    try {
+      w.setDiplo(f, e, 'war'); w.changeHTrust(e, f, -100); w.leaderOf(f).since = -500;
+      const t = G.towns.find(o => o.owner === f && o.kind !== 'keep' && !o.house); t.loyalty = 10;
+      const n0 = (G.court || []).length; w.intrigueDaily(); const evs = G.court.slice(n0).map(x => x.kind);
+      assert(evs.length, 'no court event happened');
+      return `court events this day: ${evs.join(', ')} · ${G.court.slice(-1)[0].text.slice(0, 90)}…`;
+    } finally { w.U.chance = real; }
+  });
+  await test(g, 'Minor houses: bannermen drift, rebel, and your own vassals can be feasted', () => {
+    w.seedMinors(); assert(G.minors.length >= 5, 'too few minor houses');
+    const mh = G.minors[0], t = w.townById(mh.townId), old = t.owner; mh.loyalty = 5; t.siege = null;
+    w.minorsDaily(); assert(t.owner !== old && G.court.some(c => c.kind === 'defection'), 'the disloyal house did not rebel');
+    const mine = G.towns.find(o => o.owner !== 'player' && o.kind !== 'keep' && !G.minors.some(x => x.townId === o.id));
+    mine.owner = 'player'; mine.house = { name: 'House Test', founder: 'X', since: G.day }; w.syncVassals();
+    const v = G.minors.find(x => x.townId === mine.id); v.loyalty = 30; G.crowns = 1000;
+    assert(w.feastMinor(v.id) && v.loyalty === 55, 'feast failed');
+    assert(/Feast them/.test(w.minorBox(mine)), 'no feast button');
+    return `${G.minors.length} minor houses · ${mh.name} went over from ${old} to ${t.owner} · feasting House Test: 30 → 55`;
+  });
+  await test(g, 'Enemy commanders form up, regroup, and the advisor suggests a move', async () => {
+    healAll(8);
+    const t = G.towns.find(o => w.MAJOR.includes(o.owner)); G.player.x = t.x + 120; G.player.y = t.y;
+    const p = w.addParty({ kind: 'warband', faction: 'valcrest', x: G.player.x + 5, y: G.player.y, strength: 10, comp: [['valcrest_footman', 3], ['valcrest_xbow', 3], ['valcrest_lancer', 2]] });
+    w.setDiplo('valcrest', 'guild', 'peace'); G.rep.valcrest = -80;
+    let form = null, behind = false, regroup = false, advice = null;
+    const r = await fightAuto(p, undefined, async B => {
+      form = B.eForm;
+      const E = B.units.filter(u => u.team === 'E' && !u.noncombat && !u.leader), ranged = E.filter(u => w.isRanged(u)), foot = E.filter(u => !w.isRanged(u) && !u.mounted);
+      const front = u => B.defend ? u.x : -u.x;
+      behind = ranged.length && foot.length ? Math.max(...ranged.map(front)) <= Math.max(...foot.map(front)) : true;
+      advice = w.adviseUnit(B.units.find(u => u.team === 'P' && !u.noncombat));
+      B.lost.E = Math.ceil(B.initial.E * 0.35); B.round = 3;
+      const u = B.units.find(x => x.team === 'E' && !x.noncombat && !x.leader);
+      const reach = w.reachable(u); regroup = await w.regroupAct(u, reach, [...reach.values()].filter(n => !n.blocked), w.foesOf(u));
+      B.lost.E = 0; B.eRegroup = null; B.round = 0;
+    });
+    assert(form, 'the enemy did not form up'); assert(behind, 'enemy archers stand in front of their foot');
+    assert(regroup, 'the enemy did not regroup'); assert(advice && advice.text, 'no advice');
+    assert(w.document.getElementById('btAdvise'), 'no Advise button');
+    return `formation: ${form}, archers behind the line · regroup horn sounded · advisor: "${advice.text.slice(0, 80)}" · battle ${r.won ? 'won' : 'lost'}`;
+  });
+  await test(g, 'Attackers bring a mangonel against your walls', async () => {
+    healAll(9);
+    const t = G.towns.find(o => o.kind !== 'keep' && o.kind !== 'city' && !o.siege); t.owner = 'player'; t.garrison = 6; w.ensureRealm && w.ensureRealm(t);
+    G.player.x = t.x + 8; G.player.y = t.y;
+    const p = w.addParty({ kind: 'warband', faction: 'blackmaw', x: t.x + 10, y: t.y, strength: 14, state: 'siege', target: { type: 'town', id: t.id } });
+    t.siege = { by: p.id, since: G.day };
+    let eng = 0;
+    const r = await fightAuto(p, undefined, async B => { eng = B.eMangonel; });
+    assert(r.first.defend && eng === 5, `no enemy mangonel (defend ${r.first.defend}, ${eng})`);
+    return `defending ${t.name}: the attackers' mangonel had ${eng} rounds and hit ${r.first.eMangonelHits || 0} times · walls ${r.won ? 'held' : 'fell'}`;
+  });
+  await test(g, 'Three new lands, chosen by scenario code', () => {
+    const out = [];
+    for (const L of ['archipelago', 'river', 'mountain']) {
+      w.UI.closeAll(); w.Game.begin('Land ' + L, 3, 'standard', false, { layout: L }); w.UI.closeAll(); G = w.G;
+      assert(G.layout === L, 'layout not set'); assert(G.towns[1].name === w.LAYOUTS[L].names[1], 'town names not changed');
+      assert(G.scenario.endsWith('-' + w.LAYOUTS[L].code), 'scenario code lacks the layout: ' + G.scenario);
+      assert(G.towns.every(t => w.terrainAt(t.x, t.y) !== 'sea'), 'a town stands in the water');
+      const code = G.scenario, xy = G.towns.map(t => t.x + ',' + t.y).join(';'), roads = G.roads.length;
+      let sea = 0, mtn = 0; for (let y = 8; y < 800; y += 16) for (let x = 8; x < 1900; x += 16) { const k = w.terrainAt(x, y); if (k === 'sea') sea++; if (k === 'mountain') mtn++; }
+      w.UI.closeAll(); w.Game.begin('Friend', 3, 'standard', false, { scenario: code }); w.UI.closeAll(); G = w.G;
+      assert(G.layout === L && G.towns.map(t => t.x + ',' + t.y).join(';') === xy, 'the code did not rebuild the same land');
+      out.push(`${w.LAYOUTS[L].name} (${code}): ${Math.round(sea / 59.4)}% water, ${Math.round(mtn / 59.4)}% peaks, ${roads} routes`);
+    }
+    w.UI.closeAll(); w.Game.begin('Twelfth Company', 3, 'standard', false); w.UI.closeAll(); G = w.G;
+    assert(G.layout === 'classic' && !/-[ARM]$/.test(G.scenario), 'classic game got a layout');
+    return out.join(' · ');
+  });
+  await test(g, 'Cinematic moments, ageing portraits and faction music', () => {
+    const t = G.towns.find(o => o.kind === 'city'); t.owner = 'player';
+    w.Prefs.cine = true; w.Cine.q.length = 0; w.Cine.queue('fall', t, `${t.name} is yours`);
+    assert(w.Cine.q.length === 1, 'not queued'); const run0 = G.running = true;
+    assert(w.Cine.tick(1000) && w.Cine.busy(), 'did not start'); assert(!G.running, 'time did not pause');
+    assert(w.document.getElementById('cineBars').classList.contains('on'), 'no letterbox');
+    w.Cine.tick(3000); w.Cine.tick(7000); assert(!w.Cine.busy() && G.running === run0, 'did not end and resume');
+    G.running = false;
+    const m = w.alive()[0], young = w.mercAge(m), d0 = w.mercDoll(m); m.joined = G.day - 240 * 30;
+    const old = w.mercAge(m), d1 = w.mercDoll(m);
+    assert(old === young + 30 && d1.hair !== d0.hair && d1.age > d0.age, 'portrait did not age');
+    assert(w.portraitCanvas(d0, 64) !== w.portraitCanvas(d1, 64), 'the old portrait looks the same');
+    m.joined = G.day;
+    assert(w.MAJOR.every(f => w.FACTION_MOTIFS[f]) && w.FACTION_MOTIFS.player, 'a house has no motif');
+    G.player.x = t.x; G.player.y = t.y; const mf = w.musicFaction();
+    return `"${t.name} is yours" played with letterbox and resumed · ${m.name.split(' ')[0]} ages ${young} → ${old} with greying hair · near ${t.name} the music adds ${w.FACTION_MOTIFS[mf].name}`;
+  });
+  await test(g, 'Real save files from every earlier phase load and keep running', async () => {
+    const out = [];
+    for (let ph = 1; ph <= 11; ph++) {
+      const data = await (await w.window.fetch(`tests/saves/phase${String(ph).padStart(2, '0')}.json`)).json();
+      assert(w.Game.load(data, 3), `phase ${ph} save failed: ${w.Game.loadError}`); w.UI.closeAll();
+      assert(w.G.sv === w.SAVE_VERSION && w.G.layout === 'classic', `phase ${ph} not upgraded`);
+      w.G.food = 1e5; for (let h = 0; h < 24 * 10; h++) { w.tickHour(); if (w.G.alert && w.G.alert.type !== 'ending') w.G.alert = null; }
+      const v = w.validateSave(JSON.parse(JSON.stringify(w.G))); assert(!v.fatal, `phase ${ph} broke: ${v.fatal}`);
+      out.push(ph);
+      await tick();
+    }
+    w.UI.closeAll(); w.Game.begin('Twelfth Company', 3, 'standard', false); w.UI.closeAll(); G = w.G;
+    return `saves written by the real phase 1-11 builds (tests/saves) all load, upgrade to format ${w.SAVE_VERSION} and run 10 days`;
+  });
+}
 async function phase11Tests(g) {
   const w = W;
   w.UI.closeAll(); w.Game.begin('Eleventh Company', 3, 'standard', false); w.UI.closeAll();
@@ -1191,6 +1340,8 @@ async function runAll() {
   await phase10Tests(g10);
   const g11 = group('Succession, AI, battles, families, tools');
   await phase11Tests(g11);
+  const g12 = group('Economy, courts, battle AI, new lands, presentation, quality');
+  await phase12Tests(g12);
   const grob = group('Determinism, regression and save upgrades');
   await robustTests(grob);
   const gsoak = group('Soak test (600 days)');
@@ -1205,7 +1356,7 @@ async function runAll() {
   window.__done = { pass, fail };
 }
 $('run').onclick = runAll;
-window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else if (name === 'p10') await phase10Tests(g); else if (name === 'p11') await phase11Tests(g); else await robustTests(g); window.__done = { pass, fail }; };
+window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else if (name === 'p10') await phase10Tests(g); else if (name === 'p11') await phase11Tests(g); else if (name === 'p12') await phase12Tests(g); else await robustTests(g); window.__done = { pass, fail }; };
 if (location.search.includes('auto')) runAll();
 </script>
 </body>

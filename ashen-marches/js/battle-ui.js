@@ -20,6 +20,7 @@ const BattleUI = {
     document.getElementById('btUndo').onclick = () => undoMove();
     document.getElementById('btTorch').onclick = () => playerTorch();
     document.getElementById('btHelp').onclick = () => Help.open('battle');
+    document.getElementById('btAdvise').onclick = () => { if (typeof showAdvice === 'function') showAdvice(); };
     document.getElementById('btForm').onclick = () => { const n = saveFormation(); this.flashTip(`Formation saved for ${FORMATION_KINDS[battleKind(Battle.B)].toLowerCase()} (${n} soldiers)`); };
     document.getElementById('btAuto').onclick = () => toggleAuto();
     document.getElementById('btFree').onclick = e => { BT3.free = !BT3.free; e.currentTarget.setAttribute('aria-pressed', BT3.free); if (!BT3.free) BT3.resetFree(); };
@@ -30,6 +31,7 @@ const BattleUI = {
       if (Settings.is(e, 'endTurn') || Settings.is(e, 'pause')) { e.preventDefault(); endPlayerTurn(); }
       else if (e.key === 'Tab' || Settings.is(e, 'wait') && !BT3.free) { e.preventDefault(); waitUnit(); }
       else if (Settings.is(e, 'auto') && !BT3.free) { e.preventDefault(); toggleAuto(); }
+      else if ((e.key === 'v' || e.key === 'V') && !BT3.free && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (typeof showAdvice === 'function') showAdvice(); }
       else if (e.key === 'Escape') { Battle.B.abil = null; this.refresh(); }
       else if (/^[1-5]$/.test(e.key) && Battle.B.sel) { const a = Battle.B.sel.abil[+e.key - 1]; if (a) playerAbility(a); }
     });
@@ -107,6 +109,8 @@ const BattleUI = {
         ctx.fillRect(n.x * T + 1, n.y * T + 1, T - 2, T - 2);
       }
       if (!u.moved && B.reach) { const rear = rearSet(u); for (const k of rear) { const n = B.reach.get(k); if (!n || n.blocked) continue; ctx.strokeStyle = 'rgba(255,122,42,.9)'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(n.x * T + 3, n.y * T + 3, T - 6, T - 6); ctx.setLineDash([]); } }
+      // the advisor's suggestion
+      if (B.hint && B.hint.until === u.id && B.hint.round === B.round && !u.acted) { ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 3; ctx.setLineDash([6, 3]); ctx.strokeRect(B.hint.x * T + 2, B.hint.y * T + 2, T - 4, T - 4); if (B.hint.tx != null) { ctx.strokeStyle = '#ff6a5a'; ctx.strokeRect(B.hint.tx * T + 2, B.hint.ty * T + 2, T - 4, T - 4); } ctx.setLineDash([]); }
       // path preview
       const h = B.hover;
       if (h && B.reach && !u.moved) {

@@ -19,26 +19,51 @@ const Bot = {
     const S = this.stats;
     S.towns++;
     for (const c of G.contracts.filter(k => k.status === 'done' && k.townId === t.id)) { turnIn(c); S.paid++; }
-    const reserve = U.sum(alive(), x => x.wage) * 2; // always keep two weeks of wages
+    const reserve = U.sum(alive(), x => x.wage) * 4; // always keep a month of wages
     // too poor to pay: let the most expensive mercenary go rather than lose them all
-    if (G.crowns < reserve && alive().length > 3) { const m = alive().slice().sort((a, b) => b.wage - a.wage)[0]; removeMerc(m, `left ${G.company} when the money ran short`); S.dismissed = (S.dismissed || 0) + 1; }
-    const need = 8 * alive().length - G.food, fp = foodPrice(t);
+    if (G.crowns < reserve / 2 && alive().length > 3) { const m = alive().slice().sort((a, b) => b.wage - a.wage)[0]; removeMerc(m, `left ${G.company} when the money ran short`); S.dismissed = (S.dismissed || 0) + 1; }
+    const need = 14 * alive().length - G.food, fp = foodPrice(t);
     if (need > 0) { const n = Math.min(need, Math.floor(G.crowns * 0.8 / fp)); if (n > 0) { G.food += n; G.crowns -= n * fp; } }
     // trade: sell what fetches a good price here, then buy what is cheap
     if (!hostile(t.owner, 'player')) {
-      for (const g of GOOD_KEYS) { const r = priceOf(t, g) / GOODS[g].base; if (G.cargo[g] > 0 && (sellPriceOf(t, g) > (S.cost[g] || 0) * 1.05 || G.day - (S.since[g] || 0) > 25)) { const n = G.cargo[g], v = sellPriceOf(t, g) * n; G.cargo[g] = 0; t.stock[g] += n; G.crowns += v; G.stats.earned += v; S.sold += v; } }
+      for (const g of GOOD_KEYS) { const r = priceOf(t, g) / GOODS[g].base; if (G.cargo[g] > 0 && (sellPriceOf(t, g) > (S.cost[g] || 0) * 1.05 || G.day - (S.since[g] || 0) > 25 || G.crowns < reserve)) { const n = G.cargo[g], v = sellPriceOf(t, g) * n; G.cargo[g] = 0; t.stock[g] += n; G.crowns += v; G.stats.earned += v; S.sold += v; } }
       const g = GOOD_KEYS.slice().sort((a, b) => priceOf(t, a) / GOODS[a].base - priceOf(t, b) / GOODS[b].base)[0], pr = priceOf(t, g);
       if (pr / GOODS[g].base <= 0.92) { const n = Math.min(cargoCap() - cargoUsed(), Math.floor(t.stock[g] * 0.5), Math.floor(Math.max(0, G.crowns - reserve) * 0.6 / pr)); if (n > 0) { S.cost[g] = ((S.cost[g] || pr) * G.cargo[g] + pr * n) / (G.cargo[g] + n); if (!G.cargo[g]) S.since[g] = G.day; G.cargo[g] += n; t.stock[g] -= n; G.crowns -= n * pr; S.bought += n; } }
     }
     if (!t.recruits.length && G.day >= t.recruitDay) { genRecruits(t); t.recruitDay = G.day + U.ri(6, 8); }
-    if (alive().length < 5 && t.recruits.length) {
+    // the campaign bot builds the monument that ends the crisis for good
+    if (this.campaignMode && AMBITIONS.seal.canBuild() && G.crowns >= SEAL_COST + 100) { buildSeal(); S.sealed = G.day; }
+    if (this.campaignMode) this.statecraft();
+    const want = this.campaignMode && (G.renown || 0) >= 160 ? Math.min(rosterCap(), G.indep ? 9 : 6) : 5;
+    if (alive().length < want && t.recruits.length) {
       const m = t.recruits.slice().sort((a, b) => hireCost(a) - hireCost(b))[0], cost = hireCost(m);
       const wages = U.sum(alive(), x => x.wage);
-      if (G.crowns > cost + (wages + m.wage) * 6 && alive().length < rosterCap()) { G.crowns -= cost; m.joined = G.day; G.roster.push(m); t.recruits = t.recruits.filter(x => x !== m); S.hired++; }
+      if (G.crowns > cost + (wages + m.wage) * (this.campaignMode && alive().length >= 5 ? 9 : 6) && alive().length < rosterCap()) { G.crowns -= cost; m.joined = G.day; G.roster.push(m); t.recruits = t.recruits.filter(x => x !== m); S.hired++; }
     }
     if (!G.contracts.some(k => k.status === 'active') && !hostile(t.owner, 'player')) {
-      const o = t.board.filter(x => x.targetId && partyById(x.targetId) && U.dist(partyById(x.targetId), t) < 250 && (x.days || 10) >= 8 && partyPower(partyById(x.targetId)) < playerPower() * 0.85).sort((a, b) => b.reward - a.reward)[0];
+      const o = t.board.filter(x => (x.targetId && partyById(x.targetId) && U.dist(partyById(x.targetId), t) < 250 && (x.days || 10) >= 8 && partyPower(partyById(x.targetId)) < playerPower() * 0.85)
+        || (x.type === 'escort' && townById(x.destId) && U.dist(townById(x.destId), t) < 480 && typeof myCaravans === 'function' && myCaravans().length < 3)).sort((a, b) => b.reward - a.reward)[0];
       if (o && !acceptContract(t, o)) S.taken++;
+    }
+    // sealed deliveries ride along with whatever else the company is doing
+    if (!G.contracts.some(k => k.status === 'active' && k.type === 'delivery') && !hostile(t.owner, 'player')) {
+      const d = t.board.find(x => x.type === 'delivery' && townById(x.destId) && !hostile(townById(x.destId).owner, 'player') && U.dist(townById(x.destId), t) < 420 && x.days * 70 > U.dist(townById(x.destId), t) && cargoUsed() + x.qty <= cargoCap());
+      if (d && !acceptContract(t, d)) S.deliveries = (S.deliveries || 0) + 1;
+    }
+  },
+  /* The campaign bot's road to an ending: buy and build the keep, raise its own banner, then court
+     every house until they are all allies (the "Power behind the thrones" ending). */
+  statecraft() {
+    const S = this.stats, wages = U.sum(alive(), x => x.wage), spare = G.crowns - wages * 12;
+    if (G.keepSite && !G.keepSite.bought && spare > KEEP_COST + 300 && (G.renown || 0) >= 160) { if (buyKeep()) S.keep = G.day; }
+    if (keepTown()) for (const k of ['walls', 'barracks', 'yard', 'smithy']) if (!keepTown().keep[k] && spare > KEEP_UPGRADES[k].cost + 200) { buildKeepUpgrade(k); break; }
+    if (canRaiseBanner()) { raiseBanner(); S.banner = G.day; }
+    if (!G.indep) return;
+    for (const f of MAJOR) {
+      if (G.factions[f].dead || !canPropose(f) || pstate(f) === 'alliance') continue;
+      if (pstate(f) === 'war') { if (proposalOdds(f, 'truce') >= 40) propose(f, 'truce'); else if (G.crowns > 1200 && !hasTreaty(f, 'nap')) proposeTreaty(f, 'nap', { days: 60 }); continue; }
+      if (proposalOdds(f, 'alliance') >= 30 || (G.crowns > 2500 && canMarry(f))) { if (canMarry(f) && G.crowns > 800) proposeTreaty(f, 'marriage'); else propose(f, 'alliance'); }
+      else if (!hasTreaty(f, 'trade')) proposeTreaty(f, 'trade');
     }
   },
   /* One decision per morning: hunt a contract target, or head for the nearest friendly town. */
@@ -48,24 +73,71 @@ const Bot = {
     const threat = G.parties.find(p => p.chasing && hostileToPlayer(p) && partyPower(p) > playerPower() * 0.9 && U.dist(p, P) < 150);
     if (threat) { const safe = nearestTown(P, o => !hostile(o.owner, 'player') && o.kind !== 'keep'); if (safe) { P.goal = { type: 'town', id: safe.id }; P.tx = safe.x; P.ty = safe.y; G.running = true; return; } }
     // hungry: make for the nearest friendly town first
-    if (G.food < alive().length * 3) { const t = nearestTown(P, o => !hostile(o.owner, 'player') && o.kind !== 'keep'); if (t) { P.goal = { type: 'town', id: t.id }; P.tx = t.x; P.ty = t.y; G.running = true; return; } }
-    const c = G.contracts.find(k => k.status === 'active' && k.targetId && partyById(k.targetId) && G.day - (k.botFrom || (k.botFrom = G.day)) < 6);
+    if (G.food < alive().length * 2) { const t = nearestTown(P, o => !hostile(o.owner, 'player') && o.kind !== 'keep'); if (t) { P.goal = { type: 'town', id: t.id }; P.tx = t.x; P.ty = t.y; G.running = true; return; } }
+    // campaign: go after the crisis whenever there is something we can beat
+    if (this.campaignMode && G.crisis && G.crisis.active && G.food > alive().length * 4) {
+      const foe = G.parties.filter(p => (p.faction === 'thehorde' || p.kind === 'pit') && !p.fleet && U.dist(p, P) < 450 && partyPower(p) < playerPower() * 0.6).sort((a, b) => U.dist(a, P) - U.dist(b, P))[0];
+      if (foe) { P.goal = { type: 'party', id: foe.id }; P.tx = foe.x; P.ty = foe.y; G.running = true; return; }
+    }
+    const c = G.contracts.find(k => k.status === 'active' && k.targetId && partyById(k.targetId) && G.day - (k.botFrom || (k.botFrom = G.day)) < (k.patron ? 14 : 6));
     if (c) { const p = partyById(c.targetId); P.goal = { type: 'party', id: p.id }; P.tx = p.x; P.ty = p.y; G.running = true; return; }
+    // escorts: ride beside the wagons
+    const esc = G.contracts.find(k => k.status === 'active' && k.type === 'escort' && partyById(k.caravanId));
+    if (esc) { const p = partyById(esc.caravanId); P.goal = { type: 'party', id: p.id }; P.tx = p.x; P.ty = p.y; G.running = true; return; }
+    const del0 = G.contracts.find(k => k.status === 'active' && k.type === 'delivery'), d0 = del0 && townById(del0.destId);
+    if (d0 && !hostile(d0.owner, 'player')) { P.goal = { type: 'town', id: d0.id }; P.tx = d0.x; P.ty = d0.y; G.running = true; return; }
     // no contract: hunt a weak brigand or beast band nearby for loot
     const prey = G.parties.filter(p => hostileToPlayer(p) && ['raiders', 'wolves'].includes(p.kind) && !p.fleet && U.dist(p, P) < 140 && partyPower(p) < playerPower() * 0.6).sort((a, b) => U.dist(a, P) - U.dist(b, P))[0];
     if (prey && G.food > alive().length * 5) { P.goal = { type: 'party', id: prey.id }; P.tx = prey.x; P.ty = prey.y; G.running = true; return; }
+    const del = G.contracts.find(k => k.status === 'active' && k.type === 'delivery');
     const done = G.contracts.find(k => k.status === 'done');
+    if (del && !done) { const d = townById(del.destId); if (d && !hostile(d.owner, 'player')) { P.goal = { type: 'town', id: d.id }; P.tx = d.x; P.ty = d.y; G.running = true; return; } }
     const t = done ? townById(done.townId) : U.pick(G.towns.filter(o => !hostile(o.owner, 'player') && o.kind !== 'keep' && U.dist(o, P) < 500).sort((a, b) => U.dist(a, P) - U.dist(b, P)).slice(0, 3));
     if (t) { P.goal = { type: 'town', id: t.id }; P.tx = t.x; P.ty = t.y; G.running = true; }
   },
-  run(seed, days) {
+  /* Play a whole campaign until an ending, a wipe-out, or the day limit. */
+  campaign(seed, maxDays, opts) {
+    opts = opts || {};
+    const prevG = G;
+    try {
+      return Sim.seeded(seed, () => {
+        const pd = typeof Game !== 'undefined' ? Game.pendingDiff : null; if (typeof Game !== 'undefined') Game.pendingDiff = opts.diff || 'forgiving';
+        W.nextLayout = opts.layout || null; newGame('Campaign Bot'); W.nextLayout = null;
+        if (typeof Game !== 'undefined') Game.pendingDiff = pd;
+        if (opts.crisis) G.crisisType = opts.crisis;
+        G.running = false; this.campaignMode = true;
+        const S = this.stats = { towns: 0, hired: 0, taken: 0, paid: 0, sold: 0, bought: 0, cost: {}, since: {}, fights: 0, won: 0, fled: 0, wiped: false };
+        let ending = null, peakRoster = 0, peakCrowns = 0;
+        for (let h = 0; h < maxDays * 24 && !G.over; h++) {
+          if (G.hour === 8) this.decide();
+          const enc = tickHour();
+          if (G.alert && G.alert.type === 'ending') { ending = G.alert.key; break; }
+          if (G.alert) G.alert = null;
+          peakRoster = Math.max(peakRoster, alive().length); peakCrowns = Math.max(peakCrowns, G.crowns);
+          if (!enc) continue;
+          if (enc.town) { G.running = false; G.player.goal = { type: 'town', id: enc.town.id, arrived: true }; G.player.tx = G.player.ty = null; this.townVisit(enc.town); continue; }
+          if (enc.party) {
+            const p = enc.party;
+            if (!hostileToPlayer(p)) { p.ignoreUntil = hourAbs() + 24; continue; }
+            if (outmatched(playerPower(), partyPower(p), 0.62) && enc.initiated) { p.ignoreUntil = hourAbs() + 12; S.fled++; continue; }
+            S.fights++; const r = this.quickBattle(p); if (r === 'won') S.won++; if (r === 'wiped') { S.wiped = true; break; }
+            G.running = false;
+          }
+        }
+        const C = G.crisis || {};
+        return { seed, layout: G.layout, ending, day: G.day, alive: alive().length > 0 && !G.over, roster: alive().length, peakRoster, crowns: Math.round(G.crowns), peakCrowns: Math.round(peakCrowns), renown: Math.round(G.renown || 0), crisis: C.type || G.crisisType, crisisWins: (C.playerWins || 0) + (C.pitsBurned || 0), crisisEnded: C.ended || null, wins: G.stats.wins, battles: G.stats.battles, deaths: G.stats.deaths, towns: MAJOR.map(f => G.towns.filter(t => t.owner === f).length), extinct: MAJOR.filter(f => !G.towns.some(t => t.owner === f)), bot: Object.assign({}, S, { cost: undefined, since: undefined }) };
+      });
+    } finally { this.campaignMode = false; G = prevG; if (G) { initTerrain(); buildRoadPaths(); } }
+  },
+  run(seed, days, opts) {
+    opts = opts || {};
     const prevG = G;
     try {
       return Sim.seeded(seed, () => {
         const pd = typeof Game !== 'undefined' ? Game.pendingDiff : null; if (typeof Game !== 'undefined') Game.pendingDiff = 'forgiving';
-        newGame('Bot Company');
+        W.nextLayout = opts.layout || null; newGame('Bot Company'); W.nextLayout = null;
         if (typeof Game !== 'undefined') Game.pendingDiff = pd;
-        G.crisisType = 'none'; G.running = false;
+        G.crisisType = opts.crisis || 'none'; G.running = false;
         const S = this.stats = { towns: 0, hired: 0, taken: 0, paid: 0, sold: 0, bought: 0, cost: {}, since: {}, fights: 0, won: 0, fled: 0, wiped: false };
         for (let h = 0; h < days * 24 && !G.over; h++) {
           if (G.hour === 8) this.decide();

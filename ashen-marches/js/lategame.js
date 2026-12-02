@@ -79,6 +79,7 @@ function beachheadDestroyed(byPlayer) {
   const I = G.invasion; I.beachheadDown = G.day; I.broken = true; I.beachheadId = null;
   let fled = 0;
   for (const p of G.parties.slice()) if (p.faction === 'northmen' && (p.fleet || U.chance(0.5))) { removeParty(p); fled++; }
+  if (typeof Cine !== 'undefined' && byPlayer) Cine.queue('jarl', G.player, `${I.jarl} is slain`, 'The Reaver beachhead burns');
   addLog(byPlayer ? `${G.company} has stormed the beachhead and ${I.jarl} is dead! ${fled} Reaver bands take to their ships and flee.` : `The Reaver beachhead has fallen. ${fled} Reaver bands flee for their ships.`, 'war', true);
   if (byPlayer) { gainRenown(60, 'storming the jarl\'s beachhead'); for (const m of alive()) addHistory(m, 'Stormed the Reaver beachhead'); }
 }

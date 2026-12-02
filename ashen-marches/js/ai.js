@@ -52,7 +52,7 @@ pickWarTarget = function (f, from) {
   if (t && !F.campaign) planCampaign(f, t);
   return t;
 };
-function campaignsDaily() {
+function campaignProgressDaily() {
   for (const f of MAJOR) {
     const C = G.factions[f].campaign; if (!C) continue;
     for (const id of C.targets) { const t = townById(id); if (t && t.owner === f && !C.taken.includes(id)) { C.taken.push(id); if (C.taken.length < C.targets.length) addLog(`${FACTIONS[f].name}'s campaign takes ${t.name}; the army marches on.`, 'war'); } }
@@ -138,7 +138,7 @@ function aiTreatyBox() {
 }
 
 function aiDaily() {
-  campaignsDaily();
+  campaignProgressDaily();
   aiTreatiesDaily();
   aiCoalitionsDaily();
 }

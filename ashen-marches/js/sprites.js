@@ -82,6 +82,7 @@ function drawFigure(ctx, x, y, s, d, opt) {
     ctx.beginPath(); ctx.moveTo(3.5, -10); ctx.lineTo(4.5, -13); ctx.lineTo(5.6, -10); ctx.fill();
     ctx.fillStyle = '#a3322a'; ctx.fillRect(-1, -17.5, 7, 1.4); // war paint
   }
+  if (!orc && d.age && typeof drawAgeLines === 'function') drawAgeLines(ctx, d);
   if (!orc && d.beard) { ctx.fillStyle = d.hair; ctx.beginPath(); ctx.moveTo(-1, -12); ctx.quadraticCurveTo(3, -5, 7, -11.5); ctx.lineTo(6.5, -10); ctx.quadraticCurveTo(3, -7.5, -1, -10.5); ctx.fill(); }
   // hair / helmet
   const hel = d.helmet || 'none';
@@ -237,7 +238,7 @@ function shade(hex, amt) {
 function mercDoll(m) {
   return { kind: 'human', look: 'player', skin: m.looks.skin, hair: m.looks.hair, beard: m.looks.beard, style: m.looks.style,
     weapon: m.weapon && m.weapon.base, armor: m.armor ? m.armor.base : 'rags', helmet: m.helmet ? m.helmet.base : 'none', shield: m.shield && m.shield.base,
-    wq: m.weapon ? (m.weapon.unique ? 4 : qOf(m.weapon)) : 1, aq: m.armor ? qOf(m.armor) : 1 };
+    wq: m.weapon ? (m.weapon.unique ? 4 : qOf(m.weapon)) : 1, aq: m.armor ? qOf(m.armor) : 1, ...(typeof ageDoll === 'function' ? ageDoll({ hair: m.looks.hair }, m) : {}) };
 }
 
 const _portraitCache = new Map();

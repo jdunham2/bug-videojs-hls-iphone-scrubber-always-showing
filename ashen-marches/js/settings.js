@@ -30,7 +30,7 @@ const Settings = {
   },
   key(action) { return (Prefs.keys && Prefs.keys[action]) || KEY_ACTIONS[action].def; },
   is(e, action) { const k = this.key(action); return e.key === k || e.key.toLowerCase() === String(k).toLowerCase(); },
-  save() { try { localStorage.setItem('ashen-prefs-ext', JSON.stringify({ keys: Prefs.keys, battleSpeed: Prefs.battleSpeed, textSize: Prefs.textSize, colorblind: Prefs.colorblind, tips: Prefs.tips, digest: Prefs.digest, fps: Prefs.fps })); } catch (e) { /* ignore */ } },
+  save() { try { localStorage.setItem('ashen-prefs-ext', JSON.stringify({ keys: Prefs.keys, battleSpeed: Prefs.battleSpeed, textSize: Prefs.textSize, colorblind: Prefs.colorblind, tips: Prefs.tips, digest: Prefs.digest, fps: Prefs.fps, cine: Prefs.cine })); } catch (e) { /* ignore */ } },
   load() { try { Object.assign(Prefs, JSON.parse(localStorage.getItem('ashen-prefs-ext') || '{}')); } catch (e) { /* ignore */ } this.apply(); },
 
   open() {
@@ -42,7 +42,7 @@ const Settings = {
       <div class="pbox"><b>Battle speed</b><div class="acts" style="margin-top:6px">${['normal', 'fast', 'instant'].map(v => `<button class="btn tiny${Prefs.battleSpeed === v ? ' on' : ''}" data-bs="${v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div></div>
       <div class="pbox"><b>Text size</b><div class="acts" style="margin-top:6px">${[[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']].map(([v, l]) => `<button class="btn tiny${Prefs.textSize === v ? ' on' : ''}" data-ts="${v}">${l}</button>`).join('')}</div></div>
       <div class="pbox"><b>Faction colours</b><p class="dim sm">A palette that stays distinct for most kinds of colour blindness. The view reloads to repaint banners.</p><button class="btn tiny${Prefs.colorblind ? ' on' : ''}" id="stCb">${Prefs.colorblind ? 'Colour-blind palette on' : 'Use colour-blind palette'}</button></div>
-      <div class="pbox"><b>Help</b><p class="dim sm">Tips explain the newer systems (ships, council, camp, battle tools) the first time you meet them. The digest sums up what changed after three or more days of travel.</p><div class="acts"><button class="btn tiny${Prefs.tips !== false ? ' on' : ''}" id="stTips">Tips ${Prefs.tips !== false ? 'on' : 'off'}</button><button class="btn tiny ghost" id="stTipsReset">Show all tips again</button><button class="btn tiny${Prefs.digest !== false ? ' on' : ''}" id="stDigest">Digest ${Prefs.digest !== false ? 'on' : 'off'}</button><button class="btn tiny${Prefs.fps ? ' on' : ''}" id="stFps">Frame time ${Prefs.fps ? 'on' : 'off'}</button></div></div>
+      <div class="pbox"><b>Help</b><p class="dim sm">Tips explain the newer systems (ships, council, camp, battle tools) the first time you meet them. The digest sums up what changed after three or more days of travel.</p><div class="acts"><button class="btn tiny${Prefs.tips !== false ? ' on' : ''}" id="stTips">Tips ${Prefs.tips !== false ? 'on' : 'off'}</button><button class="btn tiny ghost" id="stTipsReset">Show all tips again</button><button class="btn tiny${Prefs.digest !== false ? ' on' : ''}" id="stDigest">Digest ${Prefs.digest !== false ? 'on' : 'off'}</button><button class="btn tiny${Prefs.fps ? ' on' : ''}" id="stFps">Frame time ${Prefs.fps ? 'on' : 'off'}</button><button class="btn tiny${Prefs.cine !== false ? ' on' : ''}" id="stCine">Cinematic moments ${Prefs.cine !== false ? 'on' : 'off'}</button></div></div>
       ${typeof modsBox === 'function' ? modsBox() : ''}
       <div class="pbox"><b>Keys</b><div class="keys">${Object.keys(KEY_ACTIONS).map(k => `<div class="row sb"><span>${KEY_ACTIONS[k].name}</span><button class="btn tiny" data-key="${k}">${keyName(this.key(k))}</button></div>`).join('')}</div><button class="btn tiny ghost" id="stKeysReset">Reset keys</button></div>
       <div class="row end"><button class="btn primary" id="stOk">Done</button></div>`;
@@ -53,6 +53,7 @@ const Settings = {
     c.querySelector('#stTipsReset').onclick = () => { Tips.reset(); Prefs.tips = true; this.save(); this.render(c); };
     c.querySelector('#stFps').onclick = () => { FrameHud.set(!Prefs.fps); this.save(); this.render(c); };
     c.querySelector('#stDigest').onclick = () => { Prefs.digest = Prefs.digest === false; this.save(); this.render(c); };
+    c.querySelector('#stCine').onclick = () => { Prefs.cine = Prefs.cine === false; this.save(); this.render(c); };
     c.querySelector('#stKeysReset').onclick = () => { Prefs.keys = {}; this.save(); this.apply(); this.render(c); };
     c.querySelectorAll('[data-key]').forEach(b => b.onclick = () => {
       b.textContent = 'Press a key…';

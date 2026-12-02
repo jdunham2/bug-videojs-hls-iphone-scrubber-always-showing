@@ -54,10 +54,12 @@ function endCrownWar(winner) {
     if (!G.factions[f].dead && !G.factions[b].dead) setDiplo(f, b, 'alliance');
     for (const t of G.towns) if (t.owner === f) t.loyalty = Math.max(10, (t.loyalty ?? 60) - 15);
     addLog(`${C.pretender} is crowned at the head of ${FACTIONS[f].name}, and binds the house to ${FACTIONS[b].name} in alliance. The loyalists hang their heads.`, 'war', true);
+    if (typeof Cine !== 'undefined') Cine.queue('crown', G.towns.find(t => t.owner === f && t.kind === 'city') || G.towns.find(t => t.owner === f), `${C.pretender} is crowned`);
   } else {
     G.leaders[f] = { name: C.heir.replace(/^(young |the child |the infant )/, ''), trait: 'cautious', since: G.day };
     if (!G.factions[f].dead && !G.factions[b].dead) setDiplo(f, b, 'peace');
     addLog(`The loyalists of ${FACTIONS[f].name} hold. ${C.heir} is crowned and ${C.pretender} flees into exile. ${FACTIONS[b].name} sues for peace.`, 'war', true);
+    if (typeof Cine !== 'undefined') Cine.queue('crown', G.towns.find(t => t.owner === f && t.kind === 'city') || G.towns.find(t => t.owner === f), `${C.heir} is crowned`);
   }
   if (C.side === winner) {
     G.kingmaker = (G.kingmaker || 0) + 1;
@@ -129,12 +131,12 @@ function ngPlusPicker(c, back) {
 
 /* ---------- shareable seeded scenarios ---------- */
 const DIFF_CODES = { forgiving: 'F', standard: 'S', ironman: 'I' };
-function scenarioCode(seed, diff) { return `AM-${(seed >>> 0).toString(36).toUpperCase()}-${DIFF_CODES[diff] || 'S'}`; }
+function scenarioCode(seed, diff, layout) { const lc = typeof layoutCode === 'function' ? layoutCode(layout) : ''; return `AM-${(seed >>> 0).toString(36).toUpperCase()}-${DIFF_CODES[diff] || 'S'}${lc ? '-' + lc : ''}`; }
 function parseScenario(code) {
-  const m = String(code || '').trim().toUpperCase().match(/^AM-([0-9A-Z]{1,8})-([FSI])$/);
+  const m = String(code || '').trim().toUpperCase().match(/^AM-([0-9A-Z]{1,8})-([FSI])(?:-([ARM]))?$/);
   if (!m) return null;
   const diff = Object.keys(DIFF_CODES).find(k => DIFF_CODES[k] === m[2]);
-  return { seed: parseInt(m[1], 36) >>> 0, diff };
+  return { seed: parseInt(m[1], 36) >>> 0, diff, layout: m[3] ? LAYOUT_BY_CODE[m[3]] : 'classic' };
 }
 
 function arcsDaily() { crownWarDaily(); }

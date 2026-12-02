@@ -430,6 +430,7 @@ const BT3 = {
       for (const [, n] of B.reach) if (!n.blocked && !(n.x === sel.x && n.y === sel.y)) ov.push({ x: n.x, y: n.y, c: rear.has(n.x + ',' + n.y) ? '#ff7a2a' : adjFoes(sel, n.x, n.y).length ? '#ffd24a' : '#3fe6c2', a: rear.has(n.x + ',' + n.y) ? 0.65 : 0.5 });
       const h = B.hover;
       if (h) { const n = B.reach.get(h.x + ',' + h.y); if (n && !n.blocked) for (const p of pathTo(B.reach, h.x, h.y)) ov.push({ x: p.x, y: p.y, c: '#ffffff', a: 0.6 }); }
+      if (B.hint && B.hint.until === sel.id && B.hint.round === B.round) { ov.push({ x: B.hint.x, y: B.hint.y, c: '#ffd27a', a: 0.55 + Math.sin(now / 200) * 0.2 }); if (B.hint.tx != null) ov.push({ x: B.hint.tx, y: B.hint.ty, c: '#ff6a5a', a: 0.55 }); }
     }
     for (const f of B.fx) if (f.type === 'blood') ov.push({ x: f.x, y: f.y, c: '#5a120c', a: 0.45 });
     if (B.obj && B.obj.type === 'hill') for (const z of B.obj.zone) ov.push({ x: z.x, y: z.y, c: '#ffcf6a', a: 0.28 + Math.sin(now / 300) * 0.08 });

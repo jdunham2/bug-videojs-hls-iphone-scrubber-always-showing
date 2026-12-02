@@ -258,7 +258,7 @@ Battle.start = function (opts) {
     const defend = siegeTown && siegeTown.owner === 'player' && (opts.defend || U.dist(G.player, siegeTown) < 45);
     if (defend) terrain = 'defend';
     else if (siegeTown || p.kind === 'garrison') terrain = 'siege';
-    else if (nearSea(p)) terrain = 'coast';
+    else if (nearSea(p)) terrain = W.layout === 'river' && p.x < 1780 && Math.abs(p.y - riverY(p.x)) < 90 ? 'river' : 'coast';
     else if ((G.ruins || []).some(r => U.dist(r, p) < 55)) terrain = 'ruins';
     else if (p.kind !== 'garrison') {
       const nt = nearestTown(p, t => t.kind !== 'keep');
@@ -324,6 +324,8 @@ Battle.start = function (opts) {
     }
     addHelpers(B, p, h);
     applyFormation(B);
+    if (typeof enemyFormation === 'function') enemyFormation(B, p);
+    if (defend && typeof enemyEngines === 'function') enemyEngines(B, p);
     B.tiles0 = B.tiles.map(r => r.map(t => ({ t: t.t, v: t.v, lv: t.lv || 0, stairs: !!t.stairs }))); B.replay = [];
     setupAmbush(B, p, opts, !!(defend || siegeTown));
     setupReinforcements(B, p, squad);
@@ -761,6 +763,7 @@ async function startRound() {
   if (B.round > 60) { blog('Both sides are spent. Your company falls back, carrying its wounded.'); endBattle(false, true); return; }
   weatherShift();
   await mangonelTick();
+  if (typeof enemyMangonelTick === 'function') await enemyMangonelTick();
   if (await hazardsTick()) return;
   reinforcementsTick();
   if (objectiveTick()) return;
@@ -999,7 +1002,34 @@ async function aiAct(u) {
   }
   // attackers at the walls raise ladders
   if (B.defend && u.team === 'E' && await tryLadder(u, reach, tiles)) return;
-  const terrainBonus = n => { const t = tileAt(n.x, n.y).t; return t === 'hill' ? (ranged ? 5 : 3) : t === 'forest' ? 2 : t === 'rampart' ? 5 : 0; };
+  const terrainBonus = n => terrainBonusFor(u, n);
+  if (u.team === 'E' && await regroupAct(u, reach, tiles, foes)) return;
+  const best = bestStrike(u, tiles, foes);
+  if (!ranged && u.abil.includes('sweep') && canAfford(u, 'sweep') && adjFoes(u).length >= 2 && (!best || best.n.x === u.x && best.n.y === u.y)) { await useSelf(u, 'sweep'); return; }
+  if (best) {
+    if (best.n.x !== u.x || best.n.y !== u.y) await moveUnit(u, pathTo(reach, best.n.x, best.n.y));
+    if (!u.gone && !best.t.gone && canTarget(u, best.t, best.abil)) await attack(u, best.t, best.abil);
+    return;
+  }
+  const near = foes.reduce((a, f) => cheb(f, u) < cheb(a, u) ? f : a, foes[0]);
+  if (u.abil.includes('rally') && canAfford(u, 'rally') && live(u.team).some(o => o.st.wavering)) { await useSelf(u, 'rally'); return; }
+  if (u.abil.includes('spearwall') && canAfford(u, 'spearwall') && cheb(near, u) <= 3 && U.chance(0.6)) { await useSelf(u, 'spearwall'); return; }
+  const dist = distanceField(u, foes);
+  let move = null;
+  for (const n of tiles) {
+    const d = dist.get(n.x + ',' + n.y) ?? 999;
+    let s = d + n.cost * 0.05 - terrainBonus(n) * 0.25;
+    if (ranged) s = Math.abs(d - 4) + (adjFoes(u, n.x, n.y).length ? 6 : 0) - terrainBonus(n) * 0.4;
+    if (!move || s < move.s) move = { s, n };
+  }
+  if (move && (move.n.x !== u.x || move.n.y !== u.y)) await moveUnit(u, pathTo(reach, move.n.x, move.n.y));
+  if (!u.gone && u.shield && !u.moved && canAfford(u, 'shieldwall')) await useSelf(u, 'shieldwall');
+}
+/* The best blow a soldier can strike this turn (shared by the AI, Auto and the advisor). */
+function terrainBonusFor(u, n) { const t = tileAt(n.x, n.y).t, ranged = isRanged(u); return t === 'hill' ? (ranged ? 5 : 3) : t === 'forest' ? 2 : t === 'rampart' ? 5 : 0; }
+function bestStrike(u, tiles, foes) {
+  const B = Battle.B, ranged = isRanged(u), friends = live(u.team);
+  const terrainBonus = n => terrainBonusFor(u, n);
   const score = (from, t, abil) => {
     const hc = hitChance(u, t, abil, from).v / 100;
     const dr = dmgRange(u, t, abil);
@@ -1007,7 +1037,9 @@ async function aiAct(u) {
     // focus fire on the wounded and the already-engaged; protect our own archers
     const engaged = friends.filter(o => o !== u && cheb(o, t) === 1).length;
     const guarding = friends.some(o => o !== u && isRanged(o) && cheb(o, t) === 1) ? 8 : 0;
-    return exp + (exp >= t.hp ? 25 : 0) + (t.team === 'P' ? 2 : 0) - t.hp * 0.05 + (1 - t.hp / t.mhp) * 10 + engaged * 3 + guarding + (t.st.wavering ? 3 : 0);
+    // and pick off the isolated: a soldier with no friend within two tiles has no one to cover them
+    const isolated = !Battle.B.units.some(o => !o.gone && o !== t && o.team === t.team && !o.noncombat && cheb(o, t) <= 2) ? 5 : 0;
+    return exp + (exp >= t.hp ? 25 : 0) + (t.team === 'P' ? 2 : 0) - t.hp * 0.05 + (1 - t.hp / t.mhp) * 10 + engaged * 3 + guarding + (t.st.wavering ? 3 : 0) + isolated;
   };
   let best = null;
   for (const n of tiles) {
@@ -1030,25 +1062,7 @@ async function aiAct(u) {
       }
     }
   }
-  if (!ranged && u.abil.includes('sweep') && canAfford(u, 'sweep') && adjFoes(u).length >= 2 && (!best || best.n.x === u.x && best.n.y === u.y)) { await useSelf(u, 'sweep'); return; }
-  if (best) {
-    if (best.n.x !== u.x || best.n.y !== u.y) await moveUnit(u, pathTo(reach, best.n.x, best.n.y));
-    if (!u.gone && !best.t.gone && canTarget(u, best.t, best.abil)) await attack(u, best.t, best.abil);
-    return;
-  }
-  const near = foes.reduce((a, f) => cheb(f, u) < cheb(a, u) ? f : a, foes[0]);
-  if (u.abil.includes('rally') && canAfford(u, 'rally') && live(u.team).some(o => o.st.wavering)) { await useSelf(u, 'rally'); return; }
-  if (u.abil.includes('spearwall') && canAfford(u, 'spearwall') && cheb(near, u) <= 3 && U.chance(0.6)) { await useSelf(u, 'spearwall'); return; }
-  const dist = distanceField(u, foes);
-  let move = null;
-  for (const n of tiles) {
-    const d = dist.get(n.x + ',' + n.y) ?? 999;
-    let s = d + n.cost * 0.05;
-    if (ranged) s = Math.abs(d - 4) + (adjFoes(u, n.x, n.y).length ? 6 : 0);
-    if (!move || s < move.s) move = { s, n };
-  }
-  if (move && (move.n.x !== u.x || move.n.y !== u.y)) await moveUnit(u, pathTo(reach, move.n.x, move.n.y));
-  if (!u.gone && u.shield && !u.moved && canAfford(u, 'shieldwall')) await useSelf(u, 'shieldwall');
+  return best;
 }
 function distanceField(u, foes) {
   const B = Battle.B, d = new Map(), q = [];

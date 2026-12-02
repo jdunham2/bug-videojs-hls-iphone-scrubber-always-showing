@@ -138,6 +138,44 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
   - **Save diet:** towns far from the company keep no recruit lists (they are drawn on your visit), and old timeline, history and diplomacy entries are thinned. A day-1000 save went from 174 KB to 128 KB.
   - **Save format:** now 11.
 
+## Phase 12
+- **Economy rebalance**:
+  - **First-month patron:** the nearest great house retains the company for its first month: 45 crowns a week and a first job (a small brigand band near its town, 190 crowns).
+  - **Cheaper wages while unknown:** wages are 75% while the company is unknown and 88% while it is known; full wages from respected on.
+  - **Contract pay scales with distance and danger:** the same bounty pays about 100 close by against a weak band and over 300 far away against a strong one.
+  - **Result:** the bot keeps its company for 300 days on 10 of 10 seeds in the browser and 28 of 30 in Node (it was 4 of 10). Its crowns at day 300 range from a few hundred to about 5,000, so the late game is not a walkover. The survey in the tests now fails below 8 of 10.
+  - **Bugs found on the way:** fleeing bands could run off the edge of the map, so a chased band could never be caught. Movement is now clamped to the world, and a band chased for half a day turns at bay.
+- **Living factions** (`court.js`):
+  - **Ambitions:** each house leader has one: conquest (covets a named town and plans campaigns for it), wealth (peace and a fuller treasury), glory (pays 20% more for war contracts) or revenge on a rival house.
+  - **Grudges against named mercenaries:** a mercenary who keeps cutting down a house's soldiers earns its leader's hatred and a price on their head. Hunters ride out after them, and the hunt is called off after two failed bands.
+  - **Court intrigue:** assassinations by distrustful enemies, scandals that drain the treasury and anger towns, and unhappy towns that open their gates to the enemy they trust more.
+  - **Minor houses:** each great house has bannermen in its smaller towns, and your vassal houses count too. Their loyalty drifts with their liege's fortunes, honour and wages. Disloyal ones go over to the enemy, taking their town. Feast your own vassals (150 crowns) to keep them loyal.
+  - **Display:** all of this shows under "The courts" on the Diplomacy screen.
+- **Battle AI** (`battle-ai.js`):
+  - **Formations:** enemy commanders draw up before the fight: heavy foot in front, archers behind, riders on the wings.
+  - **Focus fire:** enemies go after the wounded and the isolated.
+  - **Regrouping:** once a fight turns, the enemy sounds a horn and falls back for a round to steady.
+  - **Terrain:** enemies seek high ground and cover as they advance.
+  - **Enemy siege engines:** a host of 10 or more attacking your walls brings a mangonel that shells your defenders for five rounds.
+  - **Advisor:** the Advise button (or V) marks the acting soldier's best move and target and explains why.
+- **World variety** (`layouts.js`): the new-game screen offers four lands, and scenario codes carry the land (`AM-XXXX-S-A`). Each new land has its own town names and trade routes:
+  - **The Shattered Isles:** an archipelago joined by ferry lanes.
+  - **The Long Valley:** a great river crossed at bridges and fords, with a river road along each bank.
+  - **The High Kingdom:** mountains everywhere, towns in the valleys, few roads.
+- **Presentation** (`cinema.js`):
+  - **Cinematic camera:** a letterboxed camera flies to big moments (a town falling near you or taken by you, a ruler crowned, the jarl slain), then hands control back. It can be skipped, and turned off in Settings.
+  - **Ageing portraits:** mercenaries age a year every 240 days, their hair greys and lines appear, and the age is shown on their sheet.
+  - **Faction music:** each house adds its own motif to the travel music in its lands.
+- **Quality**:
+  - **Full-campaign bot:** `Bot.campaign(seed, days)` plays toward an ending. It buys and builds the keep, raises its banner and courts every house. It reaches an ending on only a few seeds, and most of its campaigns go broke between day 200 and day 1,000. That is the main balance finding for the next phase.
+  - **Balance report:** `tools/balance-report.js` runs 50 seeded bot games across all four lands and all crises, plus campaign runs, and writes `reports/balance-report.json`.
+  - **Mod validator:** `tools/validate-mod.js` checks mods with the game's own rules plus stricter ones (references, effect keys, stage fields, ranges).
+  - **Real saves from every phase:** `tests/saves/` holds saves written by the real phase 1 to 11 builds, and the tests load, upgrade and run each one.
+  - **Fixes:**
+    - Two functions were silently overriding others. Phase 11's campaign tracker had replaced the houses' relief armies for besieged towns; this phase's leader ambitions had replaced the campaign endings check. Both are fixed.
+    - Starting a second game in one session left the previous world's 3D town labels on the map.
+  - **Save format:** now 12.
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
@@ -181,6 +219,15 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 | `ai.js` | House campaigns, trust between houses, house treaties and coalitions, the shared fight-or-flee rule |
 | `social.js` | Marriages, children, inherited feuds, retiring to a town |
 | `tools.js` | The journal, in-game help, the mod loader, the save diet |
+| `balance.js` | Contract pay scaling, wage factor, the first-month patron |
+| `court.js` | Leader ambitions and grudges, court intrigue, minor houses |
+| `battle-ai.js` | Enemy formations, regrouping, enemy siege engines, the advisor |
+| `layouts.js` | The four lands: terrain, town sets and trade routes |
+| `cinema.js` | Cinematic camera, ageing portraits, faction music layer |
+| `../tools/balance-report.js` | Balance report from 50 seeded bot games |
+| `../tools/validate-mod.js` | Mod validator command line |
+| `../tools/node-files.txt` | Script list for headless Node runs |
+| `../tests/saves/` | Real saves written by every earlier phase |
 | `../tools/update-baseline.js` | Regenerates `tests-baseline.json` in headless Chromium |
 | `../tools/perf-budget.js` | Frame-time budgets on an emulated slow phone |
 | `../content/` | Mods: `mods.json`, an example mod and the format guide |

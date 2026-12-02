@@ -6,7 +6,7 @@
 function isSea(x, y) {
   if (!W.noiseM) return false;
   const n = fbm(W.noiseM, y / 90 + 7, 3.3, 2) - 0.5, n2 = fbm(W.noiseM, x / 80 + 11, 9.1, 2) - 0.5;
-  return x > 1838 + n * 70 || (x > 960 && y > 774 + n2 * 26);
+  return x > 1838 + n * 70 || (x > 960 && y > 774 + n2 * 26) || (W.layout && W.layout !== 'classic' && typeof layoutSea === 'function' && layoutSea(x, y));
 }
 const inRidge = (x, y) => Math.abs(x - RIDGE_X) < 46;
 const inPass = (x, y) => Math.abs(y - PASS_Y) < 30;
@@ -17,7 +17,7 @@ function routeVia(o, tx, ty) {
   if (inPass(o.x, o.y) && Math.abs(o.x - RIDGE_X) < 75) return { x: RIDGE_X + tside * 75, y: PASS_Y };
   return { x: RIDGE_X + side * 72, y: PASS_Y };
 }
-const hostileToPlayer = p => p.kind === 'rival' || hostile(p.faction, 'player');
+const hostileToPlayer = p => p.kind === 'rival' || !!p.hunt || hostile(p.faction, 'player');
 
 function initEast(g) {
   g = g || G;
@@ -177,6 +177,7 @@ function captureTown(t) {
   if (MAJOR.includes(old)) { G.rep[old] = Math.min(G.rep[old], -60); if (G.pdiplo) G.pdiplo[old] = 'war'; }
   ensureRealm(t);
   addLog(`${t.name} has fallen to ${G.company}! Your banner flies over its gate.`, 'war', true);
+  if (typeof Cine !== 'undefined') Cine.queue('fall', t, `${t.name} is yours`);
   gainRenown(30, 'taking a town');
 }
 

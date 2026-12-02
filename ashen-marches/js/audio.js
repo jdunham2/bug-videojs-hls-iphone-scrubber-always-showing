@@ -47,6 +47,8 @@ const Sfx = {
       case 'kill': this.tone(180, 0.35, 'sawtooth', 0.08, 0.3); this.noise(0.25, 0.2, 300); break;
       case 'fall': this.tone(300, 0.6, 'sine', 0.12, 0.3); break;
       case 'stance': this.tone(520, 0.08, 'triangle', 0.06); this.tone(780, 0.1, 'triangle', 0.05, 1, 0.07); break;
+      case 'horn': this.tone(196, 0.9, 'sawtooth', 0.05, 0.9); this.tone(147, 1.2, 'sawtooth', 0.04, 0.9, 0.5); break;
+      case 'fanfare': [392, 523, 659, 784].forEach((f, i) => this.tone(f, 0.45, 'square', 0.04, 1, i * 0.16)); break;
       case 'win': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.08, 1, i * 0.12)); break;
       case 'lose': [392, 330, 262].forEach((f, i) => this.tone(f, 0.45, 'sine', 0.09, 1, i * 0.2)); break;
       case 'coin': this.tone(1200, 0.08, 'square', 0.04); this.tone(1600, 0.12, 'square', 0.04, 1, 0.06); break;

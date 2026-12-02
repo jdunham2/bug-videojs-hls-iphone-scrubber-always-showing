@@ -275,7 +275,7 @@ const UI = {
     const next = XP_LEVELS[m.level] || null;
     const stats = [['Hitpoints', `${m.hp}/${st('mhp')}`], ['Melee', st('melee')], ['Ranged', st('ranged')], ['Defence', st('def')], ['Resolve', st('resolve')], ['Movement', st('move')], ['Armour', `${st('armor')} body / ${st('helm')} head`], ['Shield', st('shield') || '–'], ['Fatigue', st('mfat')]];
     let h = `<div class="sheet-head">${portraitImg(mercDoll(m), 96, 'pt big')}<div><h2>${U.esc(m.name)}</h2>
-      <div class="dim">Level ${m.level} ${BACKGROUNDS[m.bg].name} · ${m.wage} crowns/week${hiring ? '' : ` · ${moodWord(m.mood)} (${m.mood})`}</div>
+      <div class="dim">Level ${m.level} ${BACKGROUNDS[m.bg].name}${typeof mercAge === "function" ? ` · age ${mercAge(m)}` : ""} · ${m.wage} crowns/week${hiring ? '' : ` · ${moodWord(m.mood)} (${m.mood})`}</div>
       <p class="blurb">${U.esc(BACKGROUNDS[m.bg].blurb)}</p>
       ${next ? `<div class="xp">${bar(m.xp - XP_LEVELS[m.level - 1], next - XP_LEVELS[m.level - 1], 'xpb')}<span class="dim sm">${m.xp}/${next} xp</span></div>` : ''}
       ${hiring ? '' : `<div class="dim sm">${m.battles} battles · ${m.kills} kills · with the company ${G.day - m.joined} days</div>`}</div></div>`;
@@ -543,6 +543,7 @@ const UI = {
     h += '<div class="items">' + Object.keys(TOWN_BUILDS).map(k => { const b = TOWN_BUILDS[k]; return `<div class="item"><b>${b.name}${t.builds[k] ? ' <span class="pos">· built</span>' : ''}</b><span class="dim sm">${b.desc}</span>${t.builds[k] ? '<span></span>' : `<button class="btn tiny" data-tb="${k}" ${G.crowns >= b.cost ? '' : 'disabled'}>Build ${b.cost}</button>`}</div>`; }).join('') + '</div>';
     h += policyBox(t);
     h += houseBox(t);
+    if (typeof minorBox === 'function') h += minorBox(t);
     h += this.industryBox(t, true);
     return h;
   },
@@ -681,6 +682,7 @@ const UI = {
     q('[data-sail]').forEach(b => b.onclick = () => { const to = townById(+b.dataset.sail); this.closeAll(); const e = setSail(t, to); if (e) this.toast(e); else this.toast(`Sailing for ${to.name}.`); this.hud(); });
     q('[data-pol]').forEach(b => b.onclick = () => { setPolicy(t, b.dataset.pol); this.rerender(); });
     q('[data-house]').forEach(b => b.onclick = () => { const m = mercById(+b.dataset.house); this.confirm(`Raise ${m.name} to a house of their own?`, `${m.name} leaves the company for good to found a vassal house at ${t.name}. Tribute, a stronger garrison and loyalty in return.`, 'Raise the house', () => { foundHouse(m, t); Tips.show('house'); this.rerender(); this.side(); }); });
+    q('[data-feast]').forEach(b => b.onclick = () => { if (feastMinor(+b.dataset.feast)) Sfx.play('coin'); this.rerender(); this.hud(); });
     q('[data-ind]').forEach(b => b.onclick = () => { if (buildIndustry(t, b.dataset.ind)) Sfx.play('coin'); this.rerender(); this.side(); });
     q('[data-cg]').forEach(b => b.onclick = () => { this.carSel.g = b.dataset.cg; this.rerender(); });
     q('[data-cq]').forEach(b => b.onclick = () => { this.carSel.qty = +b.dataset.cq; this.rerender(); });
@@ -790,11 +792,13 @@ const UI = {
         <div class="diffs">${Object.keys(DIFFICULTY).map(k => `<label class="diff"><input type="radio" name="diff" value="${k}" ${k === 'standard' ? 'checked' : ''}><b>${DIFFICULTY[k].name}</b><span class="dim sm">${DIFFICULTY[k].desc}</span></label>`).join('')}</div>
         <label class="row" style="margin-top:8px"><input type="checkbox" id="coGuide" ${hasSave ? '' : 'checked'}> <span>Guided first battle (hints on every step)</span></label>
         <label class="field">Scenario code (optional) <input id="coScen" maxlength="16" placeholder="AM-XXXXXX-S" autocomplete="off" aria-describedby="coScenHelp"></label><span class="dim sm" id="coScenHelp">A friend's code rebuilds the same world (and difficulty). Leave empty for a new one; your code is shown in the menu.</span>
+        <label class="field">Land <select id="coMap">${Object.entries(LAYOUTS).map(([k, L]) => `<option value="${k}">${U.esc(L.name)}</option>`).join('')}</select></label><span class="dim sm" id="coMapHelp">${U.esc(LAYOUTS.classic.desc)}</span>
         ${storedLegend() ? `<label class="row" style="margin-top:6px"><input type="checkbox" id="coNgp" checked> <span>New game plus: <b>${U.esc(storedLegend().name)}</b>, a level ${Math.min(6, storedLegend().level)} legend of ${U.esc(storedLegend().from)}, rides with you</span></label>` : ''}
         ${hasSave ? `<h4 style="margin-top:14px">Saved companies</h4>${this.slotList(true)}` : ''}
         <div class="row end"><button class="btn primary" id="inNew">Ride out${hasSave ? ` (slot ${Game.firstFreeSlot()})` : ''}</button></div>`;
       drawIntro(e$('introCv'));
-      e$('inNew').onclick = () => { const n = e$('coName').value.trim() || 'The Ashen Company'; Sfx.ensure(); const d = (c.querySelector('input[name=diff]:checked') || {}).value || 'standard'; const code = e$('coScen').value.trim(); if (code && !parseScenario(code)) { this.toast('That scenario code is not valid. Codes look like AM-1A2B3C-S.'); return; } Game.begin(n, null, d, e$('coGuide').checked, { scenario: code, ngplus: !!(e$('coNgp') && e$('coNgp').checked) }); };
+      e$('inNew').onclick = () => { const n = e$('coName').value.trim() || 'The Ashen Company'; Sfx.ensure(); const d = (c.querySelector('input[name=diff]:checked') || {}).value || 'standard'; const code = e$('coScen').value.trim(); if (code && !parseScenario(code)) { this.toast('That scenario code is not valid. Codes look like AM-1A2B3C-S.'); return; } Game.begin(n, null, d, e$('coGuide').checked, { scenario: code, layout: e$('coMap').value, ngplus: !!(e$('coNgp') && e$('coNgp').checked) }); };
+      e$('coMap').onchange = () => { e$('coMapHelp').textContent = LAYOUTS[e$('coMap').value].desc; };
       this.bindSlots(c);
     }, { cls: 'intro', closable: false });
   },

@@ -157,7 +157,10 @@ const OW3 = {
     // clean previous campaign
     if (this.root) this.scene.remove(this.root);
     this.root = new THREE.Group(); this.scene.add(this.root);
-    this.parties.clear(); this.labels.forEach(l => l.remove()); this.labels.clear(); this.towns = [];
+    this.parties.clear(); this.labels.forEach(l => l.remove()); this.labels.clear();
+    for (const T of this.towns) if (T && T.el) T.el.remove(); // town labels from the last world
+    if (this.siteLabel) { this.siteLabel.remove(); this.siteLabel = null; }
+    this.towns = [];
     const step = 6, nx = Math.round(WORLD_W / step) + 1, ny = Math.round(WORLD_H / step) + 1;
     const h = new Float32Array(nx * ny);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = this.hRaw(i * step, j * step);

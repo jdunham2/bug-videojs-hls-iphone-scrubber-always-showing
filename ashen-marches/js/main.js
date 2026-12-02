@@ -31,8 +31,10 @@ const Game = {
     this.pendingDiff = diff || 'standard'; this.pendingGuided = !!guided;
     // the world is generated from a seed, so a scenario code rebuilds the same world for a friend
     const seed = sc ? sc.seed : (Math.random() * 2147483647) >>> 0;
+    this.pendingLayout = sc ? sc.layout : (opts.layout || 'classic');
     Sim.seeded(seed, () => newGame(name));
-    G.scenario = scenarioCode(seed, this.pendingDiff);
+    this.pendingLayout = null;
+    G.scenario = scenarioCode(seed, this.pendingDiff, G.layout);
     if (opts.ngplus) { applyNewGamePlus(storedLegend()); clearStoredLegend(); }
     FACTIONS.player.name = G.company; Banner.apply();
     this.buildWorld();
@@ -157,13 +159,13 @@ const Game = {
 /* A light first-days tutorial: one nudge per milestone. */
 const Tutorial = {
   steps: [
-    'Welcome, captain. Click Valcrest Keep (the castle north of you) to enter it and read the notice board.',
+    'Welcome, captain. Click {first} (the castle north of you) to enter it and read the notice board.',
     'Accept a contract on the notice board. Brigand raiders near the Keep are an easy first fight.',
     'Ride out: open the Contracts tab and press "Ride to target", or click the target on the map. Gold rings mark contract targets.',
     'Before the fight starts you can rearrange your soldiers in the green zone. Use high ground and gang up on enemies to flank them.',
     'Return to the town that posted the contract to collect your pay. Spend it on food, recruits and gear. Q and E rotate the map.',
   ],
-  step() { if (G.tut == null || G.tut >= this.steps.length) return; UI.toast(this.steps[G.tut], 'company'); },
+  step() { if (G.tut == null || G.tut >= this.steps.length) return; UI.toast(this.steps[G.tut].replace('{first}', (G.towns[0] && G.towns[0].name) || 'Valcrest Keep'), 'company'); },
   on(ev) {
     if (!G || G.tut == null || G.tut >= this.steps.length) return;
     const want = ['town', 'accept', 'ride', 'battle', 'paid'][G.tut];
@@ -350,6 +352,8 @@ function frame(now) {
   const inBattle = !e$('battle').hidden;
   if (G && G.over && !G.overShown && !UI.isOpen() && !inBattle) UI.gameOver();
   if (G && G.alert && !UI.isOpen() && !inBattle && !G.over) { const a = G.alert; G.alert = null; G.running = false; UI.showAlert(a); }
+  if (G && typeof Cine !== 'undefined' && !inBattle) Cine.tick(now);
+  if (G && Music.on && now - (frame.mf || 0) > 1000) { frame.mf = now; Music.faction = typeof musicFaction === 'function' ? musicFaction() : null; }
   if (G && Music.on) Music.setMode(inBattle ? 'battle' : UI.isOpen() && UI.top() && UI.top().cls === 'town' ? 'town' : 'travel');
   if (G && G.running && !G.over && !UI.isOpen() && !inBattle) {
     _acc += dt * Game.speed;
