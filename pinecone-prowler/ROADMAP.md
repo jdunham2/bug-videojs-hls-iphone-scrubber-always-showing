@@ -1185,5 +1185,33 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - All 5 island activities.
   - The parking-lot countdown, paving (34 buildings removed), the rebuild after beating Grube, and migration.
 
-## Possible next prompt (Slice 57, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 57: Moss's haunted carnival & ghost hunt**. 1) A travelling night carnival in the meadow with a Ferris wheel, bumper cars and a hall of mirrors. 2) Carnival games with tickets and a prize booth (plushies, hats, decorations). 3) A ghost-hunting kit (EMF meter, night-vision camera) to track friendly ghosts around the valley at night. 4) A spooky storyline about the carnival's mysterious ringmaster. 5) Online friends can ride the Ferris wheel and bumper cars together and team up on ghost hunts. Keep everything working, save format v57 with migration, and test in a headless browser.
+## Done — Slice 57: Moss's haunted carnival & ghost hunt
+- **🎪 The Marrowby Carnival**, a travelling night carnival in the far-east meadow. It opens from **6 pm to 2 am**; by day the rides stand dark and the gate is closed.
+  - Lit by strings of bulbs, a glowing marquee and a striped big top.
+  - **🎡 Ferris wheel**: an animated ride with a view over the valley.
+  - **🚗 Bumper cars**: a 40-second arena game. Bump the AI cars for points.
+  - **🪞 Hall of mirrors**: a maze where shimmering mirrors look like corridors. Walk into one and you bonk your own reflection and stagger back.
+- **🎟 Tickets & games:** buy tickets at the gate (1 / 10 / 30), or win them.
+  - 🎯 **Ring toss**: aim, then pick your power.
+  - 🦇 **Bop-a-bat**: whack the bats as they pop up.
+  - 🦆 **Cork-gun ducks**: shoot the ducks as they glide past.
+- **🧸 Prize booth** (spend tickets):
+  - Plushies (bat, ghost, moose, giant Moss) that sit on the cabin lawn.
+  - Hats Moss can wear (bat-ear headband, witch hat, propeller cap, pumpkin hat).
+  - Cabin decorations (spooky lanterns, a glowing jack-o'-lantern, a ghost wind chime).
+- **👻 Ghost-hunting kit** from Vesper's tent:
+  - An **EMF meter** that rises as you get near a ghost.
+  - A **night-vision camera** (press **N** or tap 👁 NV).
+  - **8 friendly ghost performers** from the 1923 troupe drift around the valley at night (lake dock, the snowy north, the far east…). They can only be seen through night vision, and each one you photograph tells part of the story.
+- **📖 The ringmaster's story** (7 chapters):
+  - Meet the mysterious ringmaster **Marrowby**, escape the mirrors, collect the kit, win at all three games and photograph all 8 ghosts.
+  - Finish with a **midnight Ferris wheel ride** (11 pm–1 am) that brings the troupe home. It earns a 🎫 golden ticket, Marrowby's 🎩 top hat and 2,000 coins.
+- **Online:**
+  - **Ride the Ferris wheel together**: friends nearby get a 6-second window to board the same ride.
+  - **Bumper cars together**: friends' cars show up in your arena, synced live.
+  - **Team ghost hunts**: snapping a ghost while a friend nearby also has night vision on earns a team bonus.
+- 7 new badges, a "🎪 Carnival" map button, Gazette headlines, and save format **v57** (`S.car57`) with migration.
+- Headless test `s63` covers: the closed gate by day, buying tickets, the ringmaster, the mirror maze (solved by BFS), the kit and night vision, a team ghost snap, all three games played by bots, the full story through the midnight finale, prizes on the cabin lawn and on Moss, bumper cars, online Ferris and bumper joins, and the v56→v57 migration.
+
+## Possible next prompt (Slice 58, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 58: Moss's summer water park**. 1) A water park by the lake with waterslides, a wave pool and a lazy river, open in summer. 2) Slide races, a cannonball splash contest and a lifeguard job with swimmers to rescue. 3) A slide designer where Moss builds and tests their own slide, and ticket sales grow the park. 4) A small storyline about a rival park and a leaking dam that has to be fixed before the big opening day. 5) Online friends can race down the slides together and float the lazy river in a tube chain. Keep everything working, save format v58 with migration, and test in a headless browser.
