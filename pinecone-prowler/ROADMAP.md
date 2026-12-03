@@ -1150,5 +1150,40 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - Adopting and training a team, and racing the cup.
   - An online team rescue completed by a friend, joining a friend's sled race, the map button and migration.
 
-## Possible next prompt (Slice 56, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 56: Moss's cooking show & food truck**. 1) A TV cooking show filmed in Pinewick where Moss competes against celebrity chefs in timed cook-offs. 2) A food truck you buy, paint and drive to busy spots, serving queues of hungry customers (orders, timing, tips). 3) A recipe lab for inventing new dishes from valley ingredients. 4) A critics' guide that rates your truck and unlocks new menus and truck upgrades. 5) Online friends can work the truck with you (one cooks, one serves) or compete in cook-offs. Keep everything working, save format v56 with migration, and test in a headless browser.
+## Done — Slice 56: Moss's cooking show & food truck (+ island fun, Grube's parking lot)
+- **📺 Pinewick Kitchen TV**, a studio with an ON AIR light, a satellite dish and a giant chef's hat, east of the band garage. **Producer Penny** runs it.
+- **🎬 The cooking show** (one episode a day) against celebrity chefs (Chef Gustave Glacé, Nonna Rosetta, Chef Kenji Blaze, Chef Amara, Chef Pierre Pinecone), with a daily secret ingredient. Three timed rounds:
+  - 🔪 **Chop**: cut on the dotted lines.
+  - 🔥 **Sizzle**: keep the pan's heat in the green zone.
+  - 🍽 **Plate**: memorise and repeat the judge's garnish order.
+  - 5 wins earn the **🥇 Golden Spatula**.
+- **🧪 Recipe lab:** combine 2–3 of 10 valley ingredients to discover 13 hidden recipes. Wrong combos make "a brown mush".
+  - The pantry sells basics; 🥥 coconuts and 🍍 pineapples ship from the island tiki hut.
+- **🚚 Food truck** (6,000): a drivable truck with a striped awning.
+  - Pick a menu from classics plus your recipes.
+  - Park at one of 5 busy spots (Pinewick square, Festival Green, the anniversary meadow, the school field with a sports-day boost, the Big City park) and open the hatch.
+  - A 60-second serving game: tap each order onto the tray and serve before patience runs out. Faster service earns bigger tips.
+  - 🕵️ Food critics rate you in the **critics' guide**: 2★ gives a 5th menu slot, 3★ a bigger grill, 4★ a 6th slot and a neon sign (+20% tips), 5★ premium prices.
+- **Online:**
+  - Friends near your truck can **help with the same shift** (same customers, synced), and both get a team tip bonus.
+  - Friends can **join your cook-off**; results show both scores.
+- **🏝 More on the islands:**
+  - **Sunfall Isle:**
+    - 🍹 **Tiki Hut** with 4 new tropical foods, plus pantry shipping.
+    - 🦀 **Crab derby**: bet on one of 4 crabs at different odds, 5 races a day.
+    - 🏰 **Sandcastle contest**: a daily build judged on variety, symmetry, flags on towers and a moat, before the tide.
+  - **Turtle Isle:** 🐢 a night-time **turtle hatchery**. Shoo gulls and crabs so the hatchlings reach the sea.
+  - **Parrot Peak:** 🤸 **cliff diving**. Jump at full power, flip, straighten for a clean entry. 3 dives.
+- **🅿️ Save the city in time, or else:**
+  - Once Grube's saga starts, a countdown appears ("🚧 Grube paves Big City in N days", 35 days).
+  - Miss it and Big City becomes the **world's biggest parking lot**: every building and park is paved over, with rows of parked cars, GRUBE PARKING signs at $99/hour, a pay booth and painted arrows. Only Grube's tower, the stations and Grube Corp's door remain usable, and the truck's city spot has no customers.
+  - **Beat Grube afterwards and the council tears the lot up: Big City is rebuilt** ("City saver" badge).
+- 7 new badges, a "🍳 Cooking & islands" map button, Gazette headlines, and save format **v56** (`S.cook56`, `S.isl56`, `S.park56`) with migration.
+- Headless test `s62` covers:
+  - Producer Penny's intro, discovering 4 recipes, and a full episode played by bots (100 vs 71).
+  - Buying, driving and parking the truck, a full serving shift, a co-op shift with a critic visit (5★), and an online cook-off.
+  - All 5 island activities.
+  - The parking-lot countdown, paving (34 buildings removed), the rebuild after beating Grube, and migration.
+
+## Possible next prompt (Slice 57, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 57: Moss's haunted carnival & ghost hunt**. 1) A travelling night carnival in the meadow with a Ferris wheel, bumper cars and a hall of mirrors. 2) Carnival games with tickets and a prize booth (plushies, hats, decorations). 3) A ghost-hunting kit (EMF meter, night-vision camera) to track friendly ghosts around the valley at night. 4) A spooky storyline about the carnival's mysterious ringmaster. 5) Online friends can ride the Ferris wheel and bumper cars together and team up on ghost hunts. Keep everything working, save format v57 with migration, and test in a headless browser.
