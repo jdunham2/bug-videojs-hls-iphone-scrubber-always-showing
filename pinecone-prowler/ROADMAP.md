@@ -1115,5 +1115,40 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - Riding the tour bus, and buying and driving the new cars.
   - Hosting and joining online jams, the graphics settings toggle, seasonal particle checks and migration.
 
-## Possible next prompt (Slice 55, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 55: Moss's mountain rescue & dog-sled race**. 1) A mountain rescue station where Moss trains as a search-and-rescue volunteer: find lost hikers with clues, snowshoes and a rescue dog. 2) Weather events (fog, blizzards, rockslides) that open up rescue missions. 3) A dog-sled team you raise and train, racing a snowy course with checkpoints. 4) A shop with new outdoor gear and a bigger, upgradeable cabin. 5) Online friends can team up on rescues or race their sled teams together. Keep everything working, save format v55 with migration, and test in a headless browser.
+## Done — Slice 55: Moss's mountain rescue & dog-sled team
+- **⛑ Pine Ridge Mountain Rescue** on open ground at the east foot of the ski mountain: a station with a red cross, a flashing beacon, a helipad, **Chief Marta** and **Pepper** the search dog.
+- **🎓 Volunteer training:** three drills to get certified:
+  - 🐕 **Scent drill**: Pepper's tail wags faster the closer you tap to her hidden ball.
+  - 🩹 **First aid**: put the steps in the right order.
+  - 🧗 **Rope rescue**: lower the basket to the ledge and lock it.
+- **🆘 Missions** (one a day): a named hiker is lost somewhere on Pine Ridge.
+  - Pepper follows you, and a 🐾 scent arrow points roughly the right way. It's noisier in fog and sharper with a GPS beacon.
+  - Find 3 clues (a dropped glove, footprints, a wrapper…), then the hiker. Do first aid, and a rescue helicopter flies in.
+  - Pay is based on the weather, the first-aid score and the clues found.
+- **🌦 Weather events** roll daily and are shown in the station and the Gazette:
+  - 🌫 **Fog**: a heavy white haze on the mountain.
+  - 🌨 **Blizzard**: whiteout, snow streaks, a warmth meter and slow deep snow. Snowshoes, a parka and an auto-sipping thermos help; freeze and Marta drags you back.
+  - 🪨 **Rockslide**: dig the trapped hiker out of the rubble (a rope halves the work).
+- **🛒 Summit Supply:** snowshoes, an insulated parka, a headlamp (a bright beam at night), a GPS beacon, a climbing rope, racing sled runners, a padded harness, cocoa thermoses and dog treats.
+- **🏡 Bigger, upgradeable cabin**, 4 levels, all visible around the cabin:
+  - A wraparound porch with a rocking chair (rest).
+  - A glass sunroom that grows a free daily snack.
+  - An upstairs loft storey (the sunroom gives two).
+  - A steaming hot-tub deck (stamina and warmth).
+- **🐺 Your own sled team** at a kennel by the station:
+  - Adopt up to 4 pups (Maple, Sitka, Koda, Nova…) and train each one daily with sprints for speed or long runs for stamina.
+  - Race the **Pine Ridge Mushers Cup**, a side-scrolling 3-lane sled race against Musher Kit, Yuki and Olaf.
+  - Dodge rocks and trees, hit the flagged checkpoint lanes, and use "Mush!" stamina.
+- **Online:**
+  - Friends doing a rescue appear on your station board. Join to share the same hiker and clues; whoever finds them first, both get the credit.
+  - Friends near the kennel can join your sled race, synced to the same countdown, as live lanes.
+- 7 new badges, a "⛑ Rescue" map button (a rough guide to the hiker after 2 clues), and save format **v55** (`S.res55`) with migration.
+- Headless test `s61` covers:
+  - All three training drills and certification.
+  - Rescues in clear weather, fog and a rockslide (rubble dug out), plus the blizzard warmth drain and the snowshoe speed (80 → 122 measured).
+  - The gear shop, all 4 cabin upgrades and their perks, and the headlamp at night.
+  - Adopting and training a team, and racing the cup.
+  - An online team rescue completed by a friend, joining a friend's sled race, the map button and migration.
+
+## Possible next prompt (Slice 56, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 56: Moss's cooking show & food truck**. 1) A TV cooking show filmed in Pinewick where Moss competes against celebrity chefs in timed cook-offs. 2) A food truck you buy, paint and drive to busy spots, serving queues of hungry customers (orders, timing, tips). 3) A recipe lab for inventing new dishes from valley ingredients. 4) A critics' guide that rates your truck and unlocks new menus and truck upgrades. 5) Online friends can work the truck with you (one cooks, one serves) or compete in cook-offs. Keep everything working, save format v56 with migration, and test in a headless browser.
