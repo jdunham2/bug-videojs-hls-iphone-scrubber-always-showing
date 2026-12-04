@@ -176,6 +176,15 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
     - Starting a second game in one session left the previous world's 3D town labels on the map.
   - **Save format:** now 12.
 
+## Online duels
+- **What it is:** two captains who have the published game open at the same time can fight each other. The Duel button (top bar) opens a lobby of everyone online, with their company's size and strength. Challenge one, and they get an invitation to accept or decline.
+- **The battle:** both companies fight a live tactical battle on a random field. Each captain commands their own soldiers when their turn comes in the initiative order, with the usual moves, abilities, Wait and Hold, and the advisor. Retreat yields the duel. Each side sees its own company on the left.
+- **Friendly:** nobody dies, wounds heal afterwards, and the result goes in the company log and, where the page has shared storage, on a board of recent duels in the lobby.
+- **How it works** (`js/online.js`): the challenger's game hosts and runs the real battle engine, with the opponent's company as the enemy side. On an opponent's turn it waits for their orders instead of the AI. The opponent's game shows a mirror and sends only orders, and the host streams the complete state after every change. Messages can be lost, so snapshots are absolute, the host repeats them on a heartbeat, orders carry sequence numbers, and a player who leaves forfeits after a minute.
+- **Where it works:** it uses the claude.ai page's live room (and its shared database for the board), so duels work on the published artifact for people it is shared with. Elsewhere the Duel button stays hidden.
+- **Testing:** `index.html?mockroom=<name>` joins tabs of one browser through a local loopback room. tests.html plays a whole duel between two copies of the game this way.
+- **Fixes found on the way:** walking and attack animations waited on animation frames, which stop in a hidden tab, so a host who switched tabs would have frozen the duel. They now finish when the tab is hidden.
+
 ## Code map (`js/`)
 | File | Role |
 |---|---|
@@ -224,6 +233,7 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 | `battle-ai.js` | Enemy formations, regrouping, enemy siege engines, the advisor |
 | `layouts.js` | The four lands: terrain, town sets and trade routes |
 | `cinema.js` | Cinematic camera, ageing portraits, faction music layer |
+| `online.js` | Online duels: lobby, challenges, host-run battles mirrored to the opponent, recent duels |
 | `../tools/balance-report.js` | Balance report from 50 seeded bot games |
 | `../tools/validate-mod.js` | Mod validator command line |
 | `../tools/node-files.txt` | Script list for headless Node runs |

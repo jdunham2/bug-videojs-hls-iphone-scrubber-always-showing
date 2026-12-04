@@ -16,6 +16,9 @@ const BattleHooks = {}; // optional listeners: onHit(att, def, dmg, head), onMis
 const hook = (name, ...a) => { if (BattleHooks[name]) try { BattleHooks[name](...a); } catch (e) { console.error(e); } };
 
 const Battle = { B: null };
+/* Animation frames that keep going in a hidden tab (where requestAnimationFrame stops): a duel host
+   who switches tabs must not freeze the battle. Tweens read the clock, so a late step just finishes. */
+const animStep = f => (typeof document !== 'undefined' && document.hidden) ? setTimeout(f, 16) : requestAnimationFrame(f);
 const bsleep = ms => U.sleep(ms * (typeof speedScale !== 'undefined' ? speedScale() : 1));
 
 /* ---------- Map ---------- */
@@ -289,7 +292,7 @@ Battle.start = function (opts) {
     socialBattleBonus(B);
     if (G.relic) for (const u of B.units) u.resolve += 5;
     // enemies
-    const foes = enemyUnitsFor(p);
+    const foes = opts.foeUnits || enemyUnitsFor(p); // a duel brings the other captain's company
     const assault = p.kind === 'garrison' && (p.stage || 1) === 1;
     const fx = defend ? 1 : assault ? w - 2 : siegeTown ? w - 6 : w - 2;
     const fy = spread(foes.length, h);
@@ -322,16 +325,15 @@ Battle.start = function (opts) {
       ram.hp = ram.mhp; ram.doll = { kind: 'ram' }; ram.x = 2; ram.y = Math.floor(h / 2); place(ram);
       useSiegeEngines(B);
     }
-    addHelpers(B, p, h);
+    if (!opts.duel) addHelpers(B, p, h);
     applyFormation(B);
-    if (typeof enemyFormation === 'function') enemyFormation(B, p);
+    if (typeof enemyFormation === 'function' && !opts.duel) enemyFormation(B, p);
     if (defend && typeof enemyEngines === 'function') enemyEngines(B, p);
     B.tiles0 = B.tiles.map(r => r.map(t => ({ t: t.t, v: t.v, lv: t.lv || 0, stairs: !!t.stairs }))); B.replay = [];
-    setupAmbush(B, p, opts, !!(defend || siegeTown));
-    setupReinforcements(B, p, squad);
+    if (!opts.duel) { setupAmbush(B, p, opts, !!(defend || siegeTown)); setupReinforcements(B, p, squad); }
     for (const u of B.units) { u.px = u.x; u.py = u.y; if (u.team !== 'A' && !u.noncombat) B.initial[u.team]++; u.mor = U.clamp(Math.round(50 + u.resolve / 2), 40, 100); u.mor0 = u.mor; }
     if (defend) B.obj = { type: 'walls', text: `Hold the walls of ${siegeTown.name}. Attackers must raise ladders or break a gate; you fight from above.` };
-    else setupObjective(B, p, assault);
+    else if (!opts.duel) setupObjective(B, p, assault);
     BattleUI.open();
     blog(`${G.company} engages ${partyLabel(p)} on ${TERRAIN_NAMES[terrain].toLowerCase()}.`);
     if (B.siege) blog(`The ${B.allyName} waits behind the walls to sally out.`);
@@ -580,9 +582,9 @@ function tweenTo(u, x, y) {
     const f = () => {
       const t = Math.min(1, (performance.now() - t0) / dur);
       u.px = sx + (x - sx) * t; u.py = sy + (y - sy) * t;
-      if (t < 1) requestAnimationFrame(f); else { u.walking = false; res(); }
+      if (t < 1) animStep(f); else { u.walking = false; res(); }
     };
-    requestAnimationFrame(f);
+    animStep(f);
   });
 }
 
@@ -699,9 +701,9 @@ function lunge(att, def) {
     const f = () => {
       const t = Math.min(1, (performance.now() - t0) / dur), k = Math.sin(t * Math.PI);
       att.px = bx + dx * k; att.py = by + dy * k;
-      if (t < 1) requestAnimationFrame(f); else { att.px = att.x; att.py = att.y; res(); }
+      if (t < 1) animStep(f); else { att.px = att.x; att.py = att.y; res(); }
     };
-    requestAnimationFrame(f);
+    animStep(f);
   });
 }
 function projectile(att, def) {
@@ -792,6 +794,12 @@ async function nextTurn() {
     B.qi++; nextTurn(); return;
   }
   lastStandCheck(u);
+  // a duel: the other captain gives this soldier's orders over the network
+  if (B.duel && B.host && u.team === 'E' && !u.noncombat && !u.fleeing) {
+    B.phase = 'R'; B.busy = false; B.sel = u; B.abil = null; B.reach = reachable(u);
+    BattleUI.refresh(); if (typeof Online !== 'undefined') Online.remoteTurn(u);
+    return;
+  }
   if (u.team === 'P' && !B.auto) {
     B.phase = 'P'; B.busy = false; B.sel = u; B.abil = null; B.reach = reachable(u);
     BattleUI.refresh(); hook('onTurn', u);
@@ -808,16 +816,16 @@ async function nextTurn() {
   nextTurn();
 }
 /* Wait: step to the back of this round's queue (once per round, before moving). */
-function waitUnit() {
+function waitUnit(remote) {
   const B = Battle.B, u = B.active;
-  if (!u || B.busy || B.phase !== 'P' || B.over) return;
+  if (!u || B.busy || B.phase !== (remote ? 'R' : 'P') || B.over) return;
   if (u.waited || u.moved || u.acted) { BattleUI.flashTip(u.waited ? 'Already waited this round' : 'Only before moving or acting'); return; }
   u.waited = true;
   B.queue.splice(B.qi, 1); B.queue.push(u);
   floater(u, 'Waits', '#cfd6dd');
   nextTurn();
 }
-const selectNext = waitUnit;
+const selectNext = (...a) => waitUnit(...a);
 function selectUnit(u) { const B = Battle.B; if (B.phase === 'D' && u && u.team === 'P') { B.sel = u; BattleUI.refresh(); } }
 function finishUnit(u) {
   Battle.B.undo = null;
@@ -845,15 +853,16 @@ function deployClick(tx, ty) {
   }
 }
 
-async function playerClick(tx, ty) {
+/* `remote` is a duel opponent's order, carried out for the soldier whose turn it is (team E). */
+async function playerClick(tx, ty, remote) {
   const B = Battle.B;
   if (B.over || B.busy) return;
-  if (B.phase === 'D') { deployClick(tx, ty); return; }
-  if (B.phase !== 'P') return;
+  if (B.phase === 'D') { if (!remote) deployClick(tx, ty); return; }
+  if (B.phase !== (remote ? 'R' : 'P')) return;
   const clicked = unitAt(tx, ty);
   const u = B.active;
-  if (!u || u.team !== 'P') return;
-  if (clicked && clicked.team === 'P' && clicked !== u) { BattleUI.flashTip(`${clicked.name} acts later (initiative)`); return; }
+  if (!u || u.team !== (remote ? 'E' : 'P')) return;
+  if (clicked && clicked.team === u.team && clicked !== u) { BattleUI.flashTip(`${clicked.name} acts later (initiative)`); return; }
   const primary = u.abil.find(a => ABILITIES[a].target === 'enemy' && !ABILITIES[a].needStill) || u.abil[0];
   const abil = B.abil && ABILITIES[B.abil].target === 'enemy' ? B.abil : primary;
   const ct = tileAt(tx, ty);
@@ -910,9 +919,9 @@ async function playerClick(tx, ty) {
   }
 }
 
-async function playerAbility(abil) {
+async function playerAbility(abil, remote) {
   const B = Battle.B, u = B.active;
-  if (!u || u.team !== 'P' || B.busy || B.phase !== 'P' || B.over) return;
+  if (!u || u.team !== (remote ? 'E' : 'P') || B.busy || B.phase !== (remote ? 'R' : 'P') || B.over) return;
   if (!canAfford(u, abil)) { BattleUI.flashTip('Too exhausted'); return; }
   if (ABILITIES[abil].target === 'self') {
     if (abil === 'sweep' && !adjFoes(u).length) { BattleUI.flashTip('No enemies adjacent'); return; }
@@ -927,10 +936,10 @@ async function playerAbility(abil) {
 }
 
 /* End turn ends the active soldier's turn (Hold). */
-function endPlayerTurn() {
+function endPlayerTurn(remote) {
   const B = Battle.B;
-  if (B.phase === 'D') { beginBattle(); return; }
-  if (B.busy || B.over || B.phase !== 'P' || !B.active) return;
+  if (B.phase === 'D') { if (!remote) beginBattle(); return; }
+  if (B.busy || B.over || B.phase !== (remote ? 'R' : 'P') || !B.active) return;
   finishUnit(B.active);
 }
 function toggleAuto() {
@@ -1098,6 +1107,7 @@ function endBattle(victory, retreated) {
   const B = Battle.B;
   if (B.over) return;
   B.over = true; B.busy = false;
+  if (B.duel && B.host && typeof Online !== 'undefined') Online.hostEnded(victory, B.round); // the other captain hears at once
   const p = B.party;
   for (const u of B.units) if (u.leader && !u.gone && !victory) B.rivals.push({ id: u.rivalId, fate: 'won' });
   const res = {

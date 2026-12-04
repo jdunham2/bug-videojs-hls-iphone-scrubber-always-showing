@@ -870,6 +870,60 @@ async function phase10Tests(g) {
 
 
 /* ---------- Phase 11 ---------- */
+/* Two copies of the game in two frames, joined by the loopback room, fight a whole duel. */
+async function onlineTests(g) {
+  await test(g, 'Online duel: two captains meet, one challenges, and the battle plays out live', async () => {
+    const room = 't' + Date.now() % 1e6, frames = [];
+    window.__diffs = 0;
+    for (const name of ['Host', 'Guest']) {
+      const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:-1300px;top:0;width:1100px;height:700px'; document.body.append(f);
+      await new Promise(r => { f.onload = r; f.src = 'index.html?mockroom=' + room; });
+      const win = f.contentWindow, P = new Proxy(win, { get(t, k) { if (typeof k !== 'string' || k in t) return t[k]; try { return t.eval(k); } catch (e) { return undefined; } } });
+      win.__errs = []; win.addEventListener('error', e => win.__errs.push(e.message)); win.addEventListener('unhandledrejection', e => win.__errs.push(String(e.reason && e.reason.message || e.reason)));
+      await new Promise(r => setTimeout(r, 900));
+      P.Prefs.three = false; P.Prefs.music = false; P.Prefs.sound = false; P.Prefs.battleSpeed = 'fast'; P.Settings.apply();
+      P.UI.closeAll(); P.Game.begin(name + ' Company', 3, 'standard', false); P.UI.closeAll(); P.G.guided = false; P.Online.setPresence();
+      frames.push({ f, P });
+    }
+    const [H, Gu] = frames.map(x => x.P);
+    const until = async (fn, ms, what) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out waiting for ' + what); await new Promise(r => setTimeout(r, 120)); } };
+    try {
+      await until(() => H.Online.ready && H.Online.peers.some(p => !p.isMe && p.presence && p.presence.v === 12), 10000, 'the other captain in the lobby');
+      assert(!H.document.getElementById('btnOnline').hidden, 'no Duel button');
+      H.Online.open(); assert(H.document.querySelector('#olList .item button'), 'the lobby lists no one to challenge');
+      H.Online.challenge(H.Online.peers.find(p => !p.isMe && p.presence.v === 12).peer); H.UI.closeAll();
+      await until(() => !!Gu.Online.invite, 8000, 'the challenge'); assert(!Gu.document.getElementById('duelInvite').hidden, 'no invitation shown');
+      await Gu.Online.accept();
+      await until(() => H.Battle.B && H.Battle.B.duel && H.Battle.B.phase === 'D', 15000, 'the host battle');
+      await until(() => Gu.Battle.B && Gu.Battle.B.remote, 15000, 'the guest mirror');
+      const hw = H.Battle.B.w, n = H.Battle.B.units.length;
+      assert(Gu.Battle.B.units.length === n, `the mirror has ${Gu.Battle.B.units.length} soldiers, the host ${n}`);
+      H.endPlayerTurn(); H.toggleAuto();
+      let acts = 0, synced = 0; const t0 = Date.now();
+      while (!(H.Online.lastResult && Gu.Online.lastResult)) {
+        if (Date.now() - t0 > 240000) throw new Error('the duel never ended');
+        const B = Gu.Battle.B;
+        if (B && B.remote && B.phase === 'P' && !B.busy && B.active) {
+          const u = B.active, a = Gu.adviseUnit(u); acts++;
+          if (a && a.x != null && !u.moved && (a.x !== u.x || a.y !== u.y)) Gu.playerClick(a.x, a.y);
+          else if (a && a.target && !a.target.gone && Gu.canTarget(u, a.target, a.abil || u.abil[0])) Gu.playerClick(a.target.x, a.target.y);
+          else Gu.endPlayerTurn();
+        }
+        const HB = H.Battle.B;
+        if (HB && HB.duel && !HB.busy && B && B.remote && H.Online.duel && Gu.Online.duel && H.Online.duel.n === Gu.Online.duel.lastSnap) { const hs = HB.units.map(x => [x.x, x.y, Math.round(x.hp)]).join(), gs = B.units.map(x => [hw - 1 - x.x, x.y, Math.round(x.hp)]).join(); if (hs === gs) synced++; else window.__diffs = (window.__diffs || 0) + 1; }
+        for (const W2 of [H, Gu]) { const res = W2.document.getElementById('btResult'), bc = W2.document.getElementById('btContinue'); if (res && !res.hidden && bc) bc.click(); }
+        await new Promise(r => setTimeout(r, 200));
+      }
+      // the host may already be a step ahead of its newest snapshot (it sends them about 110 ms apart), so a rare miss is expected
+      assert(synced >= 5 && (window.__diffs || 0) <= synced / 5, `the two screens disagreed ${window.__diffs || 0} times on the same snapshot (${synced} agreed)`);
+      assert(H.Online.lastResult.won !== Gu.Online.lastResult.won, 'both sides claim the same result');
+      assert(H.G.stats.duels === 1 && Gu.G.stats.duels === 1, 'the duel was not recorded');
+      assert(H.alive().length >= 4 && Gu.alive().length >= 4 && !H.G.over, 'someone died in a friendly duel');
+      const errs = frames.flatMap(x => x.f.contentWindow.__errs); assert(!errs.length, 'page errors: ' + errs.join('; '));
+      return `${H.Online.lastResult.won ? 'Host' : 'Guest'} Company won in ${H.Online.lastResult.rounds} rounds · the guest gave ${acts} orders · ${synced} checks on the same snapshot found both screens identical` + (window.__diffs ? ` (${window.__diffs} caught the host a step ahead)` : '') + ` · everyone healed afterwards`;
+    } finally { for (const x of frames) x.f.remove(); }
+  });
+}
 async function phase12Tests(g) {
   const w = W;
   w.UI.closeAll(); w.Game.begin('Twelfth Company', 3, 'standard', false); w.UI.closeAll();
@@ -1342,6 +1396,8 @@ async function runAll() {
   await phase11Tests(g11);
   const g12 = group('Economy, courts, battle AI, new lands, presentation, quality');
   await phase12Tests(g12);
+  const gon = group('Online duels');
+  await onlineTests(gon);
   const grob = group('Determinism, regression and save upgrades');
   await robustTests(grob);
   const gsoak = group('Soak test (600 days)');
@@ -1356,7 +1412,7 @@ async function runAll() {
   window.__done = { pass, fail };
 }
 $('run').onclick = runAll;
-window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else if (name === 'p10') await phase10Tests(g); else if (name === 'p11') await phase11Tests(g); else if (name === 'p12') await phase12Tests(g); else await robustTests(g); window.__done = { pass, fail }; };
+window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else if (name === 'p10') await phase10Tests(g); else if (name === 'p11') await phase11Tests(g); else if (name === 'p12') await phase12Tests(g); else if (name === 'online') await onlineTests(g); else await robustTests(g); window.__done = { pass, fail }; };
 if (location.search.includes('auto')) runAll();
 </script>
 </body>

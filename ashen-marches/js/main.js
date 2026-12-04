@@ -379,6 +379,8 @@ function start(hotData) {
   MapLayers.init();
   if (hotData && hotData.towns) { Game.load(hotData); }
   else UI.intro();
+  const ob = document.getElementById('btnOnline'); if (ob) ob.onclick = () => { if (G && document.getElementById('battle').hidden) Online.open(); };
+  if (typeof Online !== 'undefined') Online.init();
   requestAnimationFrame(frame);
 }
 
