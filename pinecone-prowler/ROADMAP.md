@@ -1254,5 +1254,33 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - The cannonball, lifeguard and wave pool games, a lazy-river lap with an online tube chain, and an online slide race.
   - The zipline, the coral garden through to the bloom, all 5 parrot lessons, all 3 lighthouse lenses, the passport, and the v57→v58 migration.
 
-## Possible next prompt (Slice 59, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 59: Moss's medieval castle fair**. 1) An old ruined castle on a hill that Moss restores room by room (towers, great hall, drawbridge, banners). 2) A medieval fair in the castle grounds with foam-lance jousting on horseback, archery and a catapult target game. 3) Dress-up armour, shields and banners to collect and wear. 4) A gentle storyline about a shy young dragon living in the castle cellar who needs Moss's help. 5) Online friends can joust each other and help restore the castle together. Keep everything working, save format v59 with migration, and test in a headless browser.
+## Done — Slice 59: Moss's medieval castle fair (+ boost for every vehicle)
+- **🚀 Boost in every vehicle:** hold **Shift** (or the **🚀 Boost** touch button, shown only while riding) in anything you can drive or ride for about **1.65× speed** (1.3× in the rocket).
+  - A fuel bar under the stealth pill drains in about 2½ seconds and refills by itself (faster when you're on foot). Run it dry and it locks until it's a quarter full again.
+  - Flames shoot from behind the vehicle, and online friends see your flames too.
+- **🏰 Thornbury Castle**, a crumbling castle on a green hill north of the Long Road, east of Splashwood. It has a moat, a gatehouse, curtain walls, two towers and a great hall. **Sir Percival Puddle**, its last (rather dented) knight, lives there.
+- **🔨 Restoring the castle room by room:** pay for materials at Percival's workbench, then set **12 stones** per room in a hammer timing game (hit the gold mark; 3 cracks or the timer ends a session, and progress is kept).
+  - Rooms: 🌉 drawbridge & gatehouse, 🧱 curtain walls, 🏰 west and east towers, 🍗 great hall, 🚩 banners & flags. Each one visibly changes the castle (battlements, roofs, lit windows at night, flags).
+- **🎪 The Midsummer Fair** in the castle grounds opens once the drawbridge is fixed (7 am to 9 pm), with bunting and wandering visitors.
+  - **🐴 Jousting:** tap to gallop, then strike when your foam lance lines up with the shield. Best of 3 passes against Sir Wobbles, Dame Thistle and Sir Grimsby the Grey (200/400/800 coins). Beating Grimsby wins the **👑 Tournament crown**.
+  - **🏹 Archery:** 5 arrows at a swaying crosshair with wind. Score 35+ for a daily prize.
+  - **🎯 Catapult:** lock the angle, then the power, and knock over 3 pumpkins in 5 shots for a daily prize.
+- **🛡 Gwen's armoury:** buy and wear helmets (knight, horned, jester; plus the crown) and shields (lion, oak, pinecone; plus the dragon shield). They're drawn on Moss. Buy banner colours (red, blue, green, purple, gold) to fly from the castle's towers and hall.
+- **📖 Story** (7 chapters):
+  - Meet Sir Percival and rebuild the drawbridge so the fair returns.
+  - Investigate the rumbling cellar and find **Ember**, a shy young dragon who loves cheese and is scared of knights.
+  - Restore both towers to give her a warm home.
+  - Become champion of the jousting tournament.
+  - Restore the great hall and banners for the **Midsummer Feast**, where Moss introduces Ember to the whole valley and her sneeze lights the bonfire (3,000 coins and the dragon shield).
+  - Afterwards Ember flies loops around the castle, perches by the gate and hands out a small daily gift.
+- **Online:**
+  - **Joust a friend:** challenge a friend near the lists. They get a few seconds to ride in, and each of you sees the other's scores.
+  - **Build together:** friends hammering at the castle at the same time make every stone count 1.5×.
+- 8 new badges (including **Nitro!** for 25 boosts), a "🏰 Thornbury Castle" map waypoint, Gazette headlines, night window lights, and save format **v59** (`S.cas59`, `S.bst59`) with migration.
+- Headless test `s65` covers:
+  - Boost on the bike, truck, sports car and scooter, plus the touch button, running dry and the lockout and refill. Walking with Shift does not boost.
+  - The whole story with the hammer, joust, archery and catapult bots, Ember's gift, and the armoury (helmet, shield, banner).
+  - An online joust (both joining and hosting), a co-op build with the team bonus, and the v58→v59 migration.
+
+## Possible next prompt (Slice 60, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 60: Moss's Pinecone Games (valley sports day)**. 1) A sports field and running track where the valley holds its own summer games, with a medal podium and a flame cauldron Moss gets to light. 2) Track and field events: sprint, hurdles, long jump, javelin and a silly sack race, each a simple timing or button-mashing mini-game. 3) Training with a gruff old coach to raise Moss's speed, jumping and throwing, plus medals and a trophy cabinet. 4) A friendly rivalry storyline with a show-off athlete from the next valley, ending in a final decathlon. 5) Online friends can race each other on the track and team up for a relay. Keep everything working, save format v60 with migration, and test in a headless browser.
