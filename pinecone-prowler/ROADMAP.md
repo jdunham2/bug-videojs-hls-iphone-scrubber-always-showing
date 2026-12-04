@@ -1213,5 +1213,46 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
 - 7 new badges, a "🎪 Carnival" map button, Gazette headlines, and save format **v57** (`S.car57`) with migration.
 - Headless test `s63` covers: the closed gate by day, buying tickets, the ringmaster, the mirror maze (solved by BFS), the kit and night vision, a team ghost snap, all three games played by bots, the full story through the midnight finale, prizes on the cabin lawn and on Moss, bumper cars, online Ferris and bumper joins, and the v56→v57 migration.
 
-## Possible next prompt (Slice 58, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 58: Moss's summer water park**. 1) A water park by the lake with waterslides, a wave pool and a lazy river, open in summer. 2) Slide races, a cannonball splash contest and a lifeguard job with swimmers to rescue. 3) A slide designer where Moss builds and tests their own slide, and ticket sales grow the park. 4) A small storyline about a rival park and a leaking dam that has to be fixed before the big opening day. 5) Online friends can race down the slides together and float the lazy river in a tube chain. Keep everything working, save format v58 with migration, and test in a headless browser.
+## Done — Slice 58: Moss's summer water park (+ more to do on the islands)
+- **🌊 Splashwood Water Park**, a big fenced park just north of the Long Road, east of the night carnival. **Marina**, a retired swim coach, owns it.
+  - Waterslide tower with three slides: **The Twister**, **The Plunge** and **The Rapids**.
+  - A wave pool, a diving pool with a tall platform, a splash pool, a **lazy river** loop with a palm island, sun loungers, palm trees and bunting.
+  - Open in **summer**, 8 am to 9 pm. Out of season the pools are covered (frozen in winter) unless you buy the **heated dome**.
+- **🌊 Riding slides:** a scrolling ride where you steer with ◀ ▶ to stay off the walls. Curves push you outward, and bubbles give a speed boost. Best times are saved per slide.
+- **🏁 Slide races** against AI sliders (Otto, Bertha, and in the story Rip Tide) with a live progress bar.
+- **💣 Cannonball contest:** lock your run-up power, then tuck just before you hit the water. Beat Big Bertha, Otto and Gary over 3 jumps (300 coins, once a day).
+- **🛟 Pool lifeguard:** tap swimmers waving for help, and whistle at kids running on the deck. Paid once a day.
+- **🏄 Wave pool bodyboarding:** ride each wave crest as it reaches you and chain combos. Refills stamina.
+- **🛟 Lazy river:** float a tube around the loop in the world itself. Each lap refills stamina. Press E to hop out.
+- **📐 Slide Workshop:** design your own slide from up to 12 pieces (drop, straight, left/right curve, helix, funnel, splash brake) and pick a colour.
+  - A live safety check: too fast for a curve or helix, too slow for a funnel, too fast overall, or stuck.
+  - A **thrill rating** out of 100, a test ride, then build it (500 + 100 per piece).
+  - Up to 3 custom slides appear on the tower in your colours and can be ridden and raced. Demolish them from the tower.
+- **📖 Story** (7 chapters):
+  - Test the three slides.
+  - The old dam above the park starts leaking: plug the cracks before the water spills over. Inside, a wrench from rival park **AquaMax** turns up.
+  - Build a showstopper slide (thrill 60+).
+  - Beat Brock Splashworth's champion **Rip Tide** in a race.
+  - **Cut the ribbon** on grand opening day (3,000 coins). Brock closes AquaMax and becomes Splashwood's lifeguard.
+- **💰 Growing the park:** after opening you're Marina's partner. Ticket sales pile up each summer day (all year with the dome) and you collect them from Marina.
+  - Sales grow with the number of slides, their thrill and upgrades: 🍦 snack shack, ⛱ cabanas, ⛲ kids' splash pad, 🛟 tube rental, 🫧 heated dome.
+  - The park earns a 1–5★ rating, and more visitors walk the deck and float the river as it grows.
+- **Online:**
+  - **Race down the slides together**: friends near the tower get a boarding window and appear as rafts in your race.
+  - **Tube chains** on the lazy river: friends floating near you are roped together, with a bonus each lap.
+- **🏝 More to do on the islands:**
+  - **🌋 Volcano zipline** (Sunfall Isle): zoom to the beach, swapping between feet up and feet down to grab fruit and dodge parrots.
+  - **🪸 Coral garden** (Turtle Isle): plant 6 coral fragments for Old Shelly. They grow over 3 days, and a daily **reef clean-up** (tap the starfish and litter) speeds them up. A full reef brings the fish back (1,500 coins).
+  - **🦜 Parrot school** (Parrot Peak): a 5-lesson memory game teaching Captain Squawk's parrots new phrases. Graduate and **Pico** the parrot rides on Moss's shoulder.
+  - **🗼 Relight the lighthouse** (Fog Rock): 3 mirror-beam puzzles in the lamp room. Afterwards the restored lighthouse sweeps its beam across the sea every night (2,000 coins in total).
+  - **🏝 Island passport**: 9 stamps for every island activity (old and new). Fill it for 2,500 coins.
+- 11 new badges, a "🌊 Water park & islands" map button (waypoints and the passport), Gazette headlines, and save format **v58** (`S.wp58`, `S.isl58`) with migration.
+- Headless test `s64` covers:
+  - The closed sign out of season, plus all three slides ridden by a steering bot.
+  - The dam game, an unsafe and a safe design with a test ride, building the slide, and beating Rip Tide.
+  - The grand opening, all upgrades and collecting ticket sales.
+  - The cannonball, lifeguard and wave pool games, a lazy-river lap with an online tube chain, and an online slide race.
+  - The zipline, the coral garden through to the bloom, all 5 parrot lessons, all 3 lighthouse lenses, the passport, and the v57→v58 migration.
+
+## Possible next prompt (Slice 59, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 59: Moss's medieval castle fair**. 1) An old ruined castle on a hill that Moss restores room by room (towers, great hall, drawbridge, banners). 2) A medieval fair in the castle grounds with foam-lance jousting on horseback, archery and a catapult target game. 3) Dress-up armour, shields and banners to collect and wear. 4) A gentle storyline about a shy young dragon living in the castle cellar who needs Moss's help. 5) Online friends can joust each other and help restore the castle together. Keep everything working, save format v59 with migration, and test in a headless browser.
