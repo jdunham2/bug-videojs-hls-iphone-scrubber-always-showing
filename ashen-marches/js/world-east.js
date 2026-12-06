@@ -113,11 +113,11 @@ const keepTown = () => G.towns.find(t => t.kind === 'keep' && t.owner === 'playe
 const keepHas = up => { const k = G && G.towns && keepTown(); return !!(k && k.keep && k.keep[up]); };
 const keepLevel = () => { const k = keepTown(); return k && k.keep ? Object.values(k.keep).filter(Boolean).length : 0; };
 const rosterCap = () => 12 + (keepHas('barracks') ? 4 : 0);
-const keepUpkeep = () => keepTown() ? 15 + keepLevel() * 10 : 0;
+const keepUpkeep = () => keepTown() ? Math.round((15 + keepLevel() * 10) * (typeof keepGrace === 'function' && keepGrace() ? 0.4 : 1)) : 0;
 function buyKeep() {
   if (!G.keepSite || G.keepSite.bought || G.crowns < KEEP_COST) return null;
   G.crowns -= KEEP_COST;
-  G.keepSite.bought = true;
+  G.keepSite.bought = true; G.keepSite.boughtDay = G.day;
   const t = { id: G.towns.length, name: 'Greywatch', kind: 'keep', owner: 'player', founder: 'player', x: G.keepSite.x, y: G.keepSite.y, prosperity: 50, stock: {}, garrison: 4, siege: null, raidedUntil: 0,
     board: [], shop: [], recruits: [], boardDay: 1e9, shopDay: 0, recruitDay: 0, loyalty: 100, keep: { walls: false, barracks: false, yard: false, smithy: false } };
   for (const g of GOOD_KEYS) t.stock[g] = 20;
@@ -234,7 +234,7 @@ function startPlague() {
 function plagueTown(t) {
   t.prosperity = Math.max(5, t.prosperity - 0.9);
   if (U.chance(0.2)) t.garrison = Math.max(1, t.garrison - 1);
-  for (const [a, b] of G.roads) {
+  for (const [a, b] of roadPairs()) {
     const o = a === t.id ? townById(b) : b === t.id ? townById(a) : null;
     if (o && !o.plague && o.kind !== 'keep' && U.chance(G.parties.some(p => p.kind === 'pit') ? 0.035 : 0.01)) { o.plague = true; addLog(`The plague has reached ${o.name}.`, 'world', true); }
   }

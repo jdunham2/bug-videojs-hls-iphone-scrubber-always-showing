@@ -22,6 +22,9 @@ const Bot = {
     const reserve = U.sum(alive(), x => x.wage) * 4; // always keep a month of wages
     // too poor to pay: let the most expensive mercenary go rather than lose them all
     if (G.crowns < reserve / 2 && alive().length > 3) { const m = alive().slice().sort((a, b) => b.wage - a.wage)[0]; removeMerc(m, `left ${G.company} when the money ran short`); S.dismissed = (S.dismissed || 0) + 1; }
+    // a war loan tides the company over a lean spell, and is paid back when money comes in
+    if (!G.loan && G.crowns < reserve / 2 && G.day > 40) { if (takeLoan(Math.min(loanLimit(), Math.max(200, reserve)))) S.loans = (S.loans || 0) + 1; }
+    if (G.loan && G.crowns > G.loan.owed + reserve * 1.5) repayLoan();
     const need = 14 * alive().length - G.food, fp = foodPrice(t);
     if (need > 0) { const n = Math.min(need, Math.floor(G.crowns * 0.8 / fp)); if (n > 0) { G.food += n; G.crowns -= n * fp; } }
     // trade: sell what fetches a good price here, then buy what is cheap

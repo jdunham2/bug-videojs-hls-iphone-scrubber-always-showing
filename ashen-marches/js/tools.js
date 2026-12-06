@@ -90,15 +90,24 @@ const Help = {
 const Mods = { loaded: [], errors: [], events: 0, troops: 0, quests: 0 };
 function validateMod(m) {
   const err = [];
-  if (!m || typeof m !== 'object') return ['not a JSON object'];
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return ['not a JSON object'];
   if (typeof m.name !== 'string' || !m.name) err.push('missing "name"');
+  // each section must be the right kind of thing before anything reads inside it
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  for (const k of ['troops', 'factionTroops']) if (m[k] != null && !isObj(m[k])) return err.concat(`"${k}" must be an object`);
+  for (const k of ['events', 'quests']) if (m[k] != null && !Array.isArray(m[k])) return err.concat(`"${k}" must be a list`);
+  for (const k of ['events', 'quests']) if ((m[k] || []).some(x => !isObj(x))) return err.concat(`every entry in "${k}" must be an object`);
+  if (Object.values(m.troops || {}).some(t => !isObj(t))) return err.concat('every troop must be an object');
   for (const [k, t] of Object.entries(m.troops || {})) {
     if (TROOPS[k]) err.push(`troop "${k}" already exists`);
     if (!t || !t.name || !t.hp || !t.melee || !Array.isArray(t.weapon) || !t.weapon.every(w => ITEMS[w])) err.push(`troop "${k}" needs name, hp, melee and known weapons`);
   }
-  for (const [f, list] of Object.entries(m.factionTroops || {})) if (!FACTIONS[f] || !Array.isArray(list)) err.push(`factionTroops: unknown faction "${f}"`);
-  for (const e of m.events || []) if (!e.id || !e.title || !e.text || !Array.isArray(e.choices) || !e.choices.length) err.push(`event "${e.id || '?'}" needs id, title, text and choices`);
-  for (const q of m.quests || []) if (!q.id || !q.title || !Array.isArray(q.stages) || !q.stages.every(s => s.type === 'arrive' || s.type === 'battle')) err.push(`quest "${q.id || '?'}" needs id, title and arrive/battle stages`);
+  for (const [f, list] of Object.entries(m.factionTroops || {})) {
+    if (!FACTIONS[f] || !Array.isArray(list)) { err.push(`factionTroops: unknown faction "${f}"`); continue; }
+    if (!list.every(e => Array.isArray(e) && typeof e[0] === 'string')) err.push(`factionTroops.${f}: entries look like ["troop_id", weight]`);
+  }
+  for (const e of m.events || []) if (!e.id || !e.title || !e.text || !Array.isArray(e.choices) || !e.choices.length || !e.choices.every(ch => ch && typeof ch === 'object')) err.push(`event "${e.id || '?'}" needs id, title, text and choices`);
+  for (const q of m.quests || []) if (!q.id || !q.title || !Array.isArray(q.stages) || !q.stages.every(s => s && (s.type === 'arrive' || s.type === 'battle'))) err.push(`quest "${q.id || '?'}" needs id, title and arrive/battle stages`);
   return err;
 }
 /* Effects a mod choice may carry: crowns, food, mood, renown, xp, rep {faction: n}. */

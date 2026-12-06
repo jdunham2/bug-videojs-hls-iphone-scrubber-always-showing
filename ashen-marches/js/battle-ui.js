@@ -20,6 +20,7 @@ const BattleUI = {
     document.getElementById('btUndo').onclick = () => undoMove();
     document.getElementById('btTorch').onclick = () => playerTorch();
     document.getElementById('btHelp').onclick = () => Help.open('battle');
+    document.getElementById('btDig').onclick = () => { const B = Battle.B; if (!B || B.phase !== 'D') return; B.forts = B.forts || { left: fortAllowance(B), placed: [] }; B.digMode = !B.digMode; this.refresh(); };
     document.getElementById('btAdvise').onclick = () => { if (typeof showAdvice === 'function') showAdvice(); };
     document.getElementById('btForm').onclick = () => { const n = saveFormation(); this.flashTip(`Formation saved for ${FORMATION_KINDS[battleKind(Battle.B)].toLowerCase()} (${n} soldiers)`); };
     document.getElementById('btAuto').onclick = () => toggleAuto();
@@ -83,19 +84,30 @@ const BattleUI = {
     const cv = document.getElementById('btCanvas'), ctx = cv.getContext('2d'), T = this.T;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, B.w * T, B.h * T);
-    for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) drawTile(ctx, B.tiles[y][x], x, y, T);
-    // elevation: lighter by level, dark edges where a cliff drops two levels
-    for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
-      const t = B.tiles[y][x], lv = t.lv || 0;
-      if (lv) { ctx.fillStyle = `rgba(255,240,190,${0.08 * lv})`; ctx.fillRect(x * T, y * T, T, T); }
-      if (lv >= 2) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = B.tiles[y + dy] && B.tiles[y + dy][x + dx]; if (n && (n.lv || 0) === 0 && !t.stairs && !n.stairs) { ctx.fillStyle = 'rgba(20,14,8,.7)'; ctx.fillRect(x * T + (dx === 1 ? T - 3 : 0), y * T + (dy === 1 ? T - 3 : 0), dx ? 3 : T, dy ? 3 : T); } }
-      if (t.stairs) { ctx.strokeStyle = 'rgba(60,40,20,.7)'; ctx.lineWidth = 1.5; for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(x * T + T * .25, y * T + k * T / 4); ctx.lineTo(x * T + T * .75, y * T + k * T / 4); ctx.stroke(); } }
-      if (t.fire) { const f = 0.35 + Math.sin(performance.now() / 120 + x) * 0.1; ctx.fillStyle = `rgba(255,110,30,${f})`; ctx.fillRect(x * T, y * T, T, T); ctx.fillStyle = '#ffcf6a'; ctx.beginPath(); ctx.moveTo(x * T + T * .5, y * T + T * .2); ctx.lineTo(x * T + T * .65, y * T + T * .7); ctx.lineTo(x * T + T * .35, y * T + T * .7); ctx.fill(); }
+    // the ground, its height and the grid change rarely: draw them once into a layer and reuse it
+    const sig = T + '|' + this.dpr + '|' + B.tiles.map(r => r.map(t => t.t + (t.fort || '') + (t.lv || 0) + (t.stairs ? 's' : '') + (t.ladder ? 'l' : '') + (t.hp || '') + (t.burnt ? 'b' : '')).join(',')).join(';');
+    if (!this.ground || this.groundSig !== sig || this.groundB !== B) {
+      const gc = this.ground || (this.ground = document.createElement('canvas'));
+      gc.width = Math.ceil(B.w * T * this.dpr); gc.height = Math.ceil(B.h * T * this.dpr);
+      const sc = gc.getContext('2d'); sc.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); sc.clearRect(0, 0, B.w * T, B.h * T);
+      for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) drawTile(sc, B.tiles[y][x], x, y, T);
+      // elevation: lighter by level, dark edges where a cliff drops two levels
+      for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
+        const t = B.tiles[y][x], lv = t.lv || 0;
+        if (lv) { sc.fillStyle = `rgba(255,240,190,${0.08 * lv})`; sc.fillRect(x * T, y * T, T, T); }
+        if (lv >= 2) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = B.tiles[y + dy] && B.tiles[y + dy][x + dx]; if (n && (n.lv || 0) === 0 && !t.stairs && !n.stairs) { sc.fillStyle = 'rgba(20,14,8,.7)'; sc.fillRect(x * T + (dx === 1 ? T - 3 : 0), y * T + (dy === 1 ? T - 3 : 0), dx ? 3 : T, dy ? 3 : T); } }
+        if (t.stairs) { sc.strokeStyle = 'rgba(60,40,20,.7)'; sc.lineWidth = 1.5; for (let k = 1; k < 4; k++) { sc.beginPath(); sc.moveTo(x * T + T * .25, y * T + k * T / 4); sc.lineTo(x * T + T * .75, y * T + k * T / 4); sc.stroke(); } }
+      }
+      // grid
+      sc.strokeStyle = 'rgba(0,0,0,.14)'; sc.lineWidth = 1;
+      for (let x = 0; x <= B.w; x++) { sc.beginPath(); sc.moveTo(x * T + .5, 0); sc.lineTo(x * T + .5, B.h * T); sc.stroke(); }
+      for (let y = 0; y <= B.h; y++) { sc.beginPath(); sc.moveTo(0, y * T + .5); sc.lineTo(B.w * T, y * T + .5); sc.stroke(); }
+      this.groundSig = sig; this.groundB = B;
     }
-    // grid
-    ctx.strokeStyle = 'rgba(0,0,0,.14)'; ctx.lineWidth = 1;
-    for (let x = 0; x <= B.w; x++) { ctx.beginPath(); ctx.moveTo(x * T + .5, 0); ctx.lineTo(x * T + .5, B.h * T); ctx.stroke(); }
-    for (let y = 0; y <= B.h; y++) { ctx.beginPath(); ctx.moveTo(0, y * T + .5); ctx.lineTo(B.w * T, y * T + .5); ctx.stroke(); }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.ground, 0, 0); ctx.restore();
+    for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) { const t = B.tiles[y][x];
+          if (t.fire) { const f = 0.35 + Math.sin(performance.now() / 120 + x) * 0.1; ctx.fillStyle = `rgba(255,110,30,${f})`; ctx.fillRect(x * T, y * T, T, T); ctx.fillStyle = '#ffcf6a'; ctx.beginPath(); ctx.moveTo(x * T + T * .5, y * T + T * .2); ctx.lineTo(x * T + T * .65, y * T + T * .7); ctx.lineTo(x * T + T * .35, y * T + T * .7); ctx.fill(); }
+    }
     // blood
     const now = performance.now();
     for (const f of B.fx) if (f.type === 'blood') { ctx.fillStyle = 'rgba(110,20,15,.45)'; ctx.beginPath(); ctx.ellipse((f.x + .5) * T, (f.y + .7) * T, T * .3, T * .12, 0, 0, Math.PI * 2); ctx.fill(); }
@@ -259,6 +271,7 @@ const BattleUI = {
     document.getElementById('btAuto').setAttribute('aria-pressed', !!B.auto);
     const deploy = B.phase === 'D';
     const myTurn = (B.phase === 'P' || deploy) && !B.busy && !B.over;
+    { const dig = document.getElementById('btDig'), allow = deploy && typeof fortAllowance === 'function' && (B.forts ? B.forts.placed.length + B.forts.left : fortAllowance(B)) > 0; dig.hidden = !allow; if (allow) { const left = B.forts ? B.forts.left : fortAllowance(B); dig.textContent = B.digMode ? `Digging (${left} left): click your ground` : `Dig in (${left})`; dig.setAttribute('aria-pressed', !!B.digMode); } if (!deploy) B.digMode = false; }
     document.getElementById('btEnd').disabled = !myTurn;
     document.getElementById('btEnd').textContent = deploy ? 'Begin battle' : 'End turn';
     document.getElementById('btRetreat').disabled = !myTurn;
@@ -339,6 +352,8 @@ function drawTile(ctx, tile, x, y, T) {
   ctx.fillStyle = base; ctx.fillRect(X, Y, T, T);
   if (tile.t === 'ladder') { ctx.fillStyle = '#7d766a'; ctx.fillRect(X, Y, T, T); ctx.strokeStyle = '#5a3d1e'; ctx.lineWidth = Math.max(2, T * 0.06); ctx.beginPath(); ctx.moveTo(X + T * 0.3, Y + 2); ctx.lineTo(X + T * 0.3, Y + T - 2); ctx.moveTo(X + T * 0.7, Y + 2); ctx.lineTo(X + T * 0.7, Y + T - 2); for (let i = 1; i < 5; i++) { ctx.moveTo(X + T * 0.3, Y + i * T / 5); ctx.lineTo(X + T * 0.7, Y + i * T / 5); } ctx.stroke(); return; }
   ctx.fillStyle = `rgba(255,255,255,${0.03 + v * 0.04})`; ctx.fillRect(X, Y, T, T);
+  if (tile.fort === 'trench') { ctx.fillStyle = 'rgba(40,26,14,.75)'; ctx.fillRect(X + T * 0.12, Y + T * 0.35, T * 0.76, T * 0.3); ctx.fillStyle = '#7a5a36'; ctx.fillRect(X + T * 0.1, Y + T * 0.28, T * 0.8, T * 0.07); }
+  if (tile.fort === 'stakes') { ctx.strokeStyle = '#6b4a24'; ctx.lineWidth = Math.max(2, T * 0.06); ctx.beginPath(); for (let i = 0; i < 4; i++) { const sx = X + T * (0.18 + i * 0.21); ctx.moveTo(sx, Y + T * 0.8); ctx.lineTo(sx + T * 0.12, Y + T * 0.25); } ctx.stroke(); }
   const r = (k) => ((Math.sin((x * 12.9898 + y * 78.233 + k * 3.7)) * 43758.5453) % 1 + 1) % 1;
   switch (tile.t) {
     case 'grass':

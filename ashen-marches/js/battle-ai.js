@@ -110,3 +110,93 @@ function showAdvice() {
   if (typeof BattleUI !== 'undefined') BattleUI.refresh();
   return a;
 }
+
+/* ---------- phase 13: battle depth ---------- */
+/* Weather and night shape enemy tactics: archers close in when they cannot see far or the rain
+   spoils their aim, and riders hold back at night. The preferred range is read by the AI's advance. */
+function preferredRange(u) {
+  const B = Battle.B;
+  if (B.weather === 'fog' || B.night) return 2;
+  if (B.weather === 'rain') return 3;
+  return 4;
+}
+function weatherOrders(B) {
+  if (B.duel) return;
+  const E = B.units.filter(u => u.team === 'E' && !u.noncombat), archers = E.filter(isRanged).length, riders = E.filter(u => u.mounted).length;
+  const notes = [];
+  if ((B.weather === 'fog' || B.night) && archers) notes.push(`${B.night ? 'In the dark' : 'In the fog'} their archers creep close to see their marks`);
+  if (B.weather === 'rain' && archers) notes.push('Rain spoils their bowstrings, so their archers press in');
+  if (B.night && riders) notes.push('their riders hold back, wary of the dark');
+  if (notes.length) blog(notes.join('; ') + '.');
+  B.eNightRiders = B.night && riders > 0;
+}
+
+/* Fortifications: before the fight the company may dig in on its own ground: sharpened stakes that
+   riders cannot cross and that cut anyone who blunders through, and a trench that shelters its men. */
+const FORT_KINDS = { stakes: { name: 'Stakes', desc: 'Riders cannot cross; foot pay extra and take a cut' }, trench: { name: 'Trench', desc: 'Shelter: +10 defence, harder to shoot' } };
+function fortAllowance(B) {
+  if (B.duel || B.defend || B.terrain === 'deck' || B.terrain === 'siege' || (B.opts && B.opts.initiated === false) || B.ambushed) return 0;
+  return 3 + (alive().some(m => m.bg === 'farmhand' || m.traits.includes('tough')) ? 1 : 0);
+}
+function digIn(x, y) {
+  const B = Battle.B; if (!B || B.phase !== 'D') return null;
+  B.forts = B.forts || { left: fortAllowance(B), placed: [] };
+  if (x < (B.deployMin || 0) || x > B.deployMax + 1 || !passable(x, y)) return null;
+  const t = tileAt(x, y), here = B.forts.placed.find(p => p.x === x && p.y === y);
+  if (here) { // cycle: stakes → trench → none
+    if (here.k === 'stakes') { here.k = 'trench'; t.fort = 'trench'; }
+    else { t.fort = null; B.forts.placed = B.forts.placed.filter(p => p !== here); B.forts.left++; }
+    BattleUI.refresh(); return t.fort || 'none';
+  }
+  if (B.forts.left <= 0 || !['grass', 'road', 'sand', 'snow', 'hill', 'mud'].includes(t.t)) return null;
+  t.fort = 'stakes'; B.forts.placed.push({ x, y, k: 'stakes' }); B.forts.left--;
+  BattleUI.refresh(); return 'stakes';
+}
+/* Entering a staked tile costs foot soldiers 2 more and a small cut; riders cannot enter it. */
+function fortCost(u, tile) { return tile.fort === 'stakes' ? (u.mounted ? 99 : 2) : 0; }
+function fortHit(u) {
+  const t = tileAt(u.x, u.y); if (!t || t.fort !== 'stakes' || u.team === 'P') return;
+  const d = U.ri(4, 9); u.hp -= d; floater(u, 'Stakes -' + d, '#d8b27a'); Battle.B.stakeHits = (Battle.B.stakeHits || 0) + 1;
+}
+
+/* Reinforcements by road: a band of the same side nearby on the real map marches to the sound of
+   the fight, and is gone from the map once it has joined. */
+function roadReinforcements(B, p) {
+  if (B.duel || B.defend || !p || p.id < 0 || B.reinfE) return;
+  const near = G.parties.filter(q => q !== p && q.faction === p.faction && q.speed !== 0 && !q.fleet && !q.hunt && U.dist(q, p) < 110 && ['raiders', 'patrol', 'warband', 'wolves'].includes(q.kind))
+    .sort((a, b) => U.dist(a, p) - U.dist(b, p))[0];
+  if (!near) return;
+  const d = U.dist(near, p), units = enemyUnitsFor(Object.assign({}, near, { rivalId: null, strength: Math.min(6, near.strength) })).slice(0, 4);
+  const from = nearestTown(near, t => t.kind !== 'keep');
+  B.reinfE = { round: d < 50 ? 2 : 3, units, roadParty: near.id, from: from ? from.name : null };
+  blog(`Scouts spot ${partyLabel(near)} ${Math.round(d)} paces off${from ? ' on the road from ' + from.name : ''}. They will reach the field around round ${B.reinfE.round}.`);
+}
+
+/* After-action review: at each of your soldiers' turns the advisor's suggestion is noted quietly; at
+   the end the review compares it with what you did. */
+function reviewTurnStart(u) {
+  const B = Battle.B; if (!B || B.remote || B.auto || u.team !== 'P' || u.noncombat) return;
+  const a = adviseUnit(u); if (!a) return;
+  B.review = B.review || [];
+  B.review.push({ r: B.round, id: u.id, name: u.name, sx: u.x, sy: u.y, ax: a.x, ay: a.y, at: a.target ? a.target.id : null, aname: a.target ? a.target.name : null, chance: a.chance || null, did: null });
+}
+function reviewAttack(att, def, hit) {
+  const B = Battle.B; if (!B || !B.review || att.team !== 'P') return;
+  const r = B.review.slice().reverse().find(x => x.id === att.id && x.r === B.round); if (r && !r.did) r.did = { t: def.id, tname: def.name, hit: !!hit };
+}
+function reviewTurnEnd(u) {
+  const B = Battle.B; if (!B || !B.review) return;
+  const r = B.review.slice().reverse().find(x => x.id === u.id && x.r === B.round); if (r && r.ex == null) { r.ex = u.x; r.ey = u.y; }
+}
+function afterActionReview(B) {
+  const rs = (B.review || []).filter(r => r.ex != null);
+  if (!rs.length) return null;
+  const same = r => r.at ? r.did && r.did.t === r.at : (r.ax == null ? !r.did : (Math.abs(r.ex - r.ax) <= 1 && Math.abs(r.ey - r.ay) <= 1));
+  const agreed = rs.filter(same).length;
+  const notes = rs.filter(r => !same(r) && r.aname).slice(0, 3).map(r => `Round ${r.r}: ${r.name} ${r.did ? `struck ${r.did.tname}` : 'did not strike'}; the advisor would have gone for ${r.aname}${r.chance ? ` (${r.chance}% to hit)` : ''}.`);
+  return { turns: rs.length, agreed, pct: Math.round(agreed / rs.length * 100), notes };
+}
+function reviewHtml(rv) {
+  if (!rv) return '';
+  return `<div class="pbox sm" id="amReview"><b>After-action review</b><div>You followed the advisor on ${rv.agreed} of ${rv.turns} turns (${rv.pct}%).</div>${rv.notes.map(n => `<div class="dim">${U.esc(n)}</div>`).join('')}</div>`;
+}

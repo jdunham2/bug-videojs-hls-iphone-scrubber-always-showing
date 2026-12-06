@@ -115,15 +115,16 @@ function intrigueDaily() {
     const enemies = MAJOR.filter(e => e !== f && diplo(f, e) === 'war' && G.towns.some(t => t.owner === e));
     // assassination: a house at war with someone who has no trust left for it
     const killer = enemies.find(e => htrust(e, f) < 20 && (G.leaders[e] || {}).trait === 'treacherous') || enemies.find(e => htrust(e, f) < 10);
-    if (killer && G.day - (L.since || 0) > 120 && U.chance(0.004)) {
+    if (killer && G.day - (L.since || 0) > 120 && !courtGuarded(f) && U.chance(0.004)) {
       const dead = L.name; G.leaders[f] = newLeader(f);
+      if (U.chance(0.35)) makeRegency(f, 'the heir is still a child');
       changeHTrust(f, killer, -30); G.rel[pairKey(f, killer)] = (G.rel[pairKey(f, killer)] || 0) - 25;
       courtEvent(f, 'assassination', `${dead} of ${FACTIONS[f].name} is found dead in their chamber: poison, whispered to be ${FACTIONS[killer].short} work. ${G.leaders[f].name} (${LEADER_TRAITS[G.leaders[f].trait].name}) takes the seat.`);
       for (const k in lgrudges()) if (k === f) delete G.lgrudges[k];
       continue;
     }
     // scandal: treacherous or greedy courts leak
-    if (U.chance(L.trait === 'treacherous' ? 0.004 : 0.0015)) {
+    if (!courtGuarded(f) && U.chance(L.trait === 'treacherous' ? 0.004 : 0.0015)) {
       const what = U.pick(['a secret letter to an enemy court comes', 'the cooked treasury books come', 'a hidden marriage comes', 'a bribed judge comes']);
       F.treasury = Math.max(0, (F.treasury || 0) - 80);
       for (const t of G.towns) if (t.owner === f) t.loyalty = Math.max(0, (t.loyalty ?? 60) - 8);
@@ -221,6 +222,7 @@ function courtDaily() {
   huntersDaily();
   intrigueDaily();
   minorsDaily();
+  deeperCourtsDaily();
 }
 function courtBox() {
   const rows = MAJOR.filter(f => G.leaders[f] && G.towns.some(t => t.owner === f)).map(f => {
@@ -230,4 +232,130 @@ function courtBox() {
   const ev = (G.court || []).slice(-3).reverse().map(e => `<div class="dim">Day ${e.day}: ${U.esc(e.text)}</div>`);
   const restless = minors().filter(mh => mh.loyalty < 35).map(mh => `${U.esc(mh.name)} (${townById(mh.townId).name})`);
   return `<div class="pbox sm"><b>The courts</b>${rows.join('')}${restless.length ? `<div class="neg">Restless bannermen: ${restless.join(', ')}</div>` : ''}${ev.join('')}</div>`;
+}
+
+/* ---------- phase 13: deeper courts ---------- */
+/* Marriages between houses: friendly courts that trust each other bind themselves by a wedding. */
+const hmarriages = () => (G.hmarriages = G.hmarriages || []);
+const housesMarried = (a, b) => hmarriages().some(m => pairKey(m.a, m.b) === pairKey(a, b));
+function houseWeddingsDaily() {
+  if (G.day % 15) return;
+  for (const a of MAJOR) for (const b of MAJOR) {
+    if (a >= b || housesMarried(a, b) || diplo(a, b) === 'war' || !G.towns.some(t => t.owner === a) || !G.towns.some(t => t.owner === b)) continue;
+    if (htrust(a, b) < 60 || (G.rel[pairKey(a, b)] || 0) < 10 || !U.chance(0.04)) continue;
+    // weddings happen in peacetime, and a house marries into one other house at most
+    if (MAJOR.some(e => (e !== a && diplo(a, e) === 'war') || (e !== b && diplo(b, e) === 'war'))) continue;
+    if (hmarriages().some(m => [m.a, m.b].includes(a) || [m.a, m.b].includes(b))) continue;
+    const bride = U.pick(['Lady Ysmay', 'Lord Aric', 'Lady Brisen', 'Lord Tamsin', 'Lady Orla', 'Lord Edric', 'Lady Wenna', 'Lord Cador']);
+    hmarriages().push({ a, b, day: G.day, who: bride });
+    changeHTrust(a, b, 20); G.rel[pairKey(a, b)] = (G.rel[pairKey(a, b)] || 0) + 25;
+    if (diplo(a, b) !== 'alliance') setDiplo(a, b, 'alliance', 'sealed by a wedding');
+    courtEvent(a, 'wedding', `${bride} of ${FACTIONS[a].short} weds into ${FACTIONS[b].name}. The two houses are bound in alliance, and the feast lasts a week.`);
+    return;
+  }
+}
+
+/* Regency councils: a child on the throne rules through a regent until they come of age. */
+const REGENCY_DAYS = 240;
+function makeRegency(f, why) {
+  const L = G.leaders[f]; if (!L) return;
+  L.child = true; L.comesOfAge = G.day + REGENCY_DAYS;
+  L.regent = U.pick(['Dowager Hesta', 'Uncle Branoc', 'Chancellor Merrow', 'Marshal Aveline', 'Archdeacon Pell', 'Lady Sorcha']);
+  L.council = [U.pick(['the treasurer', 'the old marshal', 'a bishop']), U.pick(['a cousin', 'the steward', 'a guildmaster'])];
+  courtEvent(f, 'regency', `${L.name} of ${FACTIONS[f].name} is a child; ${L.regent} rules as regent with a council of ${L.council.join(' and ')}${why ? ' (' + why + ')' : ''}.`);
+}
+function regencyDaily() {
+  for (const f of MAJOR) {
+    const L = G.leaders[f]; if (!L || !L.child) continue;
+    if (G.day >= L.comesOfAge) { L.child = false; courtEvent(f, 'regency', `${L.name} of ${FACTIONS[f].name} comes of age and takes up rule. ${L.regent}'s regency is over.`); L.regent = null; continue; }
+    // a regency is cautious: it looks for peace rather than new wars
+    if (G.day % 10 === 0) for (const e of MAJOR) if (e !== f && diplo(f, e) === 'war' && !(G.crownWar && G.crownWar.active && (G.crownWar.f === f || G.crownWar.backer === f)) && U.chance(0.12)) { setDiplo(f, e, 'peace', 'the regency council sued for peace'); break; }
+    // and an ambitious regent may take the throne when the house is losing
+    const F = G.factions[f];
+    if ((F.lostTowns || 0) > (F.wonTowns || 0) && U.chance(0.002)) {
+      const child = L.name; G.leaders[f] = Object.assign(newLeader(f), { name: L.regent, trait: 'treacherous' });
+      courtEvent(f, 'usurp', `${L.regent} seizes the throne of ${FACTIONS[f].name} from the child ${child}. The council is scattered.`);
+    }
+  }
+}
+
+/* Spies in a court: plant an agent, then stir up trouble there or foil the plots against the house. */
+const COURT_SPY_COST = 220, STIR_COST = 260, FOIL_COST = 180;
+const courtSpies = () => (G.courtSpies = G.courtSpies || {});
+function plantCourtSpy(f) {
+  if (!MAJOR.includes(f) || courtSpies()[f] || G.crowns < COURT_SPY_COST || !G.towns.some(t => t.owner === f)) return false;
+  G.crowns -= COURT_SPY_COST;
+  courtSpies()[f] = { since: G.day, name: U.pick(['a page who listens at doors', 'the chaplain\'s secretary', 'a wine steward', 'a lady-in-waiting', 'the master of hounds']) };
+  addLog(`${G.company} has an agent at the ${FACTIONS[f].short} court: ${courtSpies()[f].name}.`, 'company');
+  return true;
+}
+/* Stir: a scandal now, and a town with low loyalty may defect to the house's enemy. */
+function stirIntrigue(f) {
+  const S = courtSpies()[f]; if (!S || G.crowns < STIR_COST) return null;
+  G.crowns -= STIR_COST; S.used = G.day;
+  const L = G.leaders[f];
+  G.factions[f].treasury = Math.max(0, (G.factions[f].treasury || 0) - 120);
+  for (const t of G.towns) if (t.owner === f) t.loyalty = Math.max(0, (t.loyalty ?? 60) - 12);
+  for (const mh of minors()) if (mh.liege === f) mh.loyalty -= 15;
+  courtEvent(f, 'scandal', `Letters leak from the ${FACTIONS[f].short} court and the whole Marches reads them. ${L ? L.name : 'The ruler'} is shamed; towns and bannermen grumble.`);
+  if (U.chance(0.25)) { delete courtSpies()[f]; changeRep(f, -25); addLog(`Your agent at the ${FACTIONS[f].short} court is unmasked. ${FACTIONS[f].short} will not forget.`, 'company', true); return 'caught'; }
+  return 'done';
+}
+/* Foil: the agent warns the court; no assassination or scandal there for a season, and it is grateful. */
+function foilPlots(f) {
+  const S = courtSpies()[f]; if (!S || G.crowns < FOIL_COST) return false;
+  G.crowns -= FOIL_COST; S.guardUntil = G.day + 60; S.used = G.day;
+  changeRep(f, 8);
+  addLog(`Your agent warns the ${FACTIONS[f].short} court of the plots against it. For a season, its enemies' poison and pamphlets will find no way in.`, 'company');
+  return true;
+}
+const courtGuarded = f => { const S = G.courtSpies && G.courtSpies[f]; return !!(S && S.guardUntil > G.day); };
+function courtSpiesDaily() {
+  for (const f in courtSpies()) {
+    if (!G.towns.some(t => t.owner === f)) { delete G.courtSpies[f]; continue; }
+    if (G.day % 30 === 0 && U.chance(0.06)) { delete G.courtSpies[f]; changeRep(f, -15); addLog(`The ${FACTIONS[f].short} court finds your agent and sends them home in a sack.`, 'company', true); }
+  }
+}
+
+/* Petitions: a minor house unhappy with its liege asks the company for help to break away. */
+const PETITION_COST = 400;
+function petitionsDaily() {
+  if (G.day % 5 || G.alert || G.petition) return;
+  const mh = minors().find(m => MAJOR.includes(m.liege) && m.loyalty < 30 && !m.petitioned && townById(m.townId) && !townById(m.townId).siege);
+  if (!mh || !U.chance(0.35)) return;
+  mh.petitioned = G.day;
+  G.petition = { id: mh.id, day: G.day };
+  G.alert = { type: 'petition', id: mh.id };
+}
+function petitionCard() {
+  const P = G.petition, mh = P && minors().find(m => m.id === P.id), t = mh && townById(mh.townId);
+  if (!mh || !t) { G.petition = null; return null; }
+  const liege = mh.liege, to = G.indep ? 'player' : MAJOR.filter(e => e !== liege && hostile(e, liege) && G.towns.some(x => x.owner === e)).sort((a, b) => (G.rep[b] || 0) - (G.rep[a] || 0))[0];
+  return { title: `${mh.name} asks for help`, scene: 'dawn',
+    text: () => `Riders from ${mh.name} of ${t.name} find ${G.company} at dawn. They have had enough of ${FACTIONS[liege].name}. With ${PETITION_COST} crowns to arm their levies they will throw off their liege and declare for ${to === 'player' ? G.company : to ? FACTIONS[to].name : 'whoever will have them'}.`,
+    choices: [
+      { label: `Arm their revolt (${PETITION_COST} crowns)`, ok: () => {
+        G.petition = null;
+        if (G.crowns < PETITION_COST || !to) return 'You cannot help them now, and the riders go home disappointed.';
+        G.crowns -= PETITION_COST; changeRep(liege, -20);
+        defect(t, to, `${mh.name} rises against ${FACTIONS[liege].name} with arms bought by ${G.company}, and declares ${t.name} for ${to === 'player' ? G.company : FACTIONS[to].name}!`);
+        mh.liege = to; mh.loyalty = 70;
+        if (to === 'player') { t.loyalty = 60; if (typeof ensureRealm === 'function') ensureRealm(t); } else changeRep(to, 15);
+        return `${t.name} rises. ${FACTIONS[liege].short} will remember who paid for the spears.`;
+      } },
+      { label: 'Tell their liege', ok: () => { G.petition = null; mh.loyalty = 45; changeRep(liege, 12); addLog(`${G.company} betrays ${mh.name}'s plot to ${FACTIONS[liege].name}.`, 'company'); return `${FACTIONS[liege].short} rewards your loyalty; ${mh.name} is fined and watched.`; } },
+      { label: 'Stay out of it', ok: () => { G.petition = null; return 'The riders leave. Their quarrel is not yours.'; } }] };
+}
+
+function deeperCourtsDaily() { houseWeddingsDaily(); regencyDaily(); courtSpiesDaily(); petitionsDaily(); }
+function courtSpyBox() {
+  const live = MAJOR.filter(f => G.towns.some(t => t.owner === f));
+  const rows = live.map(f => {
+    const S = courtSpies()[f], L = G.leaders[f];
+    const reg = L && L.child ? ` · regent ${U.esc(L.regent)} until day ${L.comesOfAge}` : '';
+    const act = S ? `<button class="btn tiny" data-cstir="${f}" ${G.crowns < STIR_COST ? 'disabled' : ''}>Stir intrigue (${STIR_COST})</button> <button class="btn tiny" data-cfoil="${f}" ${G.crowns < FOIL_COST ? 'disabled' : ''}>${courtGuarded(f) ? `Guarded to day ${S.guardUntil}` : `Foil plots (${FOIL_COST})`}</button>` : `<button class="btn tiny" data-cspy="${f}" ${G.crowns < COURT_SPY_COST ? 'disabled' : ''}>Plant an agent (${COURT_SPY_COST})</button>`;
+    return `<div class="kv"><span>${FACTIONS[f].short}${reg}${S ? ' · <span class="pos">agent in place</span>' : ''}</span><span>${act}</span></div>`;
+  });
+  const wed = hmarriages().slice(-3).map(m => `${FACTIONS[m.a].short} & ${FACTIONS[m.b].short} (day ${m.day})`);
+  return `<div class="pbox sm"><b>Agents at court</b>${rows.join('')}${wed.length ? `<div class="dim">House weddings: ${wed.join(' · ')}</div>` : ''}</div>`;
 }

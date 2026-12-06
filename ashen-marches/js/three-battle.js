@@ -93,6 +93,8 @@ const BT3 = {
 
   build(B) {
     const W = this.world;
+    // free the last battle's GPU memory before building the next
+    W.traverse(o => { if (o === W) return; if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) { for (const k of ['map', 'alphaMap', 'emissiveMap']) if (m[k]) m[k].dispose(); m.dispose(); } });
     while (W.children.length) W.remove(W.children[0]);
     this.units.clear(); this.hud.innerHTML = ''; this.floats.clear(); this.doors = {}; this.bubbles = new Map(); this.sparks = []; this.corpseIds = new Set();
     this.tileMeshes = []; this.deco = {}; this.tileByKey = {}; this.flames = []; this.torchLights = [];
@@ -432,6 +434,7 @@ const BT3 = {
       if (h) { const n = B.reach.get(h.x + ',' + h.y); if (n && !n.blocked) for (const p of pathTo(B.reach, h.x, h.y)) ov.push({ x: p.x, y: p.y, c: '#ffffff', a: 0.6 }); }
       if (B.hint && B.hint.until === sel.id && B.hint.round === B.round) { ov.push({ x: B.hint.x, y: B.hint.y, c: '#ffd27a', a: 0.55 + Math.sin(now / 200) * 0.2 }); if (B.hint.tx != null) ov.push({ x: B.hint.tx, y: B.hint.ty, c: '#ff6a5a', a: 0.55 }); }
     }
+    for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) { const ft = B.tiles[y][x].fort; if (ft) ov.push({ x, y, c: ft === 'stakes' ? '#a0662a' : '#2a1a0c', a: ft === 'stakes' ? 0.75 : 0.8 }); }
     for (const f of B.fx) if (f.type === 'blood') ov.push({ x: f.x, y: f.y, c: '#5a120c', a: 0.45 });
     if (B.obj && B.obj.type === 'hill') for (const z of B.obj.zone) ov.push({ x: z.x, y: z.y, c: '#ffcf6a', a: 0.28 + Math.sin(now / 300) * 0.08 });
     this.overlayTiles(ov);

@@ -60,6 +60,7 @@ function endCrownWar(winner) {
     if (!G.factions[f].dead && !G.factions[b].dead) setDiplo(f, b, 'peace');
     addLog(`The loyalists of ${FACTIONS[f].name} hold. ${C.heir} is crowned and ${C.pretender} flees into exile. ${FACTIONS[b].name} sues for peace.`, 'war', true);
     if (typeof Cine !== 'undefined') Cine.queue('crown', G.towns.find(t => t.owner === f && t.kind === 'city') || G.towns.find(t => t.owner === f), `${C.heir} is crowned`);
+    if (typeof makeRegency === 'function') makeRegency(f, 'the heir is still a child');
   }
   if (C.side === winner) {
     G.kingmaker = (G.kingmaker || 0) + 1;
@@ -133,7 +134,7 @@ function ngPlusPicker(c, back) {
 const DIFF_CODES = { forgiving: 'F', standard: 'S', ironman: 'I' };
 function scenarioCode(seed, diff, layout) { const lc = typeof layoutCode === 'function' ? layoutCode(layout) : ''; return `AM-${(seed >>> 0).toString(36).toUpperCase()}-${DIFF_CODES[diff] || 'S'}${lc ? '-' + lc : ''}`; }
 function parseScenario(code) {
-  const m = String(code || '').trim().toUpperCase().match(/^AM-([0-9A-Z]{1,8})-([FSI])(?:-([ARM]))?$/);
+  const m = String(code || '').trim().toUpperCase().match(/^AM-([0-9A-Z]{1,8})-([FSI])(?:-([ARMX]))?$/);
   if (!m) return null;
   const diff = Object.keys(DIFF_CODES).find(k => DIFF_CODES[k] === m[2]);
   return { seed: parseInt(m[1], 36) >>> 0, diff, layout: m[3] ? LAYOUT_BY_CODE[m[3]] : 'classic' };

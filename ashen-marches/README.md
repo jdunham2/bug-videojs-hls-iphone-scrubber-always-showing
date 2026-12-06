@@ -176,6 +176,50 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
     - Starting a second game in one session left the previous world's 3D town labels on the map.
   - **Save format:** now 12.
 
+## Phase 13
+- **Mid-game economy**: the phase 12 campaign bot showed long campaigns going broke between day 200 and day 1,000.
+  - **Keep income:** the keep now earns tolls and rents, more with every upgrade and with renown.
+  - **Keep upkeep:** 40% for its first 60 days.
+  - **Contract pay:** rises up to 40% with renown.
+  - **War loans:** bankers lend up to 1,500 crowns at 4% a week for 90 days. An overdue loan costs standing and fame. Borrow and repay from the Company tab.
+  - **Result:** the campaign bot now reaches an ending on 15 of 24 seeds within 1,500 days (9 of seeds 1 to 12, 6 of seeds 2000 to 2011). It was 1 of 12.
+  - **Early game unchanged in difficulty:** the 300-day survival bot keeps 29 of 30 seeds alive, with median crowns at day 300 of about 2,100 (down from about 2,600).
+- **Deeper courts**:
+  - **House weddings:** friendly houses that trust each other wed into alliance.
+  - **Regencies:** a child heir (after a succession war or an assassination) rules through a regent and council for 240 days. The regency sues for peace, and an ambitious regent of a losing house may seize the throne.
+  - **Agents at court:** plant one (220 crowns), then stir up intrigue (a scandal; towns and bannermen grumble) or foil plots (no assassination or scandal there for a season). Agents can be caught.
+  - **Petitions:** a disloyal minor house can ask you to arm its revolt. It then declares for you (or your liege's enemy), or you can betray it to its liege.
+- **Battle depth**:
+  - **Weather and night:** in fog or at night enemy archers close to two tiles, in rain to three, and riders wait out the first two rounds at night.
+  - **Fortifications:** before an open-field fight you choose to start, dig three or four stakes or trenches on your own ground (Dig in, during deployment). Stakes stop riders and cut whoever walks through; a trench gives −10 to hit the soldier in it, −15 against arrows.
+  - **Reinforcements by road:** a band of the same side within about 110 paces on the real map marches to the fight and leaves the map when it arrives.
+  - **After-action review:** the aftermath shows how often you followed the advisor, and the turns where you did not.
+- **World variety**:
+  - **A land unknown:** scenario code letter X draws a new land from the seed, with towns moved, new names, lakes and new hills.
+  - **Seasons per land:** the Long Valley's river freezes in winter (cross anywhere; drawn as ice), autumn and winter storms close the Shattered Isles' ferry lanes for days, and winter snow closes the High Kingdom's passes.
+  - **Local brigands and events:** each land has its own brigands (wreckers, fen archers, crag clansmen) and its own camp events.
+- **Presentation**:
+  - **The book:** the chronicle is a book you page through (Chronicle tab), each chapter illustrated from what happened in it.
+  - **Narration:** cinematic moments are narrated in captions typed under the scene.
+  - **Captions only:** a mode (Settings, and the default with reduced motion) shows the moment without the camera flight.
+  - **Transcript:** every moment is kept as text under "Great moments" in the Chronicle, even with cinematics off.
+  - **History reel:** the Chronicle of wars now shades every house's territory, plays at 1, 4 or 15 days a beat, shows season and year, rings towns that change hands, and works on every land.
+- **Quality**:
+  - **2D battles:** they draw their ground from a cached layer. On a 6× slower phone the median frame went from 50 ms to 17–33 ms, and its budget is now 40 ms.
+  - **Long soak:** `tools/soak.js` runs a 3,000-day world. The save validates throughout and grows from 125 KB to 168 KB.
+  - **Balance trend:** `tools/balance-report.js` now keeps a trend over phases in `reports/balance-history.json`.
+  - **Fuzz tests:** 150 randomly damaged saves and 300 random mods per run must be refused or repaired, never crash, and a healthy save must never be reported as repaired. The fuzzing found and fixed about twenty crashes. The save validator now checks every field against a template world, and the road loops tolerate missing towns.
+  - **Fixes:**
+    - Scenario codes now accept the new land letter.
+    - The history reel's delayed first draw no longer errors after its window is closed.
+    - Knights are no longer named "Ser Ser".
+    - The 3D map and 3D battles freed nothing when rebuilt, so every new game, load or battle leaked the previous scene's GPU memory (the test page crashed after enough of them). Old scenes are now disposed.
+    - Loading trusted the road shapes stored in the save; they are now always rebuilt from the roads.
+    - Shape repair now runs after an old save is upgraded. Run first, it made old saves look current, and they skipped their migrations (a phase 1 save lost five towns).
+    - A late setup message could arrive after an online duel ended and touch the closed battle.
+    - House weddings are rarer, happen only in peacetime, and a house marries once: as first written, their alliances made houses die out more often.
+  - **Save format:** now 13.
+
 ## Online duels
 - **What it is:** two captains who have the published game open at the same time can fight each other. The Duel button (top bar) opens a lobby of everyone online, with their company's size and strength. Challenge one, and they get an invitation to accept or decline.
 - **The battle:** both companies fight a live tactical battle on a random field. Each captain commands their own soldiers when their turn comes in the initiative order, with the usual moves, abilities, Wait and Hold, and the advisor. Retreat yields the duel. Each side sees its own company on the left.
@@ -233,6 +277,8 @@ A "living world" mercenary tactics game. Open `index.html` in a browser (or serv
 | `battle-ai.js` | Enemy formations, regrouping, enemy siege engines, the advisor |
 | `layouts.js` | The four lands: terrain, town sets and trade routes |
 | `cinema.js` | Cinematic camera, ageing portraits, faction music layer |
+| `book.js` | The chronicle book, cinematic narration and transcripts |
+| `../tools/soak.js` | 3,000-day soak in Node |
 | `online.js` | Online duels: lobby, challenges, host-run battles mirrored to the opponent, recent duels |
 | `../tools/balance-report.js` | Balance report from 50 seeded bot games |
 | `../tools/validate-mod.js` | Mod validator command line |

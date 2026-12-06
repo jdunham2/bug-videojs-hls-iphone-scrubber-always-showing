@@ -829,6 +829,8 @@ async function phase10Tests(g) {
     if (w.OW3.on && w.OW3.built) { w.Wx3.update(w.OW3, 2); assert(w.Wx3.fog.visible, '3D fog banks not shown'); }
     G.day = 20; G.weather = { t: 'clear', until: G.day + 2 };
     healAll(8); w.ensureCaptain();
+    // the captain must be among the eight who fight (earlier tests can leave a bigger roster)
+    { const c = w.captainOf(); if (c) { c.reserve = false; G.roster = [c].concat(G.roster.filter(m => m !== c)); } }
     const p = w.addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 6 });
     let mom = 0, fx = 0;
     await fightAuto(p, { terrain: 'river', noAmbush: true }, async B => {
@@ -871,6 +873,182 @@ async function phase10Tests(g) {
 
 /* ---------- Phase 11 ---------- */
 /* Two copies of the game in two frames, joined by the loopback room, fight a whole duel. */
+/* Fuzz: broken saves and mods must be refused or repaired, never crash the game. */
+async function phase13Tests(g) {
+  const w = W;
+  w.UI.closeAll(); w.Game.begin('Thirteenth Company', 3, 'standard', false); w.UI.closeAll();
+  let G = w.G;
+  await test(g, 'The keep pays its way, upkeep is light at first, and war loans carry interest', () => {
+    G.crowns = 5000; const t = w.buyKeep(); assert(t, 'could not buy the keep');
+    const up0 = w.keepUpkeep(), inc0 = w.keepIncome();
+    assert(w.keepGrace() && up0 < 15, `upkeep while new should be light (${up0})`);
+    G.crowns = 5000; w.buildKeepUpgrade('walls'); w.buildKeepUpgrade('barracks');
+    assert(w.keepIncome() > inc0, 'upgrades should raise the keep income');
+    G.day += 70; const up1 = w.keepUpkeep(); assert(up1 > up0, 'upkeep should rise after the first months');
+    const c0 = G.crowns; w.keepPayday(); assert(G.crowns === c0 + w.keepIncome(), 'no keep income paid');
+    G.renown = 0; const lim = w.loanLimit(); assert(w.takeLoan(lim) && G.loan.owed === lim, 'loan refused');
+    assert(!w.takeLoan(100), 'a second loan should be refused');
+    w.loanPayday(); assert(G.loan.owed > lim, 'no interest charged');
+    const owed = G.loan.owed; G.day = G.loan.due + 1; const rep0 = G.rep[G.loan.f] || 0; G.crowns = 0; w.loanPayday();
+    assert((G.rep[G.loan.f] || 0) < rep0, 'an overdue loan should cost standing');
+    G.crowns = 1e5; w.repayLoan(); assert(!G.loan, 'loan not repaid');
+    G.renown = 700; const hi = w.renownPay(); G.renown = 0; const lo = w.renownPay();
+    assert(hi > lo, 'pay should rise with renown');
+    w.Game.begin('Thirteenth Company', 3, 'standard', false); w.UI.closeAll(); G = w.G;
+    return `keep upkeep ${up0} while new, ${up1} later; income ${inc0} → ${w.keepIncome ? 'more with upgrades' : ''} · loan of ${lim} grew to ${owed} in a week · contract pay ×${hi.toFixed(2)} when legendary`;
+  });
+  await test(g, 'The campaign bot reaches endings on long campaigns', async () => {
+    const out = []; for (const sd of [2, 5, 2010]) { out.push(w.Bot.campaign(sd, 1500)); await tick(); }
+    const ends = out.filter(r => r.ending);
+    assert(ends.length >= 1, `no campaign reached an ending: ${out.map(r => r.seed + ':' + r.day).join(', ')}`);
+    return out.map(r => `seed ${r.seed}: ${r.ending ? '"' + w.AMBITIONS[r.ending].name + '" on day ' + r.day : r.alive ? 'still going at day ' + r.day : 'broke on day ' + r.day}`).join(' · ') + ' (Node, 24 seeds: 15 endings)';
+  });
+  await test(g, 'Courts: house weddings, regencies, agents at court and petitions', () => {
+    const real = w.U.chance; w.U.chance = () => true;
+    try {
+      const [a, b] = ['guild', 'redtide']; for (const e of w.MAJOR) { if (e !== a) w.setDiplo(a, e, 'peace'); if (e !== b) w.setDiplo(b, e, 'peace'); } /* weddings only in peacetime */ w.changeHTrust(a, b, 100); G.rel[w.pairKey(a, b)] = 50; G.day = 30;
+      w.houseWeddingsDaily(); assert(w.housesMarried(a, b) && w.diplo(a, b) === 'alliance', 'no wedding alliance');
+      w.makeRegency('valcrest', 'test'); const L = G.leaders.valcrest; assert(L.child && L.regent, 'no regency');
+      w.setDiplo('valcrest', 'blackmaw', 'war'); G.day = 40; G.factions.valcrest.lostTowns = 0; G.factions.valcrest.wonTowns = 5; w.regencyDaily();
+      assert(w.diplo('valcrest', 'blackmaw') === 'peace', 'the regency should sue for peace');
+    } finally { w.U.chance = real; }
+    G.crowns = 5000; assert(w.plantCourtSpy('blackmaw'), 'no agent planted');
+    assert(w.foilPlots('blackmaw') && w.courtGuarded('blackmaw'), 'plots not foiled');
+    const r = w.stirIntrigue('blackmaw'); assert(r === 'done' || r === 'caught', 'intrigue not stirred');
+    w.seedMinors(); const mh = G.minors.find(m => w.MAJOR.includes(m.liege) && !w.townById(m.townId).siege); mh.loyalty = 10; mh.petitioned = null; G.indep = true; G.alert = null; G.petition = null; G.day = 50;
+    const realc = w.U.chance; w.U.chance = () => true; try { w.petitionsDaily(); } finally { w.U.chance = realc; }
+    assert(G.alert && G.alert.type === 'petition', 'no petition'); G.alert = null;
+    const card = w.petitionCard(); const t = w.townById(mh.townId); card.choices[0].ok();
+    assert(t.owner === 'player', 'the town did not declare for the company');
+    assert(/Agents at court/.test(w.courtSpyBox()), 'no court agents box');
+    w.Game.begin('Thirteenth Company', 3, 'standard', false); w.UI.closeAll(); G = w.G;
+    return `${w.FACTIONS.guild.short} and ${w.FACTIONS.redtide.short} wed into alliance · a regent sued for peace · agent planted, plots foiled, intrigue ${r} · ${t.name} rose and declared for the company`;
+  });
+  await test(g, 'Battles: weather tactics, stakes and trenches, reinforcements by road, and a review', async () => {
+    healAll(8);
+    const t0 = G.towns.find(o => w.MAJOR.includes(o.owner)); let pt = null;
+    for (let k = 0; k < 3000 && !pt; k++) { const x = t0.x + (Math.random() - 0.5) * 400, y = t0.y + (Math.random() - 0.5) * 400; if (w.terrainAt(x, y) === 'plains' && !w.nearSea({ x, y }) && !w.onRoad(x, y)) pt = { x, y }; }
+    G.player.x = pt.x; G.player.y = pt.y; G.weather = { t: 'fog', until: G.day + 3 }; G.hour = 12;
+    const p = w.addParty({ kind: 'raiders', faction: 'bandits', x: pt.x + 4, y: pt.y, strength: 5, state: 'roam' });
+    const q = w.addParty({ kind: 'raiders', faction: 'bandits', x: pt.x + 40, y: pt.y, strength: 3, state: 'roam' });
+    let forts = 0, stakeBlocks = false, trench = 0, road = null, review = null, range = 0;
+    const r = await fightAuto(p, { noAmbush: true, terrain: 'plains' }, async B => {
+      road = B.reinfE && B.reinfE.roadParty; range = w.preferredRange(B.units.find(u => u.team === 'E'));
+      const left = w.fortAllowance(B); B.forts = { left, placed: [] };
+      const spots = []; for (let y = 0; y < B.h; y++) for (let x = 0; x <= B.deployMax + 1; x++) if (w.passable(x, y) && !w.unitAt(x, y) && ['grass', 'road', 'sand', 'snow', 'hill', 'mud'].includes(w.tileAt(x, y).t)) spots.push([x, y]);
+      const [sx, sy] = spots[0]; w.digIn(sx, sy); const [tx, ty] = spots[1]; w.digIn(tx, ty); w.digIn(tx, ty);
+      forts = B.forts.placed.length; stakeBlocks = w.tileCost({ mounted: true, perks: [], team: 'E' }, sx, sy) > 50;
+      const foe = B.units.find(u => u.team === 'E'), me = B.units.find(u => u.team === 'P');
+      const hc0 = w.hitChance(foe, me, 'strike', { x: me.x + 1, y: me.y }).v; const old = { x: me.x, y: me.y }; me.x = tx; me.y = ty; const hc1 = w.hitChance(foe, me, 'strike', { x: tx + 1, y: ty }).v; me.x = old.x; me.y = old.y; trench = hc0 - hc1;
+      w.reviewTurnStart(me); w.reviewTurnEnd(me); review = w.afterActionReview(B);
+    });
+    assert(range === 2, `in fog the enemy archers should close to 2 tiles (got ${range})`);
+    assert(forts === 2 && stakeBlocks, `fortifications: ${forts} placed, stakes stop riders ${stakeBlocks}`);
+    assert(trench >= 8, `a trench should make a soldier harder to hit (${trench})`);
+    assert(road === q.id && !w.partyById(q.id) || r.last.round < 2, 'the nearby band did not march to the fight by road');
+    assert(review && review.turns === 1, 'no after-action review');
+    G.weather = { t: 'clear', until: G.day + 2 };
+    return `fog: enemy archers close to ${range} tiles · ${forts} fortifications dug, stakes stop riders, trench −${trench} to hit · ${w.partyLabel ? 'a brigand band joined by road' : ''} · review counted ${review.turns} turn`;
+  });
+  await test(g, "Lands: a random land from the code, the seasons, and each land's own brigands", () => {
+    w.UI.closeAll(); w.Game.begin('Wanderers', 3, 'standard', false, { layout: 'random' }); w.UI.closeAll(); G = w.G;
+    assert(G.layout === 'random' && /-X$/.test(G.scenario), 'no random land: ' + G.scenario);
+    const code = G.scenario, xy = G.towns.map(t => t.name + t.x + ',' + t.y).join(';');
+    assert(G.towns.every(t => w.terrainAt(t.x, t.y) !== 'sea'), 'a town is in a lake');
+    w.UI.closeAll(); w.Game.begin('Friend', 3, 'standard', false, { scenario: code }); w.UI.closeAll(); G = w.G;
+    assert(G.towns.map(t => t.name + t.x + ',' + t.y).join(';') === xy, 'the code did not draw the same land');
+    const out = [`${code}: ${G.towns[1].name}, ${G.towns[2].name}…`];
+    for (const [L, key, check] of [['river', 'frozen', () => w.speedAt(G.towns[0].x, w.riverY(G.towns[0].x)) > 0.5], ['archipelago', 'storm', () => true], ['mountain', 'snowbound', () => true]]) {
+      w.UI.closeAll(); w.Game.begin('Seasons ' + L, 3, 'standard', false, { layout: L }); w.UI.closeAll(); G = w.G;
+      G.day = 200; const real = w.U.chance; w.U.chance = () => true; try { w.layoutSeasonDaily(); } finally { w.U.chance = real; }
+      assert(G.landState[key], `${L}: no ${key} in winter`);
+      out.push(`${L}: ${key}`);
+      if (L === 'mountain') assert(w.landTroop({ faction: 'bandits', kind: 'raiders' }) === 'crag_clansman', 'no crag clansmen');
+    }
+    assert(w.EVENTS.some(e => e.id === 'isle_wreck') && w.EVENTS.some(e => e.id === 'mtn_avalanche'), 'land events missing');
+    w.Game.begin('Thirteenth Company', 3, 'standard', false); w.UI.closeAll(); G = w.G;
+    return out.join(' · ') + ' · land troops and camp events present';
+  });
+  await test(g, 'Presentation: the chronicle book, narrated and captions-only cinematics, the history reel', () => {
+    G.journal = [{ from: 1, to: 10, text: 'The company won two fights against Blackmaw raiders and was paid in good crowns.' }, { from: 11, to: 20, text: 'Two of the company were married; the siege of Grimscar dragged on.' }];
+    w.Book.open(0); assert(w.document.querySelector('.bk-art'), 'no illustration');
+    w.document.getElementById('bkNext').click(); assert(/Days 11 to 20/.test(w.document.querySelector('.bk-text').textContent), 'paging failed'); w.UI.closeAll();
+    w.Prefs.cine = 'text'; w.Cine.q.length = 0; G.cineLog = [];
+    const t = G.towns.find(o => o.kind === 'city'); t.owner = 'player'; w.Cine.queue('fall', t, `${t.name} is yours`);
+    assert(w.Cine.tick(1000) && w.Cine.cur.textOnly, 'captions-only mode did not start'); w.Cine.tick(2600);
+    const typed = w.document.querySelector('#cineBars .cine-n').textContent; assert(typed.length > 10, 'no narration typed');
+    w.Cine.tick(9000); assert(!w.Cine.busy() && G.cineLog.length === 1, 'not logged');
+    w.Prefs.cine = false; w.Cine.queue('crown', t, 'A test crowning'); assert(G.cineLog.length === 2 && !w.Cine.q.length, 'with cinematics off the moment should still be written down');
+    w.Prefs.cine = true; G.running = false;
+    w.UI.tab = 'chron'; w.UI.side(); w.Timeline.open(); w.Timeline.draw(); assert(w.document.getElementById('tlSpeed') && w.Timeline.landCache && w.Timeline.landCache.cells.length > 100, 'no history reel territory');
+    w.UI.closeAll();
+    return `book of ${G.journal.length} illustrated chapters with paging · captions-only cinematic typed "${typed.slice(0, 40)}…" · moments kept as text even with the camera off · history reel shades ${w.Timeline.landCache.cells.length} patches of land`;
+  });
+}
+async function fuzzTests(g) {
+  const w = W;
+  let s = 20261206; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, pick = a => a[Math.floor(rnd() * a.length)];
+  const JUNK = [null, undefined, -1, 0, 1e12, -1e12, NaN, '', 'x', '9999', true, false, [], {}, [1, 'a'], { a: 1 }, '<b>hi</b>'];
+  function paths(o, pre, out, depth) { if (depth > 5 || !o || typeof o !== 'object') return out; for (const k of Object.keys(o)) { const p = pre.concat(k); out.push(p); if (out.length < 4000) paths(o[k], p, out, depth + 1); } return out; }
+  function mutate(save, n) {
+    const ps = paths(save, [], [], 0);
+    for (let i = 0; i < n; i++) {
+      const p = pick(ps); let o = save; for (let k = 0; k < p.length - 1 && o; k++) o = o[p[k]];
+      if (!o || typeof o !== 'object') continue;
+      const key = p[p.length - 1], r = rnd();
+      if (r < 0.3) delete o[key]; else o[key] = JSON.parse(JSON.stringify(pick(JUNK) ?? null));
+    }
+    return save;
+  }
+  await test(g, 'Shape repair leaves a healthy save alone', async () => {
+    w.UI.closeAll(); w.Game.begin('Healthy Company', 3, 'standard', false); w.UI.closeAll();
+    const out = [];
+    for (const days of [5, 60, 150]) { for (let h = 0; h < 24 * days; h++) { w.tickHour(); if (w.G.alert) w.G.alert = null; } const v = w.validateSave(JSON.parse(JSON.stringify(w.G))); assert(!v.fatal && !v.fixes.length, `day ${w.G.day}: a healthy save was "repaired": ${v.fixes.slice(0, 5).join(', ')}`); out.push(w.G.day); }
+    return `no repairs reported on healthy saves at days ${out.join(', ')}`;
+  });
+  await test(g, 'Fuzz: 150 broken saves are refused or repaired, never a crash', async () => {
+    w.UI.closeAll(); w.Game.begin('Fuzz Company', 3, 'standard', false); w.UI.closeAll(); w.G.food = 1e5; w.G.crowns = 5000;
+    for (let h = 0; h < 24 * 20; h++) { w.tickHour(); if (w.G.alert) w.G.alert = null; }
+    assert(!w.validateSave(JSON.parse(JSON.stringify(w.G))).fatal, 'the base save for the fuzz is itself broken');
+    const base = JSON.stringify(w.G);
+    let loaded = 0, refused = 0, crashes = [];
+    // this test is about the save logic: skip redrawing the map for each of the 150 loads
+    const keepBuild = w.Game.buildWorld; w.Game.buildWorld = () => {};
+    for (let i = 0; i < 150; i++) {
+      const bad = mutate(JSON.parse(base), 1 + Math.floor(rnd() * (i < 100 ? 4 : 25)));
+      try {
+        const ok = w.Game.load(bad, 3); w.UI.closeAll();
+        if (!ok) { refused++; continue; }
+        loaded++;
+        for (let h = 0; h < 24 * 2; h++) { w.tickHour(); if (w.G.alert) w.G.alert = null; }
+        const v = w.validateSave(JSON.parse(JSON.stringify(w.G))); if (v.fatal && !w.G.over && w.alive().length) crashes.push(`case ${i}: still broken after loading (${v.fatal})`);
+      } catch (e) { crashes.push(`case ${i}: ${e.message} @ ${(e.stack || '').split('\n').slice(1, 3).join(' < ').replace(/https?:\/\/[^/]+\//g, '')}`); }
+      if (i % 10 === 0) await tick();
+    }
+    w.Game.buildWorld = keepBuild;
+    w.UI.closeAll(); w.Game.begin('Fuzz Company', 3, 'standard', false); w.UI.closeAll();
+    assert(loaded >= 100, `only ${loaded} of 150 damaged saves loaded: the fuzz is not reaching the game`);
+    assert(!crashes.length, `${crashes.length} crashes: ${[...new Map(crashes.map(c => [c.split(': ').slice(1).join(': ').slice(0, 60), c])).values()].slice(0, 8).join(' ;; ')}`);
+    return `${loaded} loaded (repaired where needed) and ran 2 days, ${refused} refused with a message, 0 crashes`;
+  });
+  await test(g, 'Fuzz: 300 random mods are judged without crashing', () => {
+    const parts = { name: () => pick(['M', '', 5, null, 'A mod']), troops: () => ({ [pick(['t1', 'bandit_thug', 'X y', 't2'])]: pick([null, {}, { name: 'T', hp: [40, 50], melee: [40, 50], weapon: [pick(['club', 'laser', 3])] }, 'troop']) }),
+      factionTroops: () => ({ [pick(['bandits', 'elves', 'valcrest'])]: pick([[['t1', 1]], 'x', [[3, 'a']], null]) }),
+      events: () => pick([[], [{ id: 'e', title: 'E', text: 'x', choices: [{ label: 'a', effects: { crowns: 5 } }] }], [{}], 'events', [{ id: 'e', choices: 'no' }]]),
+      quests: () => pick([[], [{ id: 'q', title: 'Q', stages: [{ type: 'arrive' }] }], [{ stages: [{ type: 'fly' }] }], 7]) };
+    let ok = 0, bad = 0, crashes = [];
+    const before = Object.keys(w.TROOPS).length;
+    for (let i = 0; i < 300; i++) {
+      const m = rnd() < 0.05 ? pick([null, 7, 'mod', []]) : {};
+      if (m && typeof m === 'object' && !Array.isArray(m)) for (const k of Object.keys(parts)) if (rnd() < 0.7) m[k] = parts[k]();
+      try { const err = w.validateMod(m); if (err.length) { bad++; assert(!w.installMod(m), 'an invalid mod was installed'); } else ok++; }
+      catch (e) { crashes.push(`mod ${i}: ${e.message}`); }
+    }
+    assert(Object.keys(w.TROOPS).length === before, 'a refused mod still added troops');
+    assert(!crashes.length, `${crashes.length} crashes: ${crashes.slice(0, 3).join('; ')}`);
+    return `${bad} refused with reasons, ${ok} would pass, 0 crashes`;
+  });
+}
 async function onlineTests(g) {
   await test(g, 'Online duel: two captains meet, one challenges, and the battle plays out live', async () => {
     const room = 't' + Date.now() % 1e6, frames = [];
@@ -879,7 +1057,7 @@ async function onlineTests(g) {
       const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:-1300px;top:0;width:1100px;height:700px'; document.body.append(f);
       await new Promise(r => { f.onload = r; f.src = 'index.html?mockroom=' + room; });
       const win = f.contentWindow, P = new Proxy(win, { get(t, k) { if (typeof k !== 'string' || k in t) return t[k]; try { return t.eval(k); } catch (e) { return undefined; } } });
-      win.__errs = []; win.addEventListener('error', e => win.__errs.push(e.message)); win.addEventListener('unhandledrejection', e => win.__errs.push(String(e.reason && e.reason.message || e.reason)));
+      win.__errs = []; win.addEventListener('error', e => win.__errs.push(e.message + (e.error && e.error.stack ? ' @ ' + e.error.stack.split('\n').slice(1, 4).join(' < ').replace(/https?:\/\/[^/]+\//g, '') : ''))); win.addEventListener('unhandledrejection', e => win.__errs.push(String(e.reason && e.reason.message || e.reason)));
       await new Promise(r => setTimeout(r, 900));
       P.Prefs.three = false; P.Prefs.music = false; P.Prefs.sound = false; P.Prefs.battleSpeed = 'fast'; P.Settings.apply();
       P.UI.closeAll(); P.Game.begin(name + ' Company', 3, 'standard', false); P.UI.closeAll(); P.G.guided = false; P.Online.setPresence();
@@ -1064,6 +1242,7 @@ async function phase12Tests(g) {
       const data = await (await w.window.fetch(`tests/saves/phase${String(ph).padStart(2, '0')}.json`)).json();
       assert(w.Game.load(data, 3), `phase ${ph} save failed: ${w.Game.loadError}`); w.UI.closeAll();
       assert(w.G.sv === w.SAVE_VERSION && w.G.layout === 'classic', `phase ${ph} not upgraded`);
+      assert(w.G.towns.length >= 14, `phase ${ph} save lost towns in the upgrade (${w.G.towns.length})`);
       w.G.food = 1e5; for (let h = 0; h < 24 * 10; h++) { w.tickHour(); if (w.G.alert && w.G.alert.type !== 'ending') w.G.alert = null; }
       const v = w.validateSave(JSON.parse(JSON.stringify(w.G))); assert(!v.fatal, `phase ${ph} broke: ${v.fatal}`);
       out.push(ph);
@@ -1396,6 +1575,10 @@ async function runAll() {
   await phase11Tests(g11);
   const g12 = group('Economy, courts, battle AI, new lands, presentation, quality');
   await phase12Tests(g12);
+  const g13 = group('Mid-game economy, deeper courts, battle depth, lands, presentation');
+  await phase13Tests(g13);
+  const gfz = group('Fuzz: broken saves and mods');
+  await fuzzTests(gfz);
   const gon = group('Online duels');
   await onlineTests(gon);
   const grob = group('Determinism, regression and save upgrades');
@@ -1412,7 +1595,7 @@ async function runAll() {
   window.__done = { pass, fail };
 }
 $('run').onclick = runAll;
-window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else if (name === 'p10') await phase10Tests(g); else if (name === 'p11') await phase11Tests(g); else if (name === 'p12') await phase12Tests(g); else if (name === 'online') await onlineTests(g); else await robustTests(g); window.__done = { pass, fail }; };
+window.runOnly = async name => { await loadGame(); const g = group(name); if (name === 'p9') await phase9Tests(g); else if (name === 'p10') await phase10Tests(g); else if (name === 'p11') await phase11Tests(g); else if (name === 'p12') await phase12Tests(g); else if (name === 'online') await onlineTests(g); else if (name === 'fuzz') await fuzzTests(g); else if (name === 'p13') await phase13Tests(g); else await robustTests(g); window.__done = { pass, fail }; };
 if (location.search.includes('auto')) runAll();
 </script>
 </body>

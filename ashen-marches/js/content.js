@@ -227,3 +227,4 @@ QUESTS.drowned = {
     return { cont: true, msg: `Among the wreckers' loot: the map's last clue. The hoard lies by the ruins ${regionName(r)}.` };
   },
 };
+if (typeof landEventsInstall === 'function') landEventsInstall();

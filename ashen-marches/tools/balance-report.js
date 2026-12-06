@@ -46,6 +46,12 @@ const report = {
 };
 fs.mkdirSync(path.join(root, 'reports'), { recursive: true });
 fs.writeFileSync(path.join(root, 'reports', 'balance-report.json'), JSON.stringify(report, null, 1));
+// the trend: one line per phase (or per labelled run), so a change can be compared with the last
+const histFile = path.join(root, 'reports', 'balance-history.json'), label = process.env.PHASE || 'latest';
+let hist = []; try { hist = JSON.parse(fs.readFileSync(histFile, 'utf8')); } catch (e) { hist = []; }
+hist = hist.filter(h => h.label !== label).concat({ label, date: report.generated, runs: RUNS, days: DAYS, survivalPct: report.summary.survivalPct, medianCrowns: report.summary.medianCrowns, winRate: report.summary.winRate, campaignEndings: report.summary.campaignEndings, campaigns: CAMPAIGNS });
+fs.writeFileSync(histFile, JSON.stringify(hist, null, 1));
+for (const h of hist) console.log(`  trend ${h.label}: ${h.survivalPct}% survived, median ${h.medianCrowns} crowns, endings ${h.campaignEndings}/${h.campaigns}`);
 console.log(`${ok.length}/${RUNS} survived ${DAYS} days (${report.summary.survivalPct}%) · median crowns ${report.summary.medianCrowns} · battles won ${report.summary.winRate}% · campaign endings ${report.summary.campaignEndings}/${CAMPAIGNS} · ${report.seconds}s`);
 for (const [k, v] of Object.entries(report.byLayout)) console.log(`  ${k}: ${v.survived}/${v.runs}, median crowns ${v.medianCrowns}`);
 for (const [k, v] of Object.entries(report.byCrisis)) console.log(`  crisis ${k}: ${v.survived}/${v.runs}`);

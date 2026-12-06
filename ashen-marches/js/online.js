@@ -349,7 +349,7 @@ const Online = {
     this.setPresence();
   },
   onInit(m) {
-    const D = this.duel; if (!D || D.role !== 'guest' || m.isMe || m.peer !== D.opp) return;
+    const D = this.duel; if (!D || D.role !== 'guest' || m.isMe || m.peer !== D.opp || D.ended) return; // a late message after the duel is over
     const d = m.data || {}; if (d.code !== D.code || !intIn(d.part, 0, 60) || !intIn(d.of, 1, 61)) return;
     D.seen = Date.now();
     if (D.parts.of !== d.of) D.parts = { of: d.of };
@@ -387,7 +387,7 @@ const Online = {
     this.addMirrorUnits(units);
   },
   addMirrorUnits(units) {
-    const B = Battle.B;
+    const B = Battle.B; if (!B || !B.remote) return;
     for (let i = B.units.length; i < units.length; i++) {
       const s = units[i] || {};
       const mine = s.team === 'E';

@@ -87,7 +87,7 @@ function rumorsDaily() {
   for (const key of ['fame', 'infamy']) {
     const m = G.rumor[key], next = Object.assign({}, m);
     // talk travels one road a day, losing a little in the telling
-    for (const [a, b] of G.roads) {
+    for (const [a, b] of roadPairs()) {
       const va = m[a] || 0, vb = m[b] || 0, d = (va - vb) * 0.18;
       next[a] = (next[a] || 0) - d; next[b] = (next[b] || 0) + d;
     }

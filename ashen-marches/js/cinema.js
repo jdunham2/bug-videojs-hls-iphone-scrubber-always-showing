@@ -8,10 +8,11 @@ const Cine = {
   q: [], cur: null, seen: 0,
   /* Called from game logic; does nothing headless or when the player has turned it off. */
   queue(kind, pt, title, sub) {
-    if (typeof document === 'undefined' || !pt || typeof Prefs === 'undefined' || Prefs.cine === false) return;
+    if (typeof document === 'undefined' || !pt || typeof Prefs === 'undefined') return;
+    if (Prefs.cine === false) { if (typeof cineTranscript === 'function') cineTranscript({ kind, title, place: pt.name || null }); return; } // off: still kept as text in the Chronicle
     if (kind === 'fall' && pt.owner !== 'player' && U.dist(pt, G.player) > 650 && !(G.crownWar && !G.crownWar.over)) return; // only nearby falls, unless it matters
     if (this.q.length > 3) return;
-    this.q.push({ kind, x: pt.x, y: pt.y, title, sub: sub || CINE_KINDS[kind] || '' });
+    this.q.push({ kind, x: pt.x, y: pt.y, title, place: pt.name || null, sub: sub || CINE_KINDS[kind] || '' });
   },
   busy() { return !!this.cur; },
   /* Driven by the frame loop: pans the camera out to the moment, holds, then hands it back. */
@@ -23,11 +24,17 @@ const Cine = {
       const OWc = OW3.on ? OW3.cam : OW.cam;
       this.cur.from = { x: OWc.x, y: OW3.on ? OWc.z : OWc.y, zoom: OWc.zoom, follow: OWc.follow };
       this.cur.wasRunning = G.running; G.running = false;
+      this.cur.line = typeof narrate === 'function' ? narrate(this.cur) : '';
+      this.cur.textOnly = typeof cineTextOnly === 'function' && cineTextOnly();
+      if (typeof cineTranscript === 'function') cineTranscript(this.cur);
       this.bars(true, this.cur);
       if (typeof Sfx !== 'undefined') Sfx.play(this.cur.kind === 'crown' ? 'fanfare' : 'horn');
     }
     const c = this.cur, t = (now - c.t0) / 1000, OWc = OW3.on ? OW3.cam : OW.cam;
     const PAN = 1.2, HOLD = 2.6, BACK = 1;
+    // the narration is typed out under the title, like a voice over the scene
+    const nEl = document.querySelector('#cineBars .cine-n'); if (nEl && c.line) nEl.textContent = c.line.slice(0, Math.max(0, Math.round((t - 0.4) * 38)));
+    if (c.textOnly) { if (t > 4.6) this.end(); return true; } // captions only: no camera flight
     OWc.follow = false;
     const k = t < PAN ? easeInOut(t / PAN) : t < PAN + HOLD ? 1 : Math.max(0, 1 - easeInOut((t - PAN - HOLD) / BACK));
     const tx = U.lerp(c.from.x, c.x, k), ty = U.lerp(c.from.y, c.y, k);
@@ -46,10 +53,10 @@ const Cine = {
   skip() { if (this.cur) { this.q.length = 0; this.cur.t0 = -1e9; this.end(); } },
   bars(on, c) {
     let el = document.getElementById('cineBars');
-    if (!el) { el = document.createElement('div'); el.id = 'cineBars'; el.className = 'cine'; el.innerHTML = '<div class="cine-top"></div><div class="cine-bot"><b class="cine-t"></b><span class="cine-s"></span><button class="btn tiny" id="cineSkip">Skip</button></div>'; document.body.appendChild(el); el.querySelector('#cineSkip').onclick = () => this.skip(); }
+    if (!el) { el = document.createElement('div'); el.id = 'cineBars'; el.className = 'cine'; el.innerHTML = '<div class="cine-top"></div><div class="cine-bot"><div class="cine-cap"><b class="cine-t"></b><span class="cine-s"></span><i class="cine-n" aria-hidden="true"></i></div><button class="btn tiny" id="cineSkip">Skip</button></div>'; document.body.appendChild(el); el.querySelector('#cineSkip').onclick = () => this.skip(); }
     el.classList.toggle('on', !!on);
     el.setAttribute('aria-hidden', on ? 'false' : 'true');
-    if (on && c) { el.querySelector('.cine-t').textContent = c.title; el.querySelector('.cine-s').textContent = c.sub; if (typeof UI !== 'undefined' && UI.announce) UI.announce(`${c.sub}: ${c.title}`); }
+    if (on && c) { el.querySelector('.cine-t').textContent = c.title; el.querySelector('.cine-s').textContent = c.sub; el.querySelector('.cine-n').textContent = ''; el.classList.toggle('text-only', !!c.textOnly); if (typeof UI !== 'undefined' && UI.announce) UI.announce(`${c.sub}: ${c.title}. ${c.line || ''}`); }
   },
 };
 const easeInOut = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;

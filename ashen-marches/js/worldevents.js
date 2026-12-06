@@ -72,7 +72,7 @@ const WORLD_EVENTS = {
         if (t.revolt <= 0 && t.owner !== undefined) { if (E.towns.includes(t.id)) addLog(`The revolt in ${t.name} burns itself out.`, 'war'); t.revolt = 0; }
       }
       // talk travels the roads
-      for (const [a, b] of G.roads) for (const [s, d] of [[a, b], [b, a]]) { const S = G.towns[s], D = G.towns[d]; if (S.revolt > 3 && !D.revolt && D.kind !== 'keep' && D.kind !== 'fort' && (D.loyalty ?? 60) < 50 && U.chance(0.12)) { D.revolt = 10; E.towns.push(D.id); addLog(`The revolt spreads to ${D.name}!`, 'war', true); } }
+      for (const [a, b] of roadPairs()) for (const [s, d] of [[a, b], [b, a]]) { const S = G.towns[s], D = G.towns[d]; if (S.revolt > 3 && !D.revolt && D.kind !== 'keep' && D.kind !== 'fort' && (D.loyalty ?? 60) < 50 && U.chance(0.12)) { D.revolt = 10; E.towns.push(D.id); addLog(`The revolt spreads to ${D.name}!`, 'war', true); } }
       if (!G.towns.some(t => t.revolt)) E.until = G.day;
     },
   },

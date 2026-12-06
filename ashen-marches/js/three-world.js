@@ -135,6 +135,7 @@ const OW3 = {
 
   /* ---------- terrain ---------- */
   hRaw(x, y) {
+    if (typeof frozenAt === 'function' && frozenAt(x, y)) return -1.5; // ice sits on the water
     if (isSea(x, y)) return -16;
     const e = elevAt(x, y);
     let h = (e - 0.45) * 40;
@@ -154,8 +155,14 @@ const OW3 = {
 
   build() {
     if (!this.on || !G) return;
-    // clean previous campaign
-    if (this.root) this.scene.remove(this.root);
+    // clean previous campaign, and free its GPU memory (each new game or load used to leak the old world)
+    if (this.root) {
+      this.scene.remove(this.root);
+      this.root.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        for (const m of [].concat(o.material || [])) { for (const k of ['map', 'alphaMap', 'emissiveMap']) if (m[k]) m[k].dispose(); m.dispose(); }
+      });
+    }
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.parties.clear(); this.labels.forEach(l => l.remove()); this.labels.clear();
     for (const T of this.towns) if (T && T.el) T.el.remove(); // town labels from the last world
@@ -176,7 +183,7 @@ const OW3 = {
       const y = h[U.clamp(j, 0, ny - 1) * nx + U.clamp(i, 0, nx - 1)];
       pos.setY(k, y);
       const t = terrainAt(x, z);
-      let c = COL[t].slice();
+      let c = typeof frozenAt === 'function' && frozenAt(x, z) ? [0.8, 0.86, 0.9] : COL[t].slice();
       const n = (fbm(nz, x / 40, z / 40, 2) - 0.5) * 0.12;
       c = c.map(v => v + n);
       if (y > 70) { const s = U.clamp((y - 70) / 25, 0, 1); c = c.map((v, q) => U.lerp(v, [0.92, 0.9, 0.86][q], s)); }

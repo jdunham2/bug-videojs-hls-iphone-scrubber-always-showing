@@ -68,7 +68,7 @@ function layoutElev(x, y, e) {
   return e;
 }
 /* Crossing water: ferries in the isles, fords on the river. */
-function layoutSeaSpeed() { return W.layout === 'archipelago' ? 0.4 : W.layout === 'river' ? 0.3 : 0.08; }
+function layoutSeaSpeed() { return W.layout === 'archipelago' ? 0.4 : W.layout === 'river' ? 0.3 : W.layout === 'random' ? 0.25 : 0.08; }
 /* Trade routes beyond the spanning tree. */
 function layoutRoads(edges) {
   const L = layoutOf(G), has = (a, b) => edges.some(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a));
@@ -94,3 +94,102 @@ function layoutBox() {
   const L = LAYOUTS[layoutOf(G)];
   return `<div class="pbox sm"><b>${U.esc(L.name)}</b> · ${U.esc(L.desc)}</div>`;
 }
+
+/* ---------- phase 13: a random land from the scenario code ---------- */
+LAYOUTS.random = { name: 'A land unknown', code: 'X', desc: 'A new land drawn from the scenario code: towns, lakes and hills in new places, with new names. The same code always draws the same land.' };
+LAYOUT_BY_CODE.X = 'random';
+const RL_A = ['Ash', 'Bram', 'Cold', 'Dun', 'Elm', 'Fen', 'Gor', 'Hay', 'Iron', 'Kil', 'Lark', 'Mire', 'Nor', 'Oak', 'Pike', 'Rook', 'Stone', 'Thorn', 'Wold', 'Yew'];
+const RL_B = ['ford', 'by', 'mere', 'wick', 'stead', 'holm', 'ham', 'burn', 'gate', 'cross', 'fell', 'moor', 'ley', 'wall', 'mouth', 'hurst'];
+function rlRng(seed) { let s = (seed ^ 0x5eed1e) >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/* Town sites drawn from the seed: each town keeps its house and kind and its side of the Ashwall, but
+   moves up to 170 paces, stays apart from the others and gets a new name. Ports keep their coast. */
+function randomTowns(seed) {
+  const r = rlRng(seed), placed = [], used = new Set();
+  return TOWNS.map((d, i) => {
+    let best = { x: d.x, y: d.y };
+    if (d.kind !== 'port') for (let k = 0; k < 40; k++) {
+      const x = Math.round(U.clamp(d.x + (r() - 0.5) * 340, 70, 1780)), y = Math.round(U.clamp(d.y + (r() - 0.5) * 340, 70, 730));
+      if ((x < RIDGE_X) !== (d.x < RIDGE_X) || Math.abs(x - RIDGE_X) < 90) continue;
+      if (placed.every(p => Math.hypot(p.x - x, p.y - y) > 125)) { best = { x, y }; break; }
+    }
+    placed.push(best);
+    let name; do { name = RL_A[Math.floor(r() * RL_A.length)] + RL_B[Math.floor(r() * RL_B.length)]; } while (used.has(name)); used.add(name);
+    const keep = d.kind === 'city' && /Keep|Hold|Sanctum/.test(d.name) ? d.name.split(' ')[0] + ' ' + name : name; // the great seats keep their house's name
+    return Object.assign({}, d, { name: keep, x: best.x, y: best.y });
+  });
+}
+const _layoutTowns = layoutTowns;
+layoutTowns = function (layout, seed) { return layout === 'random' ? randomTowns(seed ?? (G ? G.seed : 1)) : _layoutTowns(layout); };
+const _layoutSea = layoutSea;
+layoutSea = function (x, y) {
+  if (W.layout !== 'random') return _layoutSea(x, y);
+  let dmin = 1e9; for (const p of W.landPts) { const d = Math.abs(p.x - x) + Math.abs(p.y - y); if (d < dmin) dmin = d; }
+  return dmin > 95 && fbm(W.noiseE, x / 140 + 17, y / 140 + 3, 3) < 0.36; // lakes and inlets
+};
+const _layoutElev = layoutElev;
+layoutElev = function (x, y, e) { return W.layout === 'random' ? e + (fbm(W.noiseM, x / 120 + 5, y / 120 + 9, 3) - 0.5) * 0.3 : _layoutElev(x, y, e); };
+const _prepLayout = prepLayout;
+prepLayout = function () {
+  _prepLayout();
+  if (W.layout === 'random') { W.townPts = layoutTowns('random', G.seed); W.landPts = W.townPts.map(t => ({ x: t.x, y: t.y })).concat([{ x: 250, y: 380 }, { x: 690, y: 320 }, { x: 1500, y: 400 }, { x: 1640, y: 470 }, { x: 1380, y: 640 }, { x: 760, y: 640 }, { x: 980, y: 420 }]); }
+};
+
+/* ---------- phase 13: the seasons change each land ---------- */
+/* Winter freezes the Long Valley's river (cross anywhere), autumn and winter storms close the isles'
+   ferry lanes for days at a time, and winter snow closes the High Kingdom's passes. */
+function landSeason() { return typeof seasonOf === 'function' ? seasonOf().k : 'summer'; }
+function layoutSeasonDaily() {
+  const L = layoutOf(G), k = landSeason();
+  const was = G.landState || {}; const now = {};
+  if (L === 'river') now.frozen = k === 'winter';
+  if (L === 'archipelago') { now.storm = (was.storm && G.day < (was.stormUntil || 0)) || ((k === 'autumn' || k === 'winter') && U.chance(0.06)); now.stormUntil = now.storm ? (was.storm ? was.stormUntil : G.day + U.ri(3, 6)) : 0; }
+  if (L === 'mountain') now.snowbound = k === 'winter';
+  if (now.frozen && !was.frozen) addLog('The river freezes hard. Armies and caravans cross the Long Valley wherever they like.', 'world', true);
+  if (was.frozen && !now.frozen) addLog('The ice on the river breaks up. The fords and bridges matter again.', 'world', true);
+  if (now.storm && !was.storm) addLog(`Storms close the ferry lanes between the isles until about day ${now.stormUntil}.`, 'world', true);
+  if (was.storm && !now.storm) addLog('The storms blow out. The ferries sail again.', 'world');
+  if (now.snowbound && !was.snowbound) addLog('Snow closes the high passes. Travel across the mountains is slow and bitter until spring.', 'world', true);
+  if (was.snowbound && !now.snowbound) addLog('The passes open with the thaw.', 'world');
+  G.landState = now;
+  if (!!now.frozen !== !!was.frozen) redrawLand();
+}
+/* Frozen river water, drawn as ice on both maps. */
+const frozenAt = (x, y) => !!(G && G.landState && G.landState.frozen && W.layout === 'river' && x < 1830 && isSea(x, y));
+/* The map is redrawn when the river freezes or thaws. */
+function redrawLand() { if (typeof document !== 'undefined' && typeof Game !== 'undefined' && Game.buildWorld && typeof OW !== 'undefined') try { Game.buildWorld(); } catch (e) { /* the map redraws on the next load */ } }
+/* Speed changes for the season, applied on top of the land's own. */
+function layoutSeasonSpeed(x, y, sp, onRoadNow) {
+  const S = G && G.landState; if (!S) return sp;
+  if (S.frozen && W.layout === 'river' && isSea(x, y) && x < 1830) return 0.85;
+  if (S.storm && W.layout === 'archipelago' && isSea(x, y)) return 0.1;
+  if (S.snowbound && W.layout === 'mountain') { const t = terrainAt(x, y); if (t === 'mountain' || t === 'hills') return Math.min(sp, onRoadNow ? 0.6 : 0.3); }
+  return sp;
+}
+
+/* ---------- phase 13: troops and camp events of each land ---------- */
+const LAND_TROOPS = {
+  archipelago: { key: 'isle_wrecker', t: { name: 'Wrecker', kind: 'human', look: 'redtide', hp: [44, 54], melee: [50, 58], ranged: [44, 52], def: [2, 6], resolve: 40, weapon: ['spear', 'dagger'], armor: ['rags', 'gambeson'], helmet: ['none', 'hood'], shield: [null, 'buckler'] } },
+  river: { key: 'fen_archer', t: { name: 'Fen archer', kind: 'human', look: 'bandit', hp: [40, 48], melee: [40, 48], ranged: [56, 64], def: [2, 6], resolve: 36, weapon: ['bow'], armor: ['gambeson'], helmet: ['hood'], shield: [null] } },
+  mountain: { key: 'crag_clansman', t: { name: 'Crag clansman', kind: 'human', look: 'bandit', hp: [54, 64], melee: [56, 64], ranged: 30, def: [3, 7], resolve: 50, weapon: ['axe', 'mace'], armor: ['gambeson', 'mail'], helmet: ['cap'], shield: [null, 'buckler'] } },
+};
+for (const k in LAND_TROOPS) TROOPS[LAND_TROOPS[k].key] = LAND_TROOPS[k].t;
+/* A brigand band of a land musters one or two of its own kind. */
+function landTroop(p) { const T = LAND_TROOPS[layoutOf(G)]; return T && p && p.faction === 'bandits' && p.kind !== 'wolves' ? T.key : null; }
+/* Installed once the event list exists (content.js calls this). */
+function landEventsInstall() { if (typeof EVENTS === 'undefined' || EVENTS.some(e => e.id === 'isle_wreck')) return; EVENTS.push(
+  { id: 'isle_wreck', title: 'Lights on the rocks', scene: 'storm', w: 3, cond: () => layoutOf(G) === 'archipelago' && alive().length ? { m: U.pick(alive()) } : null,
+    text: c => `At night, lanterns swing on the headland: wreckers luring a merchant cog onto the rocks. ${c.m.name} wants to do something about it.`,
+    choices: [
+      { label: 'Douse the false lights', ok: c => { changeMood(c.m, 8); gainRenown(6, 'a ship saved'); changeRep('redtide', -5); changeRep('guild', 8); return 'The cog finds the channel. The wreckers curse you from the cliff, and Compact merchants hear of it.'; } },
+      { label: 'Wait, and pick over the wreck', ok: c => { G.crowns += 90; changeMood(c.m, -6); return 'By dawn the beach is strewn with barrels. You fill your purse and try not to look at the drowned.'; } }] },
+  { id: 'river_ferry', title: 'The ferryman\'s toll', scene: 'dawn', w: 3, cond: () => layoutOf(G) === 'river' && !(G.landState && G.landState.frozen) ? { m: U.pick(alive()) } : null,
+    text: c => `The ferryman at the crossing doubles his toll for armed men. ${c.m.name} fingers a sword hilt.`,
+    choices: [
+      { label: 'Pay it (30 crowns)', ok: () => { G.crowns = Math.max(0, G.crowns - 30); return 'He grins and poles you across. Nobody likes him, but everyone needs him.'; } },
+      { label: 'Take the ferry by force', ok: c => { changeMood(c.m, 4); const t = nearestTown(G.player); if (t) changeRep(t.owner, -8); return 'You pole yourselves across. The ferryman runs to complain to whoever rules here.'; } }] },
+  { id: 'mtn_avalanche', title: 'Snow on the high road', scene: 'grey', w: 3, cond: () => layoutOf(G) === 'mountain' ? { m: U.pick(alive()) } : null,
+    text: c => `A crack like thunder above the road. ${c.m.name} shouts, and the company scrambles as a slide of snow and rock comes down.`,
+    choices: [
+      { label: 'Dig out the road and push on', ok: () => { for (const m of alive()) changeMood(m, -3); G.food = Math.max(0, G.food - alive().length * 2); return 'A day lost to shovels and cold hands, but the road is clear.'; } },
+      { label: 'Turn back for the valley', ok: () => 'You take the long way round. Slower, and nobody is buried.' }] },
+); }

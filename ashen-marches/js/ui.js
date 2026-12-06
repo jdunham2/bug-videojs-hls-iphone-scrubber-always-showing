@@ -111,11 +111,13 @@ const UI = {
     });
     el.querySelectorAll('[data-merc]').forEach(b => b.onclick = () => this.open(c => this.mercSheet(c, mercById(+b.dataset.merc))));
     const mc = el.querySelector('#cMakeCamp'); if (mc) mc.onclick = () => Camp.open();
+    el.querySelectorAll('[data-loan]').forEach(b => b.onclick = () => { const v = b.dataset.loan; if (v === 'repay') repayLoan(); else takeLoan(+v); Sfx.play('coin'); this.side(); this.hud(); });
     const cb = el.querySelector('#cBonds'); if (cb) cb.onclick = () => Relations.open();
     const cc = el.querySelector('#cCouncil'); if (cc) cc.onclick = () => Council.open();
     const dg = el.querySelector('#wDanegeld'); if (dg) dg.onclick = () => { const e = payDanegeld(); if (e) this.toast(e); this.side(); this.hud(); };
     const wd = el.querySelector('#wDiplo'); if (wd) wd.onclick = () => Diplomacy.open();
     const jn = el.querySelector('#cJournal'); if (jn) jn.onclick = () => Journal.open();
+    const bk = el.querySelector('#cBook'); if (bk) bk.onclick = () => Book.open();
     if (typeof bindCompanyTools === 'function') bindCompanyTools(el, this);
     el.querySelectorAll('[data-gopt]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.gopt.split(',').map(Number); G.player.goal = { type: 'point' }; G.player.tx = x; G.player.ty = y; G.running = true; OW3.cam.follow = true; this.hud(); });
     el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
@@ -141,6 +143,7 @@ const UI = {
     h += `<div class="row wrap" style="gap:6px;margin:8px 0"><button class="btn tiny" id="cMakeCamp" ${canCamp() ? '' : 'disabled'} title="${G.campDay === G.day ? 'Already camped today' : 'Halt for the night: watch, train, cook, tend wounds'}">Make camp</button><button class="btn tiny" id="cBonds">Relationships</button><button class="btn tiny" id="cCouncil">${G.indep ? 'Captain and council' : 'Captain'}</button>${watchActive() ? '<span class="sm pos">Sentries posted</span>' : ''}</div>`;
     h += companyToolsBox();
     h += socialBox();
+    if (typeof patronBox === 'function') h += patronBox() + loanBox();
     const cargo = GOOD_KEYS.filter(g => G.cargo[g] > 0).map(g => `${G.cargo[g]} ${GOODS[g].name}`).join(', ');
     h += `<div class="pbox"><div class="kv"><span>Cargo</span><b>${cargoUsed()}/${cargoCap()}</b></div><div class="dim sm">${cargo || 'Empty wagon'}</div>
       <div class="kv"><span>Stash</span><b>${G.stash.length} items</b></div><div class="dim sm">${G.stash.map(i => itemName(i)).join(', ') || 'Nothing spare'}</div></div>`;
@@ -263,7 +266,8 @@ const UI = {
     return h + '</div></div>';
   },
   chroniclePanel() {
-    return '<div class="ph"><h3>Chronicle</h3><button class="btn tiny" id="cJournal">Journal</button></div><div class="chron">' + G.log.slice(0, 80).map(l => `<div class="ln k-${l.k}"><span class="dim sm">D${l.d}</span> ${U.esc(l.t)}</div>`).join('') + '</div>';
+    const moments = (G.cineLog || []).slice(-4).reverse().map(c => `<div class="ln"><span class="dim sm">D${c.d}</span> <b>${U.esc(c.title)}</b> <i class="dim">${U.esc(c.line)}</i></div>`).join('');
+    return '<div class="ph"><h3>Chronicle</h3><button class="btn tiny" id="cBook">The book</button><button class="btn tiny" id="cJournal">Journal</button></div>' + (moments ? `<details class="pbox sm"><summary>Great moments (${(G.cineLog || []).length})</summary>${moments}</details>` : '') + '<div class="chron">' + G.log.slice(0, 80).map(l => `<div class="ln k-${l.k}"><span class="dim sm">D${l.d}</span> ${U.esc(l.t)}</div>`).join('') + '</div>';
   },
 
   /* ----- mercenary sheet ----- */
@@ -398,6 +402,7 @@ const UI = {
     if (a.type === 'ending') { Sfx.play('win'); this.showEpilogue(a.key, true); return; }
     if (a.type === 'succession') { Council.succession(a); return; }
     if (a.type === 'wevent') { showWorldEvent(); return; }
+    if (a.type === 'petition') { const card = typeof petitionCard === 'function' && petitionCard(); if (card) this.showEvent(card, {}); return; }
     if (a.type === 'crownwar') { if (G.crownWar && G.crownWar.active) this.showEvent(crownWarCard(), {}); return; }
     if (a.type === 'invasion') { const I = G.invasion; this.showEvent({ title: 'Sails in the north', scene: 'storm', text: () => `Dragon-prowed longships darken the northern sea: the Skarn Reavers, led by ${I.jarl}. They will land wave after wave on the coast and burn whatever they cannot carry. Every house in the Marches is their enemy, and so are you.`, choices: [
       { label: 'Muster the company', ok: () => { for (const m of alive()) changeMood(m, hasT(m, 'brave') ? 8 : 2); return 'The Reavers\' fleets are marked on your map. Catch them at sea with a ship, or meet them where they land. Their jarl carries a legendary hoard.'; } },
@@ -556,7 +561,7 @@ const UI = {
   },
   town_keep(t) {
     const K = t.keep || {};
-    let h = `<p class="dim sm">Greywatch is yours. Upkeep is ${keepUpkeep()} crowns a week. Your reserve rests here, and every upgrade makes the company stronger.</p><div class="items">`;
+    let h = `<p class="dim sm">Greywatch is yours. Upkeep is ${keepUpkeep()} crowns a week${typeof keepGrace === 'function' && keepGrace() ? ' (light while the keep is new)' : ''}; its tolls and rents bring in ${typeof keepIncome === 'function' ? keepIncome() : 0}. Your reserve rests here, and every upgrade makes the company stronger.</p><div class="items">`;
     for (const k in KEEP_UPGRADES) {
       const u = KEEP_UPGRADES[k];
       h += `<div class="item"><b>${u.name}${K[k] ? ' <span class="pos">· built</span>' : ''}</b><span class="dim sm">${u.desc}</span>${K[k] ? '<span></span>' : `<button class="btn tiny" data-up="${k}" ${G.crowns >= u.cost ? '' : 'disabled'}>Build ${u.cost}</button>`}</div>`;
@@ -756,6 +761,7 @@ const UI = {
       c.innerHTML = `<div class="am-head ${rep.victory ? 'win' : 'loss'}"><h2>${rep.victory ? 'Victory' : rep.retreated ? 'Retreat' : 'Defeat'}</h2><span class="dim">${U.esc(rep.partyName)} · ${U.esc(rep.place)}</span></div>
         <div class="am-list">${rows}</div>
         ${loot.length ? `<div class="pbox"><h4>Spoils</h4><div>${loot.join(' · ')}</div>${rep.items.length ? '<div class="dim sm">Gear goes to the stash. Equip it from a mercenary\'s sheet or sell it in town.</div>' : ''}</div>` : ''}
+        ${typeof reviewHtml === 'function' ? reviewHtml(rep.review) : ''}
         ${rep.lines.length ? `<div class="pbox"><h4>Consequences</h4>${rep.lines.map(l => `<p>${U.esc(l)}</p>`).join('')}</div>` : ''}
         ${rep.prisoners && !rep.prisoners.decided ? `<div class="warnbox"><b>${rep.prisoners.list.length} wounded ${rep.prisoners.list.length === 1 ? 'enemy lies' : 'enemies lie'} on the field</b> <span class="dim sm">(${U.esc(rep.prisoners.list.map(x => x.name).join(', '))})</span>
           <div class="row end"><button class="btn tiny" data-pr="spare">Spare them</button><button class="btn tiny" data-pr="ransom">Ransom them</button><button class="btn danger tiny" data-pr="execute">Execute them</button></div></div>` : rep.prisoners && rep.prisoners.msg ? `<div class="pbox">${U.esc(rep.prisoners.msg)}</div>` : ''}

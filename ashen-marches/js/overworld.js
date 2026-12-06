@@ -63,7 +63,7 @@ const OW = {
     const B = 4;
     const nz = makeNoise(G.seed + 99);
     for (let y = 0; y < WORLD_H; y += B) for (let x = 0; x < WORLD_W; x += B) {
-      const t = terrainAt(x, y), col = COL[t];
+      const t = terrainAt(x, y), col = typeof frozenAt === 'function' && frozenAt(x, y) ? [206, 220, 230] : COL[t];
       const n = (fbm(nz, x / 40, y / 40, 2) - 0.5) * 30;
       ctx.fillStyle = `rgb(${col[0] + n | 0},${col[1] + n | 0},${col[2] + n * 0.7 | 0})`;
       ctx.fillRect(x * S, y * S, B * S + 1, B * S + 1);

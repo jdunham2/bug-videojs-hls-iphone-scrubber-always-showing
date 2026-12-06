@@ -86,11 +86,13 @@ const Game = {
       const up = upgradeSave(raw);
       if (up.error) { this.loadError = up.error; return false; }
       G = up.g;
+      { const v2 = validateSave(G); if (v2.fatal) { this.loadError = v2.fatal; return false; } } // an upgrade can uncover more damage
       if (up.steps.length && !note) note = `Your save (format ${up.from}) was upgraded to this version: ${up.steps.slice(-3).join('; ')}.`;
       if (note) setTimeout(() => { UI.toast(note); addLog(note, 'company', true); }, 300);
       FACTIONS.player.name = G.company; Banner.apply();
       G.running = false;
       initTerrain();
+      buildRoadPaths(); // drawn from the roads: never trust the copy in the save
       this.buildWorld();
       UI.side(); UI.hud();
       return true;
@@ -174,7 +176,7 @@ const Tutorial = {
 };
 
 function processAftermath(res) {
-  const rep = { replay: res.replay, tiles0: res.tiles0, victory: res.victory, retreated: res.retreated, partyName: res.partyName, place: res.place, mercs: [], crowns: 0, items: [], lines: [], cargo: null };
+  const rep = { review: res.review, replay: res.replay, tiles0: res.tiles0, victory: res.victory, retreated: res.retreated, partyName: res.partyName, place: res.place, mercs: [], crowns: 0, items: [], lines: [], cargo: null };
   const deaths = [];
   ensureCaptain();
   navalAftermath(res); for (const p of G.parties.slice()) if (p.corsair) removeParty(p);

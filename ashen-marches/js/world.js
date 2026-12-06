@@ -178,15 +178,16 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 function onRoad(x, y) {
-  for (const path of G.roadPaths || []) for (let i = 0; i < path.length - 1; i++) { const A = path[i], B = path[i + 1]; if (segDist(x, y, A.x, A.y, B.x, B.y) < 9) return true; }
+  for (const path of G.roadPaths || []) if (Array.isArray(path)) for (let i = 0; i < path.length - 1; i++) { const A = path[i], B = path[i + 1]; if (segDist(x, y, A.x, A.y, B.x, B.y) < 9) return true; }
   return false;
 }
 const T_SPEED = { plains: 1, forest: 0.72, hills: 0.75, swamp: 0.55, mountain: 0.45, sea: 0.08 };
 function speedAt(x, y) {
-  if (onRoad(x, y)) return 1.3;
+  if (onRoad(x, y)) return G && G.landState && W.layout && W.layout !== 'classic' ? layoutSeasonSpeed(x, y, 1.3, true) : 1.3;
   if (inRidge(x, y) && !inPass(x, y)) return 0.16;
-  const sp = T_SPEED[terrainAt(x, y)];
-  return sp === T_SPEED.sea && W.layout && W.layout !== 'classic' ? layoutSeaSpeed() : sp;
+  let sp = T_SPEED[terrainAt(x, y)];
+  if (sp === T_SPEED.sea && W.layout && W.layout !== 'classic') sp = layoutSeaSpeed();
+  return W.layout && W.layout !== 'classic' && G.landState ? layoutSeasonSpeed(x, y, sp, false) : sp;
 }
 
 /* Roads: a spanning tree on each side of the ridge, joined through the pass. */
@@ -390,7 +391,7 @@ function nearestTown(pt, filter) {
   for (const t of G.towns) { if (filter && !filter(t)) continue; const d = U.dist(t, pt); if (d < bd) { bd = d; best = t; } }
   return best;
 }
-function regionName(pt) { const t = nearestTown(pt); return (U.dist(t, pt) < 40 ? 'at ' : 'near ') + t.name; }
+function regionName(pt) { const t = pt && finite(pt.x) && nearestTown(pt); return t ? (U.dist(t, pt) < 40 ? 'at ' : 'near ') + t.name : 'somewhere in the Marches'; }
 function shortLabel(p) {
   if (p.kind === 'raiders') return p.faction === 'bandits' ? 'brigand raiders' : FACTIONS[p.faction].short + ' raiders';
   if (p.kind === 'camp') return 'a brigand camp';
@@ -898,9 +899,14 @@ function checkPlayerEncounter() {
 /* ---------- Sim: daily ---------- */
 /* Small traders move goods along roads between towns that are not at war.
    Caravans are the big, visible (and raidable) part of trade; this is the trickle. */
+/* The roads as pairs of real towns (a damaged save can never put a missing town in a loop). */
+const roadPairs = () => Array.isArray(G.roads) ? G.roads.filter(r => Array.isArray(r) && G.towns[r[0]] && G.towns[r[1]]) : [];
 function roadTrade() {
-  for (const [a, b] of G.roads) {
-    const A = G.towns[a], B = G.towns[b];
+  if (!Array.isArray(G.roads)) { G.roads = buildRoads(); buildRoadPaths(); }
+  for (const r of G.roads) {
+    if (!Array.isArray(r)) continue;
+    const [a, b] = r, A = G.towns[a], B = G.towns[b];
+    if (!A || !B) continue;
     if (hostile(A.owner, B.owner) || A.siege || B.siege) continue;
     const k = (A.raidedUntil > G.day || B.raidedUntil > G.day) ? 0.02 : 0.06;
     for (const g of GOOD_KEYS) {
@@ -940,6 +946,7 @@ function dailyTick() {
   arcsDaily();
   if (typeof aiDaily === 'function') aiDaily();
   if (typeof courtDaily === 'function') courtDaily();
+  if (typeof layoutSeasonDaily === 'function') layoutSeasonDaily();
   if (typeof socialDaily === 'function') socialDaily();
   if (typeof journalDaily === 'function') journalDaily();
   if (typeof dietDaily === 'function') dietDaily();
@@ -1143,7 +1150,7 @@ function companyDaily() {
     for (const id of G.stakes || []) { const t = townById(id); if (t && !hostile(t.owner, 'player') && !t.siege) income += Math.round(t.prosperity * 0.7); }
     if (income) { G.crowns += income; G.stats.earned += income; addLog(`Your workshop stakes paid ${income} crowns.`, 'trade'); }
     realmPayday();
-    if (typeof patronPayday === 'function') patronPayday();
+    if (typeof patronPayday === 'function') { patronPayday(); keepPayday(); loanPayday(); }
     const total = Math.round(U.sum(ms, m => m.wage) * (typeof wageFactor === 'function' ? wageFactor() : 1) * (hasCouncil('steward') ? 0.9 : 1) * (hasSpec('quartermaster') ? 0.95 : 1)) + (G.ship ? SHIP_UPKEEP : 0) + ((G.wagons || 1) - 1) * 6 + keepUpkeep() + qmFee();
     if (G.crowns >= total) { G.crowns -= total; G.unpaid = false; addLog(`Paid ${total} crowns in wages.`, 'company'); }
     else {

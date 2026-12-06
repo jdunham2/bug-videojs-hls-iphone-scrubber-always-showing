@@ -42,10 +42,10 @@ function factionMechsDaily() {
     const from = U.pick(G.towns.filter(t => t.owner === 'valcrest')), tgt = pickWarTarget('valcrest', from);
     if (tgt) {
       G.factions.valcrest.treasury -= 120;
-      const lord = 'Ser ' + U.pick(OFFICER_FIRST) + ' ' + U.pick(LAST);
+      const lord = 'Ser ' + U.pick(OFFICER_FIRST).split(' ').slice(-1)[0] + ' ' + U.pick(LAST); // the officer's own title is dropped: these are all knights
       addParty({ kind: 'warband', faction: 'valcrest', x: from.x, y: from.y, strength: U.ri(8, 11), target: { type: 'town', id: tgt.id }, vassal: true, comp: [['valcrest_lancer', 3], ['valcrest_knight', 2], ['valcrest_footman', 2], ['valcrest_xbow', 1]], name: `${lord}'s vassals` });
       M.valcrest.next = G.day + U.ri(18, 26);
-      addLog(`${lord} answers House Valcrest's call and rides from ${from.name} with his sworn knights, bound for ${tgt.name}.`, 'war', true);
+      addLog(`${lord} answers House Valcrest's call and rides from ${from.name} with their sworn knights, bound for ${tgt.name}.`, 'war', true);
     } else M.valcrest.next = G.day + 5;
   }
   // Compact: mercenaries for gold
@@ -76,8 +76,9 @@ function factionMechsDaily() {
   // Pale Flame: faith spreads along the roads
   if (live('paleflame')) {
     const F = M.paleflame.faith, next = {};
-    for (const [a, b] of G.roads) for (const [s, d] of [[a, b], [b, a]]) {
+    for (const [a, b] of roadPairs()) for (const [s, d] of [[a, b], [b, a]]) {
       const S = G.towns[s], D = G.towns[d];
+      if (!S || !D) continue;
       if (S.owner !== 'paleflame' || D.owner === 'paleflame' || D.kind === 'keep') continue;
       next[D.id] = (next[D.id] || 0) + 0.55 + S.prosperity / 140;
     }

@@ -119,10 +119,13 @@ const Diplomacy = {
       ${rows}
       <div class="pbox"><b>Between the houses</b><div class="dgrid">${pairs.map(([a, b]) => { const k = pairKey(a, b); return `<div class="sm"><span style="color:${FACTIONS[a].color}">${FACTIONS[a].short}</span> – <span style="color:${FACTIONS[b].color}">${FACTIONS[b].short}</span>: ${chip(diplo(a, b))} <span class="dim">${Math.round(G.rel[k] || 0)}</span></div>`; }).join('')}</div>
         ${typeof aiTreatyBox === 'function' ? aiTreatyBox() : ''}
-        ${typeof courtBox === 'function' ? courtBox() : ''}
+        ${typeof courtBox === 'function' ? courtBox() + courtSpyBox() : ''}
         ${hist.length ? `<div class="sm dim" style="margin-top:6px">${hist.map(h => `Day ${h.day}: ${FACTIONS[h.a].short} and ${FACTIONS[h.b].short} → ${h.state}`).join(' · ')}</div>` : ''}</div>
       <div class="row end"><button class="btn primary" id="dpOk">Close</button></div>`;
     c.querySelectorAll('[data-dt]').forEach(el => el.onchange = () => { const [f, k] = el.dataset.dt.split(':'); const s = this.sel[f] = this.sel[f] || { type: 'nap', days: 60, amount: 60, dir: 'them' }; s[k] = k === 'type' || k === 'dir' ? el.value : +el.value; this.render(c); });
+    c.querySelectorAll('[data-cspy]').forEach(b => b.onclick = () => { if (plantCourtSpy(b.dataset.cspy)) Sfx.play('coin'); this.render(c); UI.hud(); });
+    c.querySelectorAll('[data-cstir]').forEach(b => b.onclick = () => { const r = stirIntrigue(b.dataset.cstir); if (r) UI.toast(r === 'caught' ? 'The scandal breaks, but your agent is caught.' : 'The scandal breaks.', 'war'); this.render(c); UI.hud(); });
+    c.querySelectorAll('[data-cfoil]').forEach(b => b.onclick = () => { if (foilPlots(b.dataset.cfoil)) Sfx.play('coin'); this.render(c); UI.hud(); });
     c.querySelectorAll('[data-dprop]').forEach(b => b.onclick = () => { const f = b.dataset.dprop, s = this.sel[f] || { type: 'nap', days: 60 }; const r = proposeTreaty(f, s.type, s); UI.toast(r.text, 'war'); this.render(c); UI.side(); });
     e$('dpOk').onclick = () => UI.back();
   },

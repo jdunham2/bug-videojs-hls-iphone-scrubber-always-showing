@@ -245,6 +245,7 @@ function enemyUnitsFor(p) {
     if (ITEMS[TROOPS[key].weapon[0]].range && ranged >= Math.ceil(n / 3)) key = comp[0][0];
     if (ITEMS[TROOPS[key].weapon[0]].range) ranged++;
     if (p.kind === 'raiders' && key === 'bandit_thug' && U.chance(0.2)) key = 'bandit_raider';
+    { const lt = typeof landTroop === 'function' && landTroop(p); if (lt && U.chance(0.2)) key = lt; } // a land's own brigands
     units.push(unitFromTroop(key, 'E', p.faction));
   }
   return units;
@@ -327,10 +328,10 @@ Battle.start = function (opts) {
     }
     if (!opts.duel) addHelpers(B, p, h);
     applyFormation(B);
-    if (typeof enemyFormation === 'function' && !opts.duel) enemyFormation(B, p);
+    if (typeof enemyFormation === 'function' && !opts.duel) { enemyFormation(B, p); weatherOrders(B); }
     if (defend && typeof enemyEngines === 'function') enemyEngines(B, p);
     B.tiles0 = B.tiles.map(r => r.map(t => ({ t: t.t, v: t.v, lv: t.lv || 0, stairs: !!t.stairs }))); B.replay = [];
-    if (!opts.duel) { setupAmbush(B, p, opts, !!(defend || siegeTown)); setupReinforcements(B, p, squad); }
+    if (!opts.duel) { setupAmbush(B, p, opts, !!(defend || siegeTown)); setupReinforcements(B, p, squad); roadReinforcements(B, p); }
     for (const u of B.units) { u.px = u.x; u.py = u.y; if (u.team !== 'A' && !u.noncombat) B.initial[u.team]++; u.mor = U.clamp(Math.round(50 + u.resolve / 2), 40, 100); u.mor0 = u.mor; }
     if (defend) B.obj = { type: 'walls', text: `Hold the walls of ${siegeTown.name}. Attackers must raise ladders or break a gate; you fight from above.` };
     else if (!opts.duel) setupObjective(B, p, assault);
@@ -385,6 +386,7 @@ function tileCost(u, x, y) {
   if (c > 50) return 99;
   if (t === 'rampart' && u.team === 'E') return tile.ladder ? 2 : 99; // attackers need ladders
   if (u.mounted && (t === 'forest' || t === 'mud' || t === 'rubble')) return 3; // horses hate trees and mud
+  if (tile.fort === 'stakes') { const f = fortCost(u, tile); if (f > 50) return 99; return (u.perks.includes('pathfinder') ? 1 : c) + f; }
   return (u.perks.includes('pathfinder') ? 1 : c) + (tile.fire ? 2 : 0);
 }
 function abilCost(u, a) {
@@ -479,6 +481,7 @@ function hitChance(att, def, abil, from) {
   const at = tileAt(pos.x, pos.y).t, dt = tileAt(def.x, def.y).t;
   if (dt === 'forest') { const m = ranged ? -15 : -5; v += m; parts.push(['Target in trees', m]); }
   if (dt === 'mud') { v += 10; parts.push(['Target in mud', 10]); }
+  if (tileAt(def.x, def.y).fort === 'trench') { const m = ranged ? -15 : -10; v += m; parts.push(['Target in a trench', m]); }
   const dl = lvAt(pos) - lvAt(def);
   if (dl > 0) { const m = 10 * Math.min(2, dl); v += m; parts.push(['High ground', m]); }
   if (dl < 0) { const m = -10 * Math.min(2, -dl); v += m; parts.push(['Target above you', m]); }
@@ -573,6 +576,7 @@ async function moveUnit(u, path) {
   if (unitAt(u.x, u.y) !== u) {
     for (let i = path.length - 1; i >= 0; i--) if (!unitAt(path[i].x, path[i].y) || unitAt(path[i].x, path[i].y) === u) { u.x = path[i].x; u.y = path[i].y; u.px = u.x; u.py = u.y; break; }
   }
+  if (typeof fortHit === 'function' && path.length > 1) { fortHit(u); if (u.hp <= 0 && !u.gone) await down(u, null); }
 }
 function tweenTo(u, x, y) {
   return new Promise(res => {
@@ -601,6 +605,7 @@ async function attack(att, def, abil, opt) {
   if (att.st.hexed) att.st.hexed = 0;
   if (opt.wall && att.perks.includes('bracer')) hc = Math.min(95, hc + 20);
   const roll = U.ri(1, 100);
+  if (typeof reviewAttack === 'function') reviewAttack(att, def, roll <= hc);
   if (A.ranged) { hook('onShoot', att, def); await projectile(att, def); } else await lunge(att, def);
   if (abil === 'firearrow') ignite(def.x, def.y, att);
   if (roll > hc) {
@@ -802,6 +807,7 @@ async function nextTurn() {
   }
   if (u.team === 'P' && !B.auto) {
     B.phase = 'P'; B.busy = false; B.sel = u; B.abil = null; B.reach = reachable(u);
+    if (typeof reviewTurnStart === 'function' && !B.duel) reviewTurnStart(u);
     BattleUI.refresh(); hook('onTurn', u);
     return;
   }
@@ -829,6 +835,7 @@ const selectNext = (...a) => waitUnit(...a);
 function selectUnit(u) { const B = Battle.B; if (B.phase === 'D' && u && u.team === 'P') { B.sel = u; BattleUI.refresh(); } }
 function finishUnit(u) {
   Battle.B.undo = null;
+  if (typeof reviewTurnEnd === 'function' && u.team === 'P') reviewTurnEnd(u);
   u.acted = true; u.moved = true; u.done = true;
   if (u.st.pinned) u.st.pinned = false;
   if (checkEnd()) return;
@@ -839,6 +846,7 @@ function advanceAfterLoss() { const B = Battle.B; if (!checkEnd()) { B.qi++; nex
 
 function deployClick(tx, ty) {
   const B = Battle.B;
+  if (B.digMode && typeof digIn === 'function') { if (digIn(tx, ty) == null) BattleUI.flashTip(B.forts && B.forts.left <= 0 ? 'No more to dig' : 'Dig only on open ground on your side'); BattleUI.refresh(); return; }
   const clicked = unitAt(tx, ty);
   if (clicked && clicked.team === 'P') {
     if (B.sel && B.sel !== clicked) { // swap places
@@ -1013,6 +1021,7 @@ async function aiAct(u) {
   if (B.defend && u.team === 'E' && await tryLadder(u, reach, tiles)) return;
   const terrainBonus = n => terrainBonusFor(u, n);
   if (u.team === 'E' && await regroupAct(u, reach, tiles, foes)) return;
+  if (u.team === 'E' && B.eNightRiders && u.mounted && B.round <= 2 && !adjFoes(u).length) return; // riders wait for light
   const best = bestStrike(u, tiles, foes);
   if (!ranged && u.abil.includes('sweep') && canAfford(u, 'sweep') && adjFoes(u).length >= 2 && (!best || best.n.x === u.x && best.n.y === u.y)) { await useSelf(u, 'sweep'); return; }
   if (best) {
@@ -1028,7 +1037,7 @@ async function aiAct(u) {
   for (const n of tiles) {
     const d = dist.get(n.x + ',' + n.y) ?? 999;
     let s = d + n.cost * 0.05 - terrainBonus(n) * 0.25;
-    if (ranged) s = Math.abs(d - 4) + (adjFoes(u, n.x, n.y).length ? 6 : 0) - terrainBonus(n) * 0.4;
+    if (ranged) s = Math.abs(d - (typeof preferredRange === 'function' && u.team === 'E' ? preferredRange(u) : 4)) + (adjFoes(u, n.x, n.y).length ? 6 : 0) - terrainBonus(n) * 0.4;
     if (!move || s < move.s) move = { s, n };
   }
   if (move && (move.n.x !== u.x || move.n.y !== u.y)) await moveUnit(u, pathTo(reach, move.n.x, move.n.y));
@@ -1115,6 +1124,7 @@ function endBattle(victory, retreated) {
     kills: B.lost.E, terrain: B.terrain, naval: B.terrain === 'deck', replay: (recordReplay(null, victory), B.replay), tiles0: B.tiles0, siegeOf: null, rivals: B.rivals, round: B.round,
     units: B.units.filter(u => u.team === 'P').map(u => ({ ref: u.ref, hp: Math.max(0, u.hp), downed: !!u.downed, xp: u.xp, kills: u.kills, leftBehind: !victory && !!u.downed, x: u.x, y: u.y })),
     slain: B.units.filter(u => u.team === 'E' && u.dead),
+    review: typeof afterActionReview === 'function' ? afterActionReview(B) : null,
     objective: B.obj ? { type: B.obj.type, done: !!B.obj.done } : null, wagonLost: !!(B.obj && B.obj.type === 'escort' && B.obj.lost),
     prisoners: victory ? B.units.filter(u => u.team === 'E' && u.dead && u.wounded).map(u => ({ troop: u.troop, name: u.name })) : [], allyName: B.allyName, place: regionName(p), siege: B.siege,
   };
@@ -1412,7 +1422,9 @@ function reinforcementsTick() {
     units.forEach((u, i) => { u.x = x; u.y = ys[i]; u.ang = team === 'E' ? Math.PI : 0; place(u); u.px = u.x; u.py = u.y; u.mor = U.clamp(Math.round(55 + u.resolve / 2), 40, 100); u.mor0 = u.mor; B.initial[team]++; });
   };
   if (B.reinfE && B.round >= B.reinfE.round) {
-    arrive(B.reinfE.units, 'E', B.w - 1); B.reinfE = null;
+    const R = B.reinfE; arrive(R.units, 'E', B.w - 1); B.reinfE = null;
+    const rq = R.roadParty && partyById(R.roadParty);
+    if (rq) { blog(`${partyLabel(rq)} marches onto the field${R.from ? ' from the ' + R.from + ' road' : ''}!`); removeParty(rq); B.roadJoined = (B.roadJoined || 0) + 1; }
     BattleUI.banner('Enemy reinforcements!'); blog('Enemy reinforcements pour onto the field from the far side!');
     for (const u of live('E')) changeMor(u, 8);
   }

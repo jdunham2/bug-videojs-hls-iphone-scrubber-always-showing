@@ -15,6 +15,7 @@ function contractScale(o, t) {
     k *= 0.85 + PAY_DANGER * U.clamp(ratio, 0, 2.5);
   }
   if (o.type === 'delivery') k *= 1.15;
+  if (typeof renownPay === 'function') k *= renownPay();
   return Math.round(o.reward * k);
 }
 
@@ -49,4 +50,67 @@ function patronPayday() {
 function patronBox() {
   const P = G.patron; if (!P || P.ended || G.day > P.until) return '';
   return `<div class="pbox sm"><b>Retained by ${U.esc(P.lord)}</b><div>${PATRON_STIPEND} crowns a week until day ${P.until}. Wages are ${Math.round(wageFactor() * 100)}% while ${U.esc(G.company)} is unknown.</div></div>`;
+}
+
+/* ---------- phase 13: the mid-game economy ----------
+   The campaign bot showed long campaigns going broke between day 200 and 1,000: a keep cost money
+   every week but earned none, and contract pay stood still while costs grew. Now the keep earns its
+   keep, early upkeep is light, pay rises with renown, and a company can borrow against hard times. */
+const KEEP_GRACE = 60;
+/* What the keep brings in each week: tolls and rents, more with every upgrade and with the company's fame. */
+function keepIncome() {
+  const t = keepTown(); if (!t) return 0;
+  return Math.round(20 + keepLevel() * 28 + Math.min(60, (G.renown || 0) / 20));
+}
+function keepPayday() {
+  const n = keepIncome(); if (!n) return 0;
+  G.crowns += n; G.stats.earned += n;
+  addLog(`Greywatch's tolls and rents bring in ${n} crowns.`, 'trade');
+  return n;
+}
+/* Upkeep is light while the keep is new. */
+const keepGrace = () => G.keepSite && G.keepSite.boughtDay != null && G.day - G.keepSite.boughtDay < KEEP_GRACE;
+/* Contract pay grows with renown: a famous company commands a higher price. */
+const renownPay = () => 1 + Math.min(5, renownTier()) * 0.08;
+
+/* ---------- war loans ---------- */
+const LOAN_RATE = 0.04, LOAN_DAYS = 90;
+const loanLimit = () => Math.round(300 + Math.min(1200, (G.renown || 0) * 1.5));
+function loanLender() {
+  const t = nearestTown(G.player, o => o.owner === 'guild' && !hostile('guild', 'player'));
+  return t ? 'guild' : MAJOR.find(f => !hostile(f, 'player') && G.towns.some(o => o.owner === f)) || null;
+}
+function takeLoan(amount) {
+  amount = Math.round(amount);
+  if (G.loan || amount <= 0 || amount > loanLimit()) return false;
+  const f = loanLender(); if (!f) return false;
+  G.loan = { f, principal: amount, owed: amount, since: G.day, due: G.day + LOAN_DAYS };
+  G.crowns += amount;
+  addLog(`${FACTIONS[f].short} bankers lend ${G.company} ${amount} crowns at ${Math.round(LOAN_RATE * 100)}% a week, due on day ${G.loan.due}.`, 'trade', true);
+  return true;
+}
+function repayLoan(amount) {
+  const L = G.loan; if (!L) return 0;
+  const pay = Math.min(Math.round(amount ?? L.owed), L.owed, Math.floor(G.crowns));
+  if (pay <= 0) return 0;
+  G.crowns -= pay; L.owed -= pay;
+  if (L.owed <= 0) { addLog(`${G.company} has repaid its loan to ${FACTIONS[L.f].short} in full.`, 'trade', true); changeRep(L.f, 5); G.loansRepaid = (G.loansRepaid || 0) + 1; G.loan = null; }
+  return pay;
+}
+/* Weekly: interest grows the debt; a loan past due costs standing and fame until it is paid. */
+function loanPayday() {
+  const L = G.loan; if (!L) return;
+  L.owed = Math.round(L.owed * (1 + LOAN_RATE));
+  if (G.day > L.due) {
+    changeRep(L.f, -6); gainRenown(-5);
+    if (!L.warned) { L.warned = true; addLog(`The loan from ${FACTIONS[L.f].short} is overdue. Their bankers spread word that ${G.company} does not pay its debts.`, 'trade', true); }
+    if (G.crowns > L.owed * 0.5) repayLoan(Math.min(L.owed, Math.floor(G.crowns * 0.5)));
+  }
+}
+function loanBox() {
+  const L = G.loan;
+  if (L) return `<div class="pbox sm"><b>War loan</b> · you owe ${FACTIONS[L.f].short} bankers <b>${L.owed}</b> crowns${G.day > L.due ? ' <span class="neg">(overdue)</span>' : `, due day ${L.due}`}. Interest ${Math.round(LOAN_RATE * 100)}% a week. <button class="btn tiny" data-loan="repay" ${G.crowns < 1 ? 'disabled' : ''}>Repay ${Math.min(L.owed, Math.floor(G.crowns))}</button></div>`;
+  const f = loanLender(); if (!f) return '';
+  const lim = loanLimit(), half = Math.round(lim / 2 / 50) * 50;
+  return `<div class="pbox sm"><b>War loan</b> · ${FACTIONS[f].short} bankers will lend up to ${lim} crowns at ${Math.round(LOAN_RATE * 100)}% a week for ${LOAN_DAYS} days. <button class="btn tiny" data-loan="${half}">Borrow ${half}</button> <button class="btn tiny" data-loan="${lim}">Borrow ${lim}</button></div>`;
 }

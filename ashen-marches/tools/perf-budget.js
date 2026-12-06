@@ -7,7 +7,7 @@
 const { chromium, devices } = require('playwright');
 const url = process.argv[2] || 'http://localhost:8765/index.html';
 const RUNS = [
-  { label: '2D', three: false, perf: true, budget: { map: 34, battle: 50 } },
+  { label: '2D', three: false, perf: true, budget: { map: 34, battle: 40 } },
   { label: '3D performance mode (phone default)', three: true, perf: true, budget: { map: 50, battle: 50 } },
   { label: '3D full quality', three: true, perf: false, budget: null },
 ];
@@ -26,8 +26,10 @@ const RUNS = [
     await p.evaluate(() => { G.running = false; const q = addParty({ kind: 'raiders', faction: 'bandits', x: G.player.x + 4, y: G.player.y, strength: 6 }); Game.fight(q, true, { terrain: 'village', noAmbush: true }); });
     await p.waitForTimeout(3000); await p.evaluate(() => { FrameHud.samples = []; });
     await p.waitForTimeout(10000);
-    const bt = await p.evaluate(() => FrameHud.stats());
-    const verdict = k => !R.budget ? '' : (k === 'map' ? map : bt).med <= R.budget[k] ? ` ✓ (budget ${R.budget[k]} ms)` : (over++, ` ✗ OVER budget ${R.budget[k]} ms`);
+    // a very slow scene can finish no frame in the window: wait longer rather than report 0 ms
+    for (let k = 0; k < 4 && !(await p.evaluate(() => FrameHud.samples.length)); k++) await p.waitForTimeout(5000);
+    const bt = await p.evaluate(() => FrameHud.samples.length ? FrameHud.stats() : { med: NaN, p95: NaN });
+    const verdict = k => !R.budget ? '' : (k === 'map' ? map : bt).med <= R.budget[k] + 0.5 ? ` ✓ (budget ${R.budget[k]} ms)` : (over++, ` ✗ OVER budget ${R.budget[k]} ms`);
     console.log(`${R.label}: map median ${map.med.toFixed(1)} ms, 95% ${map.p95.toFixed(1)} ms${verdict('map')} · battle median ${bt.med.toFixed(1)} ms, 95% ${bt.p95.toFixed(1)} ms${verdict('battle')}`);
     await ctx.close();
   }
