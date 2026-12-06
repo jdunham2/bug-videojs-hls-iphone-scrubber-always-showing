@@ -1282,5 +1282,31 @@ An original cozy stealth game: you are **Moss**, a shy forest giant raiding Holl
   - The whole story with the hammer, joust, archery and catapult bots, Ember's gift, and the armoury (helmet, shield, banner).
   - An online joust (both joining and hosting), a co-op build with the team bonus, and the v58→v59 migration.
 
-## Possible next prompt (Slice 60, optional)
-> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 60: Moss's Pinecone Games (valley sports day)**. 1) A sports field and running track where the valley holds its own summer games, with a medal podium and a flame cauldron Moss gets to light. 2) Track and field events: sprint, hurdles, long jump, javelin and a silly sack race, each a simple timing or button-mashing mini-game. 3) Training with a gruff old coach to raise Moss's speed, jumping and throwing, plus medals and a trophy cabinet. 4) A friendly rivalry storyline with a show-off athlete from the next valley, ending in a final decathlon. 5) Online friends can race each other on the track and team up for a relay. Keep everything working, save format v60 with migration, and test in a headless browser.
+## Done — Slice 60: Moss's Pinecone Games (valley sports day)
+- **🏟 Pinecone stadium**, east of Thornbury Castle, just north of the Long Road. It has a red running track around a striped infield (long jump pit, javelin sector), a four-tier grandstand that fills with cheering fans, floodlights that light up at night, a clubhouse, a podium, and a great stone **flame cauldron**. **Coach Brick**, a retired champion in a red cap, runs it.
+- **🏅 Five events** at the Games desk (open 7 am to 10 pm), each a side-on mini-game against three rivals (Hazel Hopsworth, Rocco Ramsey and Mina Moonfeet run at bronze, silver and gold pace):
+  - **🏃 100 m sprint** and **🚧 110 m hurdles:** tap ◀ ▶ one after the other to run (the same key twice stumbles). For hurdles, press Jump to leap; clipping one slows you right down. Moving before GO is a false start (+0.5 s).
+  - **🦘 Long jump** and **🎯 Javelin:** sprint down the runway, take off or throw just before the line (any distance short of it is lost; crossing it is a foul), then lock the angle with a swinging arrow.
+  - **🛍 Sack race:** hop when the bouncing marker is in the green. Gold is a perfect hop, and red means a tumble.
+  - Bronze, silver and gold targets for every event, prizes for each new medal (100/200/400), and best results saved.
+- **🧢 Training with Coach Brick:** three drills raise **speed**, **jumping** and **throwing** from level 1 to 5 (4 sessions a day). The ladder drill is button-mashing; box jumps and the log toss are timing games. Stats really matter: speed raises your top running speed, jumping lengthens jumps, hurdle airtime and sack hops, and throwing adds javelin distance.
+- **🏆 Trophy cabinet** in the clubhouse: your medals and best results, three trophies (Golden Pinecone, Dash's sunglasses, Relay cup), and a medal to **wear** on Moss (drawn on a ribbon).
+- **📖 Story** (7 chapters):
+  - Meet Coach Brick and win a first medal.
+  - Show-off sprinter **Dash Dazzleton** from Ridgeback Valley arrives: beat him in the 100 m.
+  - Train to level 3 in everything, then win a medal in all five events.
+  - The **Grand Finale**: the **Pinecone Pentathlon** against Dash, all five events back to back scored in points.
+  - Win and Moss runs a lap of honour, lights the cauldron for the first time in twenty years, and tops the podium (3,000 coins and the Golden Pinecone). Dash becomes a friend.
+  - Afterwards: a daily sprint rematch with Dash (100 coins), a daily Pentathlon prize (300), and luck coins at the flame. The cauldron burns every night.
+- **Online:**
+  - **Race friends** over 100 m: friends near the desk get a few seconds to join and appear in their own lanes.
+  - **Team relay**: you and a friend each run a leg, and your combined time has to beat Ridgeback's relay team (24.00 s) to win the Relay cup.
+- **Fix (all online mini-games):** your online status now keeps updating while a mini-game window is open, so friends see your live progress in races, relays and jousts (it used to update only after the window closed).
+- 8 new badges, a "🏅 Pinecone Games" map waypoint, Gazette headlines, floodlight and flame lighting, and save format **v60** (`S.pg60`) with migration.
+- Headless test `s66` covers:
+  - The closed desk before the story, every event with bots, the medal story beats, beating Dash, all training to level 5, and the training limit.
+  - The full Pentathlon and closing ceremony, the flame gift, the trophy cabinet and medal wearing, and the Dash rematch.
+  - Joining an online race, hosting a team relay, and the v59→v60 migration.
+
+## Possible next prompt (Slice 61, optional)
+> Continue building Pinecone Prowler in `pinecone-prowler/index.html` (read `ROADMAP.md` first). Add **Slice 61: Moss's Wild West ranch & rodeo**. 1) A dusty frontier town and a run-down ranch in the canyon country that Moss fixes up (barn, corral, windmill, water trough). 2) Horses to adopt, groom and ride around the world as a new mount, with a lasso to round up runaway animals. 3) A rodeo with a bucking-bronco ride, barrel racing and a calf-catching challenge (no animals get hurt). 4) A gentle cattle-drive storyline with a retired cowgirl and a mysterious masked horse thief who turns out to be a lonely kid. 5) Online friends can ride together on cattle drives and race barrels against each other. Keep everything working, save format v61 with migration, and test in a headless browser.
